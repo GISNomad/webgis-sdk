@@ -46,8 +46,8 @@ const POINTS = {
   ],
 };
 
-describe('G 类导出与反导（G2 / G4 / G5 / G7）', () => {
-  it('G2 exportPdf 返回合法单页 PDF Blob', async () => {
+describe('导出与反导', () => {
+  it('exportPdf 返回合法单页 PDF Blob', async () => {
     const engine = makeEngine();
     const blob = await engine.exportPdf({ autoDownload: false, title: 'Test Map' });
     expect(blob.type).toBe('application/pdf');
@@ -63,7 +63,7 @@ describe('G 类导出与反导（G2 / G4 / G5 / G7）', () => {
     expect(() => jpegToPdf('data:image/png;base64,AAAA')).toThrow(/JPEG/);
   });
 
-  it('G4 toWkt 支持要素 ID 与图层 ID 两种模式', () => {
+  it('toWkt 支持要素 ID 与图层 ID 两种模式', () => {
     const engine = makeEngine();
     engine.addGeoJSON(POINTS, { id: 'pts' });
     expect(engine.toWkt('p1')).toMatch(/^POINT\(116\.4 39\.9\)/);
@@ -74,7 +74,7 @@ describe('G 类导出与反导（G2 / G4 / G5 / G7）', () => {
     engine.destroy();
   });
 
-  it('G5 toKml 导出 KML 文档并包含要素名称', () => {
+  it('toKml 导出 KML 文档并包含要素名称', () => {
     const engine = makeEngine();
     engine.addGeoJSON(POINTS, { id: 'pts' });
     const kml = engine.toKml('pts');
@@ -84,7 +84,7 @@ describe('G 类导出与反导（G2 / G4 / G5 / G7）', () => {
     engine.destroy();
   });
 
-  it('G7 getFeaturesInExtent 仅返回范围内要素并附带 layerId', () => {
+  it('getFeaturesInExtent 仅返回范围内要素并附带 layerId', () => {
     const engine = makeEngine();
     engine.addGeoJSON(POINTS, { id: 'pts' });
     const hits = engine.getFeaturesInExtent([116.3, 39.8, 116.5, 40.0]);
@@ -95,7 +95,7 @@ describe('G 类导出与反导（G2 / G4 / G5 / G7）', () => {
   });
 });
 
-describe('K 类时间轴与时空（K1–K17）', () => {
+describe('时间轴与时空', () => {
   it('纯时钟：排序去重、播放/暂停/停止/循环/速度/范围', () => {
     const ticks: number[] = [];
     const clock = new TimelineClock({
@@ -126,7 +126,7 @@ describe('K 类时间轴与时空（K1–K17）', () => {
     clock.dispose();
   });
 
-  it('K1–K11 时间轴 DOM 控制器完整可用', () => {
+  it('时间轴 DOM 控制器完整可用', () => {
     const engine = makeEngine();
     const frames = ['2024-01-01', '2024-01-02', '2024-01-03'];
     const tl = engine.createTimeline({ frames, initialTime: frames[0] });
@@ -150,7 +150,7 @@ describe('K 类时间轴与时空（K1–K17）', () => {
     engine.destroy();
   });
 
-  it('K12 addTimeSeriesService 按时相切换图层', () => {
+  it('addTimeSeriesService 按时相切换图层', () => {
     const engine = makeEngine();
     const svc = engine.addTimeSeriesService({
       id: 'ts', url: 'https://example.com/wms', layer: 'base',
@@ -165,7 +165,7 @@ describe('K 类时间轴与时空（K1–K17）', () => {
     engine.destroy();
   });
 
-  it('K13/K14 移动要素与轨迹回放插值位置并绘制轨迹线', () => {
+  it('移动要素与轨迹回放插值位置并绘制轨迹线', () => {
     const engine = makeEngine();
     const track = [
       { time: '2024-01-01', lngLat: [116.40, 39.90] as [number, number] },
@@ -186,7 +186,7 @@ describe('K 类时间轴与时空（K1–K17）', () => {
     engine.destroy();
   });
 
-  it('K15/K16 图层时间绑定与多时间轴联动', () => {
+  it('图层时间绑定与多时间轴联动', () => {
     const engine = makeEngine();
     engine.addGeoJSON(POINTS, { id: 'pts' });
     const a = engine.createTimeline({ frames: ['2024-01-01', '2024-01-02', '2024-01-03'] });
@@ -201,7 +201,7 @@ describe('K 类时间轴与时空（K1–K17）', () => {
     engine.destroy();
   });
 
-  it('K17 exportTimelineFrames 逐帧导出 Blob 数组', async () => {
+  it('exportTimelineFrames 逐帧导出 Blob 数组', async () => {
     const engine = makeEngine();
     const tl = engine.createTimeline({ frames: ['2024-01-01', '2024-01-02'] });
     const frames = await engine.exportTimelineFrames();
@@ -213,8 +213,8 @@ describe('K 类时间轴与时空（K1–K17）', () => {
   });
 });
 
-describe('H 类编排（H2/H3/H5/H7/H8/H11）', () => {
-  it('H2 multiPaneLayout 创建多个窗格与同步控制器', () => {
+describe('编排', () => {
+  it('multiPaneLayout 创建多个窗格与同步控制器', () => {
     const engine = makeEngine();
     const panes = engine.multiPaneLayout({
       panes: [{ id: 'left', title: '左', center: [116.4, 39.9], zoom: 8 }, { id: 'right', title: '右', zoom: 12 }],
@@ -228,7 +228,7 @@ describe('H 类编排（H2/H3/H5/H7/H8/H11）', () => {
     engine.destroy();
   });
 
-  it('H3 syncMaps 同步两图视图', () => {
+  it('syncMaps 同步两图视图', () => {
     const e1 = makeEngine();
     const e2 = makeEngine();
     const sync = e1.syncMaps([e1.map, e2.map]);
@@ -239,7 +239,7 @@ describe('H 类编排（H2/H3/H5/H7/H8/H11）', () => {
     e1.destroy(); e2.destroy();
   });
 
-  it('H5 differenceHighlight 计算 A−B 差异并上图', () => {
+  it('differenceHighlight 计算 A−B 差异并上图', () => {
     const engine = makeEngine();
     const a = 'POLYGON((116.40 39.90, 116.42 39.90, 116.42 39.92, 116.40 39.92, 116.40 39.90))';
     const b = 'POLYGON((116.41 39.90, 116.42 39.90, 116.42 39.92, 116.41 39.92, 116.41 39.90))';
@@ -251,7 +251,7 @@ describe('H 类编排（H2/H3/H5/H7/H8/H11）', () => {
     engine.destroy();
   });
 
-  it('H7 insetMap 与 H8 magnifier 创建辅助视图', () => {
+  it('insetMap 与 magnifier 创建辅助视图', () => {
     const engine = makeEngine();
     const inset = engine.insetMap([116.39, 39.89, 116.41, 39.91], { title: '画中画' });
     expect(inset.element.classList.contains('wgs-inset')).toBe(true);
@@ -265,7 +265,7 @@ describe('H 类编排（H2/H3/H5/H7/H8/H11）', () => {
     engine.destroy();
   });
 
-  it('H11 responsiveLayout 返回可停止句柄', () => {
+  it('responsiveLayout 返回可停止句柄', () => {
     const engine = makeEngine();
     const responsive = engine.responsiveLayout();
     expect(typeof responsive.stop).toBe('function');
@@ -274,8 +274,8 @@ describe('H 类编排（H2/H3/H5/H7/H8/H11）', () => {
   });
 });
 
-describe('L 类定位与视图（L3/L4/L8/L10–L17）', () => {
-  it('L3 viewHistory 记录与前进后退', () => {
+describe('定位与视图', () => {
+  it('viewHistory 记录与前进后退', () => {
     const engine = makeEngine();
     const history = engine.viewHistory();
     engine.view.setCenter(fromLonLat([116.5, 40.0]));
@@ -289,7 +289,7 @@ describe('L 类定位与视图（L3/L4/L8/L10–L17）', () => {
     engine.destroy();
   });
 
-  it('L4 lockView / unlockView 禁用并恢复交互', () => {
+  it('lockView / unlockView 禁用并恢复交互', () => {
     const engine = makeEngine();
     const lock = engine.lockView({});
     expect(lock.locked).toBe(true);
@@ -299,7 +299,7 @@ describe('L 类定位与视图（L3/L4/L8/L10–L17）', () => {
     engine.destroy();
   });
 
-  it('L8 animateAlong 沿路径更新中心并触发 onEnd', () => {
+  it('animateAlong 沿路径更新中心并触发 onEnd', () => {
     const engine = makeEngine();
     const onEnd = vi.fn();
     engine.animateAlong([[116.4, 39.9], [116.42, 39.92]], { duration: 120, onEnd });
@@ -313,7 +313,7 @@ describe('L 类定位与视图（L3/L4/L8/L10–L17）', () => {
     });
   });
 
-  it('L10/L14 定位点显示与样式更新', () => {
+  it('定位点显示与样式更新', () => {
     const engine = makeEngine();
     const loc = engine.showLocation(116.4, 39.9, { pulse: true });
     expect(engine.getLayer(loc.layerId)).toBeDefined();
@@ -324,7 +324,7 @@ describe('L 类定位与视图（L3/L4/L8/L10–L17）', () => {
     engine.destroy();
   });
 
-  it('L11–L13/L15 持续跟踪、跟随与当前位置', async () => {
+  it('持续跟踪、跟随与当前位置', async () => {
     const engine = makeEngine();
     const stopWatch = vi.fn();
     let onUpdateCb: ((p: [number, number]) => void) | null = null;
@@ -343,13 +343,13 @@ describe('L 类定位与视图（L3/L4/L8/L10–L17）', () => {
     engine.destroy();
   });
 
-  it('L15 getCurrentPosition 无 provider 且无Browser定位时拒绝', async () => {
+  it('getCurrentPosition 无 provider 且无Browser定位时拒绝', async () => {
     const engine = makeEngine();
     await expect(engine.getCurrentPosition()).rejects.toThrow(/定位/);
     engine.destroy();
   });
 
-  it('L16/L17 地理编码与逆地理编码支持 provider 注入', async () => {
+  it('地理编码与逆地理编码支持 provider 注入', async () => {
     const engine = makeEngine();
     const coords = await engine.addressToCoord('北京市', {
       provider: async (addr) => (addr === '北京市' ? [[116.4, 39.9]] : []),

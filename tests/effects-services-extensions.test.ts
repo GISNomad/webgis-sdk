@@ -33,8 +33,8 @@ function newEngine(): OlEngine {
 const POLY_WKT = 'POLYGON((116.3 39.8,116.5 39.8,116.5 40.0,116.3 40.0,116.3 39.8))';
 const LINE_WKT = 'LINESTRING(116.35 39.88,116.39 39.9,116.44 39.92)';
 
-describe('B 类纹理贴图（6 项）', () => {
-  it('B1 addPatternFill 生成矢量面图层并可直接移除', () => {
+describe('纹理贴图', () => {
+  it('addPatternFill 生成矢量面图层并可直接移除', () => {
     const m = newEngine();
     const h = m.addPatternFill(POLY_WKT, 'https://example.com/p.png', { id: 'p1' });
     expect(h.id).toBe('p1');
@@ -44,7 +44,7 @@ describe('B 类纹理贴图（6 项）', () => {
     m.destroy();
   });
 
-  it('B2 addWktImageTrack / B3 addImageOverlay / B4 addMarkerIcon 均创建图层', () => {
+  it('addWktImageTrack / addImageOverlay / addMarkerIcon 均创建图层', () => {
     const m = newEngine();
     expect(m.addWktImageTrack(LINE_WKT, 'data:image/png;base64,AA==', { id: 'track' }).id).toBe('track');
     expect(m.addImageOverlay([116.3, 39.8, 116.5, 40.0], 'data:image/png;base64,AA==', { id: 'img', rotation: 15 }).id).toBe('img');
@@ -53,7 +53,7 @@ describe('B 类纹理贴图（6 项）', () => {
     m.destroy();
   });
 
-  it('B5 addSpriteAnimation / B6 addVideoOverlay 支持暂停恢复与释放', () => {
+  it('addSpriteAnimation / addVideoOverlay 支持暂停恢复与释放', () => {
     const m = newEngine();
     const sprite = m.addSpriteAnimation(116.4, 39.9, ['data:image/png;base64,AA=='], { id: 'sprite', fps: 6 });
     expect(sprite.paused).toBe(false);
@@ -70,8 +70,8 @@ describe('B 类纹理贴图（6 项）', () => {
   });
 });
 
-describe('C 类动态效果（7 项）', () => {
-  it('C1–C5 五种动效创建、暂停/恢复、统一移除', () => {
+describe('动态效果', () => {
+  it('五种动效创建、暂停/恢复、统一移除', () => {
     const m = newEngine();
     const ids = [
       m.addFlowLine(LINE_WKT, { id: 'flow', color: '#38bdf8' }),
@@ -92,7 +92,7 @@ describe('C 类动态效果（7 项）', () => {
     m.destroy();
   });
 
-  it('C1–C5 canvas 动效层必须自带绝对定位容器，避免多个 canvas 在 ol-layers 中错位', async () => {
+  it('canvas 动效层必须自带绝对定位容器，避免多个 canvas 在 ol-layers 中错位', async () => {
     const m = newEngine();
     m.addFlowLine(LINE_WKT, { id: 'flow' });
     m.addPulsePoint(116.4, 39.9, { id: 'pulse' });
@@ -114,8 +114,8 @@ describe('C 类动态效果（7 项）', () => {
   });
 });
 
-describe('I 类其余服务（I4–I20）', () => {
-  it('I4 addWcs 支持 GeoTIFF / PNG 两种格式', () => {
+describe('扩展服务', () => {
+  it('addWcs 支持 GeoTIFF / PNG 两种格式', () => {
     const m = newEngine();
     const tiff = m.addWcs('https://example.com/wcs', 'dem', { id: 'wcs-tiff' });
     const png = m.addWcs('https://example.com/wcs', 'dem', { id: 'wcs-png', format: 'image/png', bbox: [116, 39, 117, 40] });
@@ -124,7 +124,7 @@ describe('I 类其余服务（I4–I20）', () => {
     m.destroy();
   });
 
-  it('I5 addWps 执行并拿到结果', async () => {
+  it('addWps 执行并拿到结果', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => new Response('<wps:ExecuteResponse><wps:Status>Succeeded</wps:Status></wps:ExecuteResponse>', { status: 200 })));
     const m = newEngine();
     const h = m.addWps('https://example.com/wps', 'buffer', { dataInputs: { distance: 100 } });
@@ -136,7 +136,7 @@ describe('I 类其余服务（I4–I20）', () => {
     m.destroy();
   });
 
-  it('I6 addCsw 解析目录记录', async () => {
+  it('addCsw 解析目录记录', async () => {
     const xml = `<csw:GetRecordsResponse xmlns:csw="http://www.opengis.net/cat/csw/2.0.2"><csw:SearchResults numberOfMatched="1"><csw:Record><dc:identifier xmlns:dc="http://purl.org/dc/elements/1.1/">md-1</dc:identifier><dc:title xmlns:dc="http://purl.org/dc/elements/1.1/">北京影像</dc:title><ows:BoundingBox xmlns:ows="http://www.opengis.net/ows">116 39 117 40</ows:BoundingBox></csw:Record></csw:SearchResults></csw:GetRecordsResponse>`;
     vi.stubGlobal('fetch', vi.fn(async () => new Response(xml, { status: 200 })));
     const m = newEngine();
@@ -148,7 +148,7 @@ describe('I 类其余服务（I4–I20）', () => {
     m.destroy();
   });
 
-  it('I9 addTms 自动翻转 Y 轴', () => {
+  it('addTms 自动翻转 Y 轴', () => {
     const m = newEngine();
     m.addTms('https://example.com/{z}/{y}/{x}.png', { id: 'tms' });
     const src = (m.getRawLayer('tms') as { getSource(): { getUrls(): string[] } }).getSource();
@@ -156,7 +156,7 @@ describe('I 类其余服务（I4–I20）', () => {
     m.destroy();
   });
 
-  it('I10 addArcgisRest 三种模式', () => {
+  it('addArcgisRest 三种模式', () => {
     const m = newEngine();
     m.addArcgisRest('https://example.com/MapServer/0', { id: 'ag-cached', mode: 'cached' });
     m.addArcgisRest('https://example.com/FeatureServer/0', { id: 'ag-feature', mode: 'feature' });
@@ -165,7 +165,7 @@ describe('I 类其余服务（I4–I20）', () => {
     m.destroy();
   });
 
-  it('I12 addTileJson / I13 addOgcApiFeatures / I14 addOgcApiTiles / I15 / I16', async () => {
+  it('addTileJson / OGC API Features / Tiles / Maps / Coverages', async () => {
     vi.stubGlobal('fetch', vi.fn(async (url: string) => {
       if (String(url).includes('tilejson')) return new Response(JSON.stringify({ tiles: ['https://t.example/{z}/{x}/{y}.png'], minzoom: 2, maxzoom: 14 }), { status: 200 });
       if (String(url).includes('/items')) return new Response(JSON.stringify({ type: 'FeatureCollection', features: [{ type: 'Feature', geometry: { type: 'Point', coordinates: [116.4, 39.9] }, properties: { name: 'P' } }] }), { status: 200 });
@@ -190,7 +190,7 @@ describe('I 类其余服务（I4–I20）', () => {
     m.destroy();
   });
 
-  it('I17/I18/I19 在 OL 2D 引擎上明确降级为 CAPABILITY_UNSUPPORTED', () => {
+  it('在 OL 2D 引擎上明确降级为 CAPABILITY_UNSUPPORTED', () => {
     const m = newEngine();
     expect(() => m.add3dTiles('https://example.com/tileset.json')).toThrowError(SdkError);
     expect(() => m.addI3s('https://example.com/i3s')).toThrowError(SdkError);
@@ -199,7 +199,7 @@ describe('I 类其余服务（I4–I20）', () => {
     m.destroy();
   });
 
-  it('I20 addServiceBatch 支持并发、逐项回调与失败隔离', async () => {
+  it('addServiceBatch 支持并发、逐项回调与失败隔离', async () => {
     const m = newEngine();
     const onProgress = vi.fn();
     const res = await m.addServiceBatch([
@@ -216,7 +216,7 @@ describe('I 类其余服务（I4–I20）', () => {
   });
 });
 
-describe('M 类三维扩展（15 项）', () => {
+describe('三维扩展', () => {
   it('点云解析支持 JSON / PLY / PCD / LAS', () => {
     expect(parseJsonPoints('[[1,2,3,255,0,0]]').positions[0]).toEqual([1, 2, 3]);
     const ply = 'ply\nformat ascii 1.0\nelement vertex 1\nproperty float x\nproperty float y\nproperty float z\nproperty uchar red\nproperty uchar green\nproperty uchar blue\nend_header\n10 20 30 255 128 0\n';
@@ -267,7 +267,7 @@ describe('M 类三维扩展（15 项）', () => {
   });
 });
 
-describe('N 类大数据可视化（17 项）', () => {
+describe('大数据可视化', () => {
   it('纯工具函数：颜色归一化与数据归一化', () => {
     expect(colorToRgba('#ff8800')).toEqual([255, 136, 0, 255]);
     expect(colorToRgba('rgba(1, 2, 3, 0.5)')).toEqual([1, 2, 3, 128]);

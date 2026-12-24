@@ -19,7 +19,7 @@ const POINTS = {
   ],
 };
 
-describe('F4 悬停提示', () => {
+describe('悬停提示', () => {
   it('创建/更新/隐藏/销毁 DOM 提示并转义占位符', () => {
     const engine = makeEngine();
     engine.addGeoJSON(POINTS, { id: 'pts' });
@@ -47,7 +47,7 @@ describe('F4 悬停提示', () => {
   });
 });
 
-describe('F6 右键菜单', () => {
+describe('右键菜单', () => {
   it('show 渲染菜单项，点击触发回调，update 与 destroy 正常', () => {
     const engine = makeEngine();
     const onClick = vi.fn();
@@ -72,7 +72,7 @@ describe('F6 右键菜单', () => {
   });
 });
 
-describe('F7 选择模式', () => {
+describe('选择模式', () => {
   it('single / multi / box 模式切换、事件与选中集合', () => {
     const engine = makeEngine();
     engine.addGeoJSON(POINTS, { id: 'pts' });
@@ -93,7 +93,7 @@ describe('F7 选择模式', () => {
   });
 });
 
-describe('F8 要素编辑', () => {
+describe('要素编辑', () => {
   it('定位要素、读写几何、commit 写回源并 cancel 还原', () => {
     const engine = makeEngine();
     engine.addGeoJSON(POINTS, { id: 'pts' });
@@ -119,7 +119,7 @@ describe('F8 要素编辑', () => {
   });
 });
 
-describe('F9 捕捉吸附', () => {
+describe('捕捉吸附', () => {
   it('启用/禁用/更新容差并清理吸附指示层', () => {
     const engine = makeEngine();
     engine.addGeoJSON(POINTS, { id: 'pts' });

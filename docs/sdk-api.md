@@ -597,7 +597,7 @@ createMapPage('#map-root', {
 | 动效 | `addFlowLine`、`addPulsePoint`、`addFlyLine`、`addRadarScan`、`addWaterWave`、`pauseEffect`、`resumeEffect` | — |
 | 三维 | `initThreeScene`、`addThreeModel`、`addThreePrimitive`、`syncCameraWithMap`、`addPointCloud`、`addPointCloudStyle`、`addParticleEffect`、`addTubeFlow`、`addClippingPlane`、`addModelAnimation`、`addInstancedMesh`、`addShaderMaterial`、`addPostProcess`、`pickThreeObject`、`disposeThreeScene`（独立 Three.js 按需包） | — |
 | 大数据 | `initDeckLayer`、`addScatterplotLayer`、`addArcLayer`、`addLineLayer`、`addPolygonLayer`、`addIconLayer`、`addTextLayer`、`addPathLayer`、`addTripLayer`、`addGeoJsonLayer`、`addTileLayer`、`addL7Layer`、`setLayerPickable`、`onLayerHover`、`onLayerClick`、`updateLayerData`、`disposeDeckLayer`（独立 deck.gl 按需包） | — |
-| 图层 | `addLayer`、`removeLayer`、`getLayer`、`getAllLayers`、显隐/透明度/样式/排序、`refreshLayer`、`getServiceStatus`、`autoGroup`、`setLayerZIndex`、`moveLayerUp/Down/ToTop/ToBottom`、`setFeatureStyle`、`setStyleByRule`、`setLayerFilter`、`setLayerMinMaxZoom`、`setLayerExtent`、`lockLayer/unlockLayer`、`layerGroup`、`layerSwitch`、`layerBlend`、`onLayerEvent`、`getLayerLegend` | 图层树嵌套拖拽、`opts.draggable` |
+| 图层 | `addLayer`、`removeLayer`、`getLayer`、`getAllLayers`、显隐/透明度/样式/排序、`refreshLayer`、`getServiceStatus`、`autoGroup`、`setLayerZIndex`、`moveLayerUp/Down/ToTop/ToBottom`、`setFeatureStyle`、`setStyleByRule`、`setLayerFilter`、`setLayerMinMaxZoom`、`setLayerExtent`、`lockLayer/unlockLayer`、`layerGroup`、`layerSwitch`、`layerBlend`、`onLayerEvent`、`getLayerLegend`、图层树嵌套拖拽与 `opts.draggable` | — |
 | 编排 | `swipeCompare`、`stopSwipe`、`blinkCompare`、`stopBlink`、`overviewMap`、`addBookmark`/`gotoBookmark`、`fullscreen`、`multiPaneLayout`、`syncMaps`、`differenceHighlight`、`insetMap`、`magnifier`、`responsiveLayout` | — |
 | 时间轴 | `createTimeline`（含 `addFrames`/`play`/`pause`/`stop`/`seek`/`setSpeed`/`setLoop`/`setRange`/`onTick`/`getCurrentTime`/`bindTimelineToLayers`/`sync`）、`addTimeSeriesService`、`addMovingFeature`、`addTrajectoryPlayback`、`exportTimelineFrames` | — |
 | 视图 | `flyTo`、`fitBounds`、`zoomBy`、`setMinMaxZoom`、`rotateView`、`resetRotation`、`locateMe`、`getViewState`、`viewHistory`、`lockView`/`unlockView`、`animateAlong`、`showLocation`、`setLocateStyle`、`trackLocation`/`stopTracking`/`followLocation`、`getCurrentPosition`、`addressToCoord`、`coordToAddress` | 俯仰控制 |
@@ -736,11 +736,11 @@ page.map.restoreState(snapshot);               // 恢复视图与图层显隐/�
 | `tests/contracts.test.ts` | `ShellCapabilityContract` 35 项 + 核心 API 152 项在 OL 引擎上的实现契约、预设合并、入口错误码 |
 | `tests/style-resolver.test.ts` | 简写归一化、表达式求值（`get/case/match/interpolate` 等）、OL 样式映射 |
 | `tests/coord-transform.test.ts` | WGS84/GCJ-02/BD-09 转换、DMS/UTM 与状态栏格式化 |
-| `tests/data-and-interaction.test.ts` | 10 项数据解析（含最小合法 shapefile zip）、 交互 |
-| `tests/batch2-analysis-layers.test.ts` | 8 项几何分析、3 项专题图、17 项图层操作行为验证 |
-| `tests/batch3-timeline-export-view.test.ts` | 4 项导出反导、17 项时间轴与时空、6 项编排、11 项定位与视图行为验证 |
-| `tests/batch4-effects-services-3d.test.ts` | 6 项、7 项、16 项服务、15 项（含点云解析）、17 项行为验证 |
-| `tests/batch5-interaction.test.ts` | 悬停提示、 右键菜单、 选择模式、 顶点编辑、 捕捉吸附、绘制工具与 图层树拖拽排序 |
+| `tests/data-and-interaction.test.ts` | 10 项数据解析（含最小合法 shapefile zip）与交互 |
+| `tests/analysis-and-layers.test.ts` | 8 项几何分析、3 项专题图、17 项图层操作行为验证 |
+| `tests/timeline-export-composition.test.ts` | 4 项导出反导、17 项时间轴与时空、6 项编排、11 项定位与视图行为验证 |
+| `tests/effects-services-extensions.test.ts` | 纹理贴图 6 项、动态效果 7 项、扩展服务 16 项、三维扩展 15 项（含点云解析）、大数据可视化 17 项行为验证 |
+| `tests/interaction-and-shell.test.ts` | 悬停提示、右键菜单、选择模式、顶点编辑、捕捉吸附、绘制工具与图层树拖拽排序 |
 
 测试不仅防止回归，也是 v3「通过测试才允许宣称支持」的契约锁：第二引擎接入时复用 `contracts.test.ts` 的能力矩阵即可验证一致性。
 

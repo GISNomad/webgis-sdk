@@ -217,7 +217,7 @@
 .wgs-swipe-horizontal .wgs-swipe-label-a { bottom: 12px; left: 12px; }
 .wgs-swipe-horizontal .wgs-swipe-label-b { top: 12px; left: 12px; }
 
-/* 弹窗（F1，由引擎在 overlay 容器中定位，配置来自 MapPageConfig.popup） */
+/* 弹窗（由引擎在 overlay 容器中定位，配置来自 MapPageConfig.popup） */
 .wgs-popup {
   position: absolute;
   z-index: 20;
@@ -253,7 +253,7 @@
 .wgs-popup-table th { color: var(--wgs-muted, #64748b); font-weight: 500; white-space: nowrap; }
 .wgs-popup-table td { word-break: break-all; }
 
-/* 鹰眼图（H6，OL OverviewMap 控件最小样式，不引入整份 ol.css） */
+/* 鹰眼图（OL OverviewMap 控件最小样式，不引入整份 ol.css） */
 .wgs-overview {
   position: absolute;
   left: 12px;
@@ -295,7 +295,7 @@
 }
 .ol-overviewmap .ol-overviewmap-map .ol-viewport { background: var(--wgs-bg, #f1f5f9); }
 
-/* K 类时间轴组件 */
+/* 时间轴组件 */
 .wgs-timeline {
   position: absolute;
   left: 50%;
@@ -335,7 +335,7 @@
   white-space: nowrap;
 }
 
-/* H 类多窗格 / 画中画 / 放大镜 */
+/* 多窗格 / 画中画 / 放大镜 */
 .wgs-multipane {
   position: absolute;
   inset: 0;

@@ -10,9 +10,28 @@ WebGIS 前端 SDK 能力 API（规格 + TypeScript 契约 + OpenLayers 样例实
 ```bash
 npm install
 npm run dev      # 启动示例中心：http://127.0.0.1:5173
-npm run build    # tsc --strict --noEmit + vite build
+npm run build    # 类型检查 + 示例中心构建 + 库产物构建
+npm run build:lib    # 仅构建库产物（dist-lib/）
+npm run build:demo   # 仅构建示例中心（dist/）
 npm test         # 契约与能力测试矩阵（Vitest，309 项）
 ```
+
+## 作为库引入
+
+```bash
+npm install <GitHub 仓库地址或本地路径>
+```
+
+```ts
+import { createMapPage } from 'webgis-sdk';
+import 'webgis-sdk/style.css';
+
+const page = createMapPage('#map', {
+  /* MapPageConfig */
+});
+```
+
+库产物位于 `dist-lib/`（ESM + TypeScript 声明 + 样式表），`ol`、`three`、`@deck.gl/*`、`@turf/*`、`shpjs`、`pmtiles` 等运行时依赖由宿主工程自行安装；三维与大数据扩展通过动态 import 按需加载，不进入主包。
 
 ## 示例中心与配置
 

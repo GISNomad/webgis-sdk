@@ -51,8 +51,8 @@ const REGIONS = {
   ],
 };
 
-describe('D 类几何分析（D4 / D7–D13）', () => {
-  it('D4 buffer 生成点缓冲区多边形', () => {
+describe('几何分析', () => {
+  it('buffer 生成点缓冲区多边形', () => {
     const engine = makeEngine();
     const result = engine.buffer('POINT(116.4 39.9)', 1, { units: 'kilometers', steps: 16 });
     expect(result.type).toBe('FeatureCollection');
@@ -63,7 +63,7 @@ describe('D 类几何分析（D4 / D7–D13）', () => {
     expect(result.features[0].properties?.analysis).toBe('buffer');
   });
 
-  it('D7 queryByCircle 按半径筛选要素', () => {
+  it('queryByCircle 按半径筛选要素', () => {
     const engine = makeEngine();
     engine.addGeoJSON(POINTS, { id: 'pts' });
     const near = engine.queryByCircle([116.4, 39.9], 1000);
@@ -72,14 +72,14 @@ describe('D 类几何分析（D4 / D7–D13）', () => {
     expect(wide).toHaveLength(2);
   });
 
-  it('D8 queryByPolygon 按范围筛选要素', () => {
+  it('queryByPolygon 按范围筛选要素', () => {
     const engine = makeEngine();
     engine.addGeoJSON(POINTS, { id: 'pts' });
     const result = engine.queryByPolygon('POLYGON((116.39 39.89, 116.41 39.89, 116.41 39.91, 116.39 39.91, 116.39 39.89))');
     expect(result.map((f) => f.id)).toEqual(['p1']);
   });
 
-  it('D9–D12 布尔运算：clip / intersect / union / difference', () => {
+  it('布尔运算：clip / intersect / union / difference', () => {
     const engine = makeEngine();
     const clip = engine.clip(SQ_A, SQ_B);
     const inter = engine.intersect(SQ_A, SQ_B);
@@ -95,7 +95,7 @@ describe('D 类几何分析（D4 / D7–D13）', () => {
     expect(area(diff.features[0].geometry)).not.toBe(area(inter.features[0].geometry));
   });
 
-  it('D13 nearestPoint 返回最近要素与距离', () => {
+  it('nearestPoint 返回最近要素与距离', () => {
     const engine = makeEngine();
     const nearest = engine.nearestPoint([116.405, 39.905], POINTS.features);
     expect(nearest?.feature.id).toBe('p1');
@@ -106,8 +106,8 @@ describe('D 类几何分析（D4 / D7–D13）', () => {
   });
 });
 
-describe('E 类专题图（E1–E3）', () => {
-  it('E1 addHeatmap 按权重创建热力图层与图例', () => {
+describe('专题图', () => {
+  it('addHeatmap 按权重创建热力图层与图例', () => {
     const engine = makeEngine();
     const handle = engine.addHeatmap([[116.40, 39.90, 10], [116.41, 39.91, 60]], { id: 'hm', weightField: 'weight' });
     expect(handle.id).toBe('hm');
@@ -115,7 +115,7 @@ describe('E 类专题图（E1–E3）', () => {
     expect((engine.getLayer('hm') as { type: string }).type).toBe('heatmap');
   });
 
-  it('E2 addCluster 创建聚合图层', () => {
+  it('addCluster 创建聚合图层', () => {
     const engine = makeEngine();
     const handle = engine.addCluster([[116.40, 39.90], [116.4001, 39.9001]], { id: 'cl', distance: 50 });
     expect(handle.id).toBe('cl');
@@ -123,7 +123,7 @@ describe('E 类专题图（E1–E3）', () => {
     expect((engine.getLayer('cl') as { type: string }).type).toBe('cluster');
   });
 
-  it('E3 addChoropleth 按数值分级填色并生成图例', () => {
+  it('addChoropleth 按数值分级填色并生成图例', () => {
     const engine = makeEngine();
     const handle = engine.addChoropleth(REGIONS, 'value', {
       id: 'choro',
@@ -145,8 +145,8 @@ describe('E 类专题图（E1–E3）', () => {
   });
 });
 
-describe('J 类图层操作（J7–J11 / J14–J18 / J20–J26）', () => {
-  it('J7–J11 层级调整与上下移动', () => {
+describe('图层操作', () => {
+  it('层级调整与上下移动', () => {
     const engine = makeEngine();
     engine.addGeoJSON(POINTS, { id: 'a', zIndex: 0 });
     engine.addGeoJSON(POINTS, { id: 'b', zIndex: 1 });
@@ -162,7 +162,7 @@ describe('J 类图层操作（J7–J11 / J14–J18 / J20–J26）', () => {
     expect(order.indexOf('b')).toBeGreaterThan(order.indexOf('a'));
   });
 
-  it('J14–J17 单要素样式、规则样式、属性过滤、缩放与范围约束', () => {
+  it('单要素样式、规则样式、属性过滤、缩放与范围约束', () => {
     const engine = makeEngine();
     engine.addGeoJSON(POINTS, { id: 'pts' });
     engine.setFeatureStyle('pts', 'p1', { type: 'circle', circleColor: '#ff0000', circleRadius: 12 });
@@ -182,7 +182,7 @@ describe('J 类图层操作（J7–J11 / J14–J18 / J20–J26）', () => {
     expect(rec.layer.getExtent()).toHaveLength(4);
   });
 
-  it('J20/J21 锁定与解锁阻止变更', () => {
+  it('锁定与解锁阻止变更', () => {
     const engine = makeEngine();
     engine.addGeoJSON(POINTS, { id: 'pts' });
     engine.lockLayer('pts');
@@ -194,7 +194,7 @@ describe('J 类图层操作（J7–J11 / J14–J18 / J20–J26）', () => {
     expect((engine.getLayer('pts') as { visible: boolean }).visible).toBe(false);
   });
 
-  it('J22 layerGroup 分组与解组', () => {
+  it('layerGroup 分组与解组', () => {
     const engine = makeEngine();
     engine.addGeoJSON(POINTS, { id: 'a' });
     engine.addGeoJSON(POINTS, { id: 'b' });
@@ -207,7 +207,7 @@ describe('J 类图层操作（J7–J11 / J14–J18 / J20–J26）', () => {
     expect(engine.getLayer('b')).toBeTruthy();
   });
 
-  it('J23 layerSwitch 底图切换', () => {
+  it('layerSwitch 底图切换', () => {
     const engine = makeEngine();
     const onChange = vi.fn();
     const ctrl = engine.layerSwitch({
@@ -227,7 +227,7 @@ describe('J 类图层操作（J7–J11 / J14–J18 / J20–J26）', () => {
     ctrl.destroy();
   });
 
-  it('J24 layerBlend 混合模式与 J25 图层事件与 J26 图例', () => {
+  it('layerBlend 混合模式、图层事件与图例', () => {
     const engine = makeEngine();
     engine.addGeoJSON(POINTS, { id: 'pts', style: { type: 'circle', circleColor: '#0ea5e9', circleRadius: 6 } });
     engine.layerBlend('pts', 'multiply');
