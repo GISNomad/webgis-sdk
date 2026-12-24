@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>WebGIS SDK · OpenLayers 样例</title>
+  <link rel="stylesheet" href="/demo/legacy.css" />
+</head>
+<body>
+  <header class="demo-header">
+    <div class="demo-row">
+      <strong>WebGIS SDK · OL 样例</strong>
+      <span class="tag">公开服务无需 key</span>
+      <select id="public-wfs-layer" title="选择天地图公开 WFS 图层">
+        <option value="TDTService:LRDL">公路 LRDL（约 499 条/北京视野）</option>
+        <option value="TDTService:LRRL">铁路 LRRL</option>
+        <option value="TDTService:HYDL">水系线 HYDL</option>
+        <option value="TDTService:HYDA">水系面 HYDA</option>
+        <option value="TDTService:RESA">居民地 RESA</option>
+        <option value="TDTService:BOUA">行政区划面 BOUA</option>
+      </select>
+      <button id="btn-public-wfs" class="primary">加载公开 WFS</button>
+      <button id="btn-public-swipe" class="primary">公开数据卷帘（行政区 vs 公路）</button>
+      <span class="hint">数据来源：国家基础地理信息中心 · 天地图公开 WFS（WFS 2.0 / GeoJSON / CORS 开放）</span>
+    </div>
+    <div class="demo-row">
+      <button id="btn-standard">标准配置</button>
+      <button id="btn-minimal">零配置</button>
+      <button id="btn-update">运行时改工具条/坐标格式</button>
+      <button id="btn-wfs">加载本地模拟 WFS（bbox）</button>
+      <button id="btn-wmts-cap">WMTS Capabilities</button>
+      <button id="btn-swipe">卷帘对比</button>
+      <button id="btn-angle">测角</button>
+      <button id="btn-popup">弹窗演示</button>
+      <button id="btn-overview">鹰眼开关</button>
+      <button id="btn-rotate">旋转 30°</button>
+      <button id="btn-state">状态序列化/恢复</button>
+      <button id="btn-dark">切换深色</button>
+      <input id="tianditu-key" type="text" placeholder="填入自行申请的天地图 key 以加载底图" />
+      <span class="hint">底图需自行申请 key：console.tianditu.gov.cn</span>
+    </div>
+    <div class="demo-row">
+      <span class="tag">数据导入与交互</span>
+      <button id="btn-data-import">CSV + 坐标数组 + TopoJSON + KML/GPX</button>
+      <button id="btn-wkb">WKB 点</button>
+      <label class="file-btn">导入 Shapefile(.zip)<input id="shp-file" type="file" accept=".zip" hidden /></label>
+      <button id="btn-label">沿线标注</button>
+      <button id="btn-highlight">要素高亮</button>
+      <button id="btn-pick">像素拾取（随后点击地图）</button>
+      <button id="btn-clear-data">清空导入数据</button>
+    </div>
+    <div class="demo-row">
+      <span class="tag">空间分析 / 专题图 / 图层操作</span>
+      <button id="btn-analysis">缓冲与布尔运算</button>
+      <button id="btn-spatial">圆选与多边形查询</button>
+      <button id="btn-thematic">热力 / 聚合 / 分级填色</button>
+      <button id="btn-layer-ops">图层层级 / 样式 / 过滤 / 锁定</button>
+      <button id="btn-layer-group">图层组</button>
+    </div>
+    <div class="demo-row">
+      <span class="tag">时间轴 / 地图编排 / 视图与导出</span>
+      <button id="btn-export-g">PDF · WKT · KML · 范围要素</button>
+      <button id="btn-timeline">时间轴与图层绑定</button>
+      <button id="btn-trajectory">时序服务与轨迹回放</button>
+      <button id="btn-frames">逐帧导出</button>
+      <button id="btn-panes">分屏联动</button>
+      <button id="btn-diff">差异高亮</button>
+      <button id="btn-inset">画中画与放大镜</button>
+      <button id="btn-location">定位与视图控制</button>
+      <button id="btn-responsive">响应式自适应</button>
+    </div>
+    <div class="demo-row">
+      <span class="tag">纹理动效 / 服务扩展 / 三维与大数据</span>
+      <button id="btn-bc">纹理与动效</button>
+      <button id="btn-i-services">服务加载与批量调度</button>
+      <button id="btn-three">三维场景（Three.js）</button>
+      <button id="btn-deck">大数据图层（deck.gl）</button>
+      <button id="btn-clear-bc">清空纹理与动效图层</button>
+    </div>
+    <div class="demo-row">
+      <span class="tag">交互闭环与图层树拖拽</span>
+      <button id="btn-f-interact">悬停 · 右键 · 选择 · 编辑 · 吸附</button>
+      <button id="btn-f-clear">关闭交互</button>
+    </div>
+  </header>
+  <div id="map-root"></div>
+  <script type="module" src="/demo/main.ts"></script>
+</body>
+</html>

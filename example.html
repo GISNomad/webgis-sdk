@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>示例运行 - WebGIS SDK</title>
+  <link rel="stylesheet" href="/demo/gallery.css" />
+</head>
+<body>
+  <div class="g-runner">
+    <header class="g-header">
+      <a class="g-back" href="/">← 示例中心</a>
+      <span class="g-runner-code" id="r-code"></span>
+      <span class="g-runner-title" id="r-title"></span>
+      <span class="g-runner-badge" id="r-basemap"></span>
+      <div class="g-runner-actions">
+        <label class="g-key-inline" title="到 console.tianditu.gov.cn 申请后填入，自动保存到本地浏览器">
+          <span>天地图 Key</span>
+          <input id="r-key" type="text" placeholder="留空用内置经纬网" autocomplete="off" />
+        </label>
+        <button class="g-btn" id="r-rerun" title="重新挂载并运行当前示例">重新运行</button>
+        <button class="g-btn" id="r-source">编辑源码</button>
+        <button class="g-btn" id="r-logs">日志 <span id="r-log-count">(0)</span></button>
+        <button class="g-btn" id="r-theme">深色</button>
+      </div>
+    </header>
+    <div class="g-stage">
+      <div id="map-root"></div>
+      <div class="g-controls" id="r-controls"></div>
+      <div class="g-runner-hint" id="r-hint"></div>
+      <aside class="g-drawer" id="r-source-drawer">
+        <div class="g-drawer-head">
+          <span>示例代码（可直接编辑）</span>
+          <button class="g-btn" id="r-source-run" title="重建页面并执行当前编辑的代码">运行代码</button>
+          <button class="g-btn" id="r-source-reset" title="恢复初始示例并运行">恢复默认</button>
+          <button class="g-btn" data-close>关闭</button>
+        </div>
+        <div class="g-editor-tip">每段源码自包含，可直接编辑运行或复制到业务项目。入口：<code>createMapPage</code>（示例页内已配免 key 底图）、<code>registerTool</code>；日志用 <code>console.log</code>；自定义按钮挂到 <code>controls</code>；支持 <code>await</code>。</div>
+        <textarea id="r-source-code" spellcheck="false" autocomplete="off" autocapitalize="off"></textarea>
+      </aside>
+      <aside class="g-drawer" id="r-log-drawer">
+        <div class="g-drawer-head">运行日志 <button class="g-btn" id="r-log-clear">清空</button><button class="g-btn" data-close>关闭</button></div>
+        <div class="g-logs" id="r-log-list"></div>
+      </aside>
+    </div>
+  </div>
+  <script type="module" src="/demo/runner.ts"></script>
+</body>
+</html>

@@ -1,0 +1,45 @@
+{
+  "name": "webgis-sdk",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "WebGIS SDK · OpenLayers 样例实现",
+  "scripts": {
+    "dev": "vite --host 127.0.0.1 --port 5173",
+    "build": "tsc --noEmit && vite build",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@deck.gl/aggregation-layers": "^9.4.3",
+    "@deck.gl/core": "^9.4.3",
+    "@deck.gl/geo-layers": "^9.4.3",
+    "@deck.gl/layers": "^9.4.3",
+    "@turf/boolean-intersects": "^7.5.1",
+    "@turf/boolean-point-in-polygon": "^7.5.1",
+    "@turf/buffer": "^7.5.1",
+    "@turf/centroid": "^7.5.1",
+    "@turf/circle": "^7.5.1",
+    "@turf/difference": "^7.5.1",
+    "@turf/distance": "^7.5.1",
+    "@turf/intersect": "^7.5.1",
+    "@turf/union": "^7.5.1",
+    "ol": "^10.3.1",
+    "ol-mapbox-style": "^13.11.0",
+    "pmtiles": "^4.5.0",
+    "shpjs": "^6.2.0",
+    "three": "^0.188.0",
+    "topojson-client": "^3.1.0"
+  },
+  "devDependencies": {
+    "@types/geojson": "^7946.0.16",
+    "@types/node": "^22.20.8",
+    "@types/shpjs": "^3.4.7",
+    "@types/three": "^0.188.0",
+    "@types/topojson-client": "^3.1.5",
+    "happy-dom": "^15.11.7",
+    "typescript": "^5.7.3",
+    "vite": "^6.1.0",
+    "vitest": "^2.1.9"
+  }
+}

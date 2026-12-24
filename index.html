@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>功能示例 - WebGIS SDK</title>
+  <meta name="description" content="WebGIS SDK 功能示例：覆盖页面壳、数据解析、空间分析、地图编排、OGC 服务、纹理动效与三维扩展的可运行示例，独立页面查看源码并即时运行。" />
+  <link rel="stylesheet" href="/demo/gallery.css" />
+</head>
+<body>
+  <header class="g-header">
+    <a class="g-brand" href="/">
+      <svg viewBox="0 0 32 32" fill="none" aria-hidden="true">
+        <rect x="2" y="2" width="28" height="28" rx="7" fill="#2468F2"/>
+        <path d="M8 22.5 14 10l4.2 8.2 2.3-4.2L25 22.5H8Z" fill="#fff" fill-opacity=".95"/>
+        <circle cx="21.5" cy="9.5" r="2.4" fill="#7DD3FC"/>
+      </svg>
+      <strong>WebGIS SDK</strong>
+      <span>功能示例</span>
+    </a>
+    <nav class="g-nav">
+      <a class="active" href="/">示例中心</a>
+      <a href="/legacy.html">兼容演示</a>
+      <a href="/docs.html">API 文档</a>
+    </nav>
+    <div class="g-header-key" title="到 console.tianditu.gov.cn 申请 key 后填入，留空则使用内置离线经纬网底图">
+      <span>天地图 Key</span>
+      <input id="g-key" type="text" placeholder="填入后启用天地图矢量 / 影像底图" autocomplete="off" />
+      <button class="g-btn" id="g-key-save" type="button">保存</button>
+      <span class="g-key-state" id="g-key-state"></span>
+    </div>
+  </header>
+
+  <div class="g-layout">
+    <aside class="g-sidebar">
+      <div class="g-side-title">示例分类</div>
+      <div class="g-cat" id="g-cats"></div>
+    </aside>
+    <main class="g-main">
+      <div class="g-hero">
+        <div>
+          <h1>OpenLayers 引擎功能示例</h1>
+          <p>每个示例独立成页运行，避免功能堆叠；运行页可直接编辑源码并重新执行。天地图 Key 在右上角填写（留空使用内置离线经纬网底图）。</p>
+        </div>
+        <div class="g-search-wrap">
+          <input class="g-search" id="g-search" type="search" placeholder="搜索示例名称、编号或标签..." />
+          <span class="g-stat" id="g-stat"></span>
+        </div>
+      </div>
+      <div id="g-content"></div>
+    </main>
+  </div>
+
+  <script type="module" src="/demo/gallery.ts"></script>
+</body>
+</html>
