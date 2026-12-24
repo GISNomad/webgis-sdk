@@ -14,6 +14,7 @@ npm run build    # 类型检查 + 示例中心构建 + 库产物构建
 npm run build:lib    # 仅构建库产物（dist-lib/）
 npm run build:demo   # 仅构建示例中心（dist/）
 npm test         # 契约与能力测试矩阵（Vitest，309 项）
+npm run test:e2e # 浏览器端到端回归（Playwright，首次需 npx playwright install chromium）
 ```
 
 ## 作为库引入
@@ -32,6 +33,10 @@ const page = createMapPage('#map', {
 ```
 
 库产物位于 `dist-lib/`（ESM + TypeScript 声明 + 样式表），`ol`、`three`、`@deck.gl/*`、`@turf/*`、`shpjs`、`pmtiles` 等运行时依赖由宿主工程自行安装；三维与大数据扩展通过动态 import 按需加载，不进入主包。
+
+## 持续集成
+
+`.github/workflows/ci.yml` 在 push / PR 时依次执行类型检查、309 项单元与契约测试、示例中心与库构建、Playwright Chromium 端到端回归，并上传 E2E 报告。本地若使用系统浏览器，可设置 `PLAYWRIGHT_CHANNEL=msedge`（或 `chrome`）。
 
 ## 示例中心与配置
 

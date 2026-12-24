@@ -337,6 +337,7 @@ export class OlEffectsController implements EffectController {
     container.style.height = '100%';
     container.style.pointerEvents = 'none';
     const canvas = document.createElement('canvas');
+    canvas.dataset.effectId = id;
     canvas.style.position = 'absolute';
     canvas.style.left = '0';
     canvas.style.top = '0';
