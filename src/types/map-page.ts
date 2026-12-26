@@ -52,6 +52,7 @@ import type {
   ServiceCapabilityInfo,
   ServiceFetchOptions,
   ServiceLayerHandle,
+  MvtOptions,
   TerrainOptions,
   TileJsonOptions,
   TmsOptions,
@@ -75,6 +76,8 @@ import type {
 import type {
   ContextMenuHandle,
   ContextMenuOptions,
+  DrawHandle,
+  DrawOptions,
   EditFeatureHandle,
   EditFeatureOptions,
   SelectModeHandle,
@@ -85,8 +88,10 @@ import type {
   TooltipHandle,
   TooltipOptions,
 } from './interaction';
+import type { WktUtils } from './geometry-utils';
 import type { ContextMenuItem } from './interaction';
 import type {
+  LayerTimeBinding,
   TimelineOptions,
   TimelineController,
   TimeSeriesServiceConfig,
@@ -451,8 +456,11 @@ export interface MapStateSnapshot {
 }
 
 /** 页面创建后暴露的完整引擎 API（核心方法示例，完整定义见 sdk-api.ts） */
-export interface MapEngineApi extends ShellCapabilityContract {
+export interface MapEngineApi extends ShellCapabilityContract, WktUtils {
+  draw(opts?: DrawOptions): DrawHandle;
+  fitWktBounds(bounds: Bounds, autoFit?: AutoFitInput): void;
   addWms(url: string, params: Record<string, unknown>, opts?: Record<string, unknown>): unknown;
+  addMvt(url: string, style: string | Record<string, unknown>, opts?: MvtOptions): Promise<ServiceLayerHandle>;
   addWmts(url: string, layer: string, opts?: WmtsOptions): unknown;
   getWmtsCapabilities(url: string, opts?: { headers?: Record<string, string>; withCredentials?: boolean; force?: boolean }): Promise<WmtsCapabilitiesInfo>;
   addWmtsFromCapabilities(url: string, layer: string, opts?: WmtsOptions): unknown;
@@ -563,6 +571,9 @@ export interface MapEngineApi extends ShellCapabilityContract {
   getFeaturesInExtent(bounds: Bounds, opts?: { layerIds?: readonly string[] }): unknown[];
  // 时间轴与时空
   createTimeline(opts?: TimelineOptions): TimelineController;
+  getTimeline(): TimelineController | null;
+  setTimeline(tl: TimelineController | null): void;
+  setLayerTimeBinding(id: string, binding: LayerTimeBinding | null): void;
   addTimeSeriesService(config: TimeSeriesServiceConfig): TimeSeriesServiceHandle;
   addMovingFeature(track: unknown, opts?: MovingFeatureOptions): MovingFeatureHandle;
   addTrajectoryPlayback(track: unknown, opts?: TrajectoryPlaybackOptions): MovingFeatureHandle;

@@ -4,6 +4,7 @@ WebGIS 前端 SDK 能力 API（规格 + TypeScript 契约 + OpenLayers 样例实
 
 - 能力规格：[`webgis-sdk-api-spec-v3.md`](./webgis-sdk-api-spec-v3.md)（196 项，去重合并版）
 - 已落地 API 文档：[`docs/sdk-api.md`](./docs/sdk-api.md)（页面壳、样式 Schema 与全量 196 项 API，OL 引擎实际落地）
+- 旧版 OL2 SDK（`ATGis.RSP`）迁移：[`docs/migration-from-ol2.md`](./docs/migration-from-ol2.md)（静态 WKT 工具、Map 方法、事件总线、控件与插件逐项对照，含 WKT 快视图贴图与绘制标绘迁移示例）
 - 当前范围：OL 引擎全量能力完成；Leaflet / MapLibre / Cesium 引擎按契约接入暂不推进
 - 扩展包按需加载：`three-geo`（三维）、`deck-layer`（大数据）、`shpjs`（Shapefile）、`ol-mapbox-style`（Mapbox 样式）、`pmtiles`（PMTiles）均通过动态 import 拆包
 
@@ -24,15 +25,39 @@ npm install <GitHub 仓库地址或本地路径>
 ```
 
 ```ts
-import { createMapPage } from 'webgis-sdk';
+import { createMapPage, type MapPageConfig } from 'webgis-sdk';
 import 'webgis-sdk/style.css';
 
-const page = createMapPage('#map', {
-  /* MapPageConfig */
-});
+// 先把配置单独声明时，建议用 satisfies 保留字面量类型并提前校验字段
+const config = {
+  engine: 'ol',
+  view: { center: [116.397, 39.904], zoom: 13 },
+  basemap: {
+    id: 'base-light',
+    options: [
+      { id: 'base-light', name: '浅色底图', def: { type: 'xyz', url: '/tiles/light/{z}/{x}/{y}.png' } },
+      { id: 'base-dark', name: '深色底图', def: { type: 'xyz', url: '/tiles/dark/{z}/{x}/{y}.png' } },
+    ],
+  },
+  statusbar: { position: 'bottom-left', items: ['cursor-coord', 'zoom', 'crs'] },
+} satisfies MapPageConfig;
+
+const page = createMapPage('#map', config);
+const map = page.map;
+
+// 按 WKT 几何贴快视图（支持非矩形/旋转多边形，图片拉伸自适应到 WKT 框）
+map.addWktImage(
+  'POLYGON((116.384 39.900, 116.402 39.894, 116.408 39.909, 116.390 39.915, 116.384 39.900))',
+  '/quickview.png',
+  { clipToWkt: true, outline: true, autoFit: true },
+);
+
+// 切换底图、导出当前地图（返回 Blob，可自行上传或下载）
+map.layerSwitch({ options: config.basemap.options, active: 'base-dark' });
+const png: Blob = await map.exportImage({ autoDownload: false });
 ```
 
-库产物位于 `dist-lib/`（ESM + TypeScript 声明 + 样式表），`ol`、`three`、`@deck.gl/*`、`@turf/*`、`shpjs`、`pmtiles` 等运行时依赖由宿主工程自行安装；三维与大数据扩展通过动态 import 按需加载，不进入主包。
+库产物位于 `dist-lib/`（ESM + TypeScript 声明 + 样式表），`ol`、`three`、`@deck.gl/*`、`@turf/*`、`shpjs`、`pmtiles` 等运行时依赖由宿主工程自行安装（通过 `npm install` 安装本包时会自动带上）；三维与大数据扩展通过动态 import 按需加载，不进入主包。
 
 ## 持续集成
 
