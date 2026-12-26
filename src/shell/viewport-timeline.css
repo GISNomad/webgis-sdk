@@ -1,0 +1,287 @@
+/* 视口驱动时间轴组件（作用域样式，不依赖全局 id 与外部 CSS 框架） */
+.wgs-vtl {
+  --vtl-node-w: 64px;
+  position: absolute;
+  left: 50%;
+  bottom: 48px;
+  transform: translateX(-50%);
+  z-index: 26;
+  width: min(960px, calc(100% - 28px));
+  box-sizing: border-box;
+  padding: 8px 10px 9px;
+  background: var(--wgs-surface, rgba(255, 255, 255, 0.96));
+  color: var(--wgs-foreground, #1f2937);
+  border: 1px solid var(--wgs-border, rgba(15, 23, 42, 0.12));
+  border-radius: 10px;
+  box-shadow: var(--wgs-shadow, 0 4px 16px rgba(15, 23, 42, 0.12));
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+  font-size: 12px;
+  user-select: none;
+}
+.wgs-vtl * { box-sizing: border-box; }
+.wgs-vtl[hidden], .wgs-vtl [hidden] { display: none !important; }
+
+/* 检索区：默认只显示下一行的小图标，点击后展开独立的检索字段区域 */
+.wgs-vtl-filters {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-bottom: 6px;
+}
+.wgs-vtl-filters[data-open="1"] {
+  padding-bottom: 7px;
+  border-bottom: 1px solid var(--wgs-border, rgba(15, 23, 42, 0.12));
+}
+.wgs-vtl-toggle {
+  position: relative;
+  align-self: flex-start;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 1px solid var(--wgs-border, rgba(15, 23, 42, 0.12));
+  border-radius: 5px;
+  background: transparent;
+  color: var(--wgs-muted, #6b7280);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+.wgs-vtl-toggle svg { width: 13px; height: 13px; display: block; }
+.wgs-vtl-toggle:hover,
+.wgs-vtl-toggle[data-open="1"] { border-color: var(--wgs-accent, #2563eb); color: var(--wgs-accent, #2563eb); }
+.wgs-vtl-toggle[data-open="1"] { background: var(--wgs-accent-soft, rgba(37, 99, 235, 0.12)); }
+.wgs-vtl-toggle-badge {
+  position: absolute;
+  top: -5px;
+  right: -5px;
+  min-width: 13px;
+  height: 13px;
+  padding: 0 3px;
+  border-radius: 7px;
+  background: var(--wgs-accent, #2563eb);
+  color: #fff;
+  font-size: 9px;
+  line-height: 13px;
+  text-align: center;
+}
+.wgs-vtl-fields {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 10px;
+  align-items: center;
+}
+.wgs-vtl-field {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  white-space: nowrap;
+}
+.wgs-vtl-field > label {
+  color: var(--wgs-muted, #6b7280);
+  font-size: 11px;
+}
+.wgs-vtl-field select,
+.wgs-vtl-field input[type="text"],
+.wgs-vtl-field input[type="date"],
+.wgs-vtl-field input[type="number"] {
+  height: 24px;
+  padding: 0 5px;
+  border: 1px solid var(--wgs-border, rgba(15, 23, 42, 0.12));
+  border-radius: 5px;
+  background: var(--wgs-surface, #fff);
+  color: var(--wgs-foreground, #1f2937);
+  font-size: 11px;
+  outline: none;
+}
+.wgs-vtl-field input[type="range"] { width: 72px; accent-color: var(--wgs-accent, #2563eb); }
+.wgs-vtl-field .wgs-vtl-range-val { font-size: 10px; color: var(--wgs-muted, #6b7280); min-width: 42px; }
+
+.wgs-vtl-bar {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-wrap: wrap;
+  margin-bottom: 6px;
+}
+.wgs-vtl-btn {
+  height: 24px;
+  min-width: 24px;
+  padding: 0 7px;
+  border: 1px solid var(--wgs-border, rgba(15, 23, 42, 0.12));
+  border-radius: 5px;
+  background: transparent;
+  color: var(--wgs-foreground, #1f2937);
+  font-size: 11px;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.wgs-vtl-btn:hover { border-color: var(--wgs-accent, #2563eb); color: var(--wgs-accent, #2563eb); }
+.wgs-vtl-btn[data-on="1"] { background: var(--wgs-accent, #2563eb); border-color: var(--wgs-accent, #2563eb); color: #fff; }
+.wgs-vtl-btn:disabled { opacity: 0.45; cursor: not-allowed; }
+.wgs-vtl-stat { font-size: 11px; color: var(--wgs-muted, #6b7280); margin-left: auto; }
+.wgs-vtl-spin {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border: 2px solid var(--wgs-border, rgba(15, 23, 42, 0.12));
+  border-top-color: var(--wgs-accent, #2563eb);
+  border-radius: 50%;
+  animation: wgs-vtl-rotate 0.7s linear infinite;
+}
+@keyframes wgs-vtl-rotate { to { transform: rotate(360deg); } }
+
+.wgs-vtl-stage {
+  position: relative;
+  border-top: 1px solid var(--wgs-border, rgba(15, 23, 42, 0.12));
+  border-bottom: 1px solid var(--wgs-border, rgba(15, 23, 42, 0.12));
+}
+.wgs-vtl-density {
+  position: absolute;
+  left: 0;
+  top: 0;
+  pointer-events: none;
+  z-index: 0;
+  display: none;
+}
+.wgs-vtl-viewport {
+  position: relative;
+  height: 54px;
+  overflow-x: auto;
+  overflow-y: hidden;
+  cursor: grab;
+  scrollbar-width: thin;
+}
+.wgs-vtl-viewport[data-dragging="1"] { cursor: grabbing; }
+.wgs-vtl-track { position: relative; height: 100%; min-width: 100%; }
+.wgs-vtl-node {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: var(--vtl-node-w);
+  padding: 4px 2px;
+  border: 0;
+  border-left: 1px solid var(--wgs-border, rgba(15, 23, 42, 0.12));
+  background: transparent;
+  color: var(--wgs-foreground, #1f2937);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  font-size: 10px;
+  cursor: pointer;
+  overflow: hidden;
+}
+.wgs-vtl-node:hover { background: var(--wgs-accent-soft, rgba(37, 99, 235, 0.12)); }
+.wgs-vtl-node[data-active="1"] { color: var(--wgs-accent, #2563eb); font-weight: 600; }
+.wgs-vtl-tick { width: 2px; height: 10px; border-radius: 1px; background: var(--wgs-border, rgba(15, 23, 42, 0.18)); flex: none; }
+.wgs-vtl-node[data-active="1"] .wgs-vtl-tick { background: var(--wgs-accent, #2563eb); height: 16px; }
+.wgs-vtl-label { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 10px; }
+.wgs-vtl-count {
+  font-size: 9px;
+  padding: 0 4px;
+  border-radius: 7px;
+  background: var(--wgs-accent-soft, rgba(37, 99, 235, 0.12));
+  color: var(--wgs-accent, #2563eb);
+  flex: none;
+}
+/* 密度柱模式：透明热区，柱体由 canvas 统一绘制，热区数与视口宽同阶 */
+.wgs-vtl-node[data-bar="1"] {
+  border-left: 0;
+  padding: 0;
+  background: transparent;
+}
+.wgs-vtl-node[data-bar="1"]:hover { background: var(--wgs-accent-soft, rgba(37, 99, 235, 0.12)); }
+.wgs-vtl-node[data-bar="1"][data-active="1"] { box-shadow: inset 0 -3px 0 var(--wgs-accent, #2563eb); }
+.wgs-vtl-cursor {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  background: var(--wgs-accent, #2563eb);
+  pointer-events: none;
+  z-index: 2;
+}
+.wgs-vtl-cursor::before {
+  content: "";
+  position: absolute;
+  top: -1px;
+  left: -4px;
+  border-left: 5px solid transparent;
+  border-right: 5px solid transparent;
+  border-top: 6px solid var(--wgs-accent, #2563eb);
+}
+.wgs-vtl-empty {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--wgs-muted, #6b7280);
+  font-size: 11px;
+  pointer-events: none;
+}
+.wgs-vtl-empty[hidden] { display: none !important; }
+.wgs-vtl-tip {
+  position: absolute;
+  top: 2px;
+  z-index: 6;
+  padding: 3px 7px;
+  border-radius: 4px;
+  background: rgba(15, 23, 42, 0.88);
+  color: #fff;
+  font-size: 10px;
+  white-space: nowrap;
+  pointer-events: none;
+}
+.wgs-vtl-tip[hidden] { display: none !important; }
+
+/* 密度概览条：全量时间分布与聚焦窗口 */
+.wgs-vtl-overview {
+  position: relative;
+  height: 30px;
+  margin-top: 5px;
+  border: 1px solid var(--wgs-border, rgba(15, 23, 42, 0.12));
+  border-radius: 5px;
+  background: var(--wgs-surface, #fff);
+  cursor: crosshair;
+  overflow: hidden;
+}
+.wgs-vtl-overview-canvas { position: absolute; inset: 0; pointer-events: none; }
+.wgs-vtl-overview-window {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  border: 2px solid var(--wgs-accent, #2563eb);
+  background: var(--wgs-accent-soft, rgba(37, 99, 235, 0.12));
+  pointer-events: none;
+  display: none;
+}
+.wgs-vtl-overview-label {
+  position: absolute;
+  right: 4px;
+  top: 2px;
+  padding: 1px 5px;
+  border-radius: 3px;
+  background: var(--wgs-surface, rgba(255, 255, 255, 0.92));
+  font-size: 9px;
+  color: var(--wgs-muted, #6b7280);
+  pointer-events: none;
+}
+
+.wgs-vtl-info {
+  margin-top: 6px;
+  max-height: 28px;
+  overflow: hidden;
+  font-size: 10px;
+  line-height: 1.5;
+  color: var(--wgs-muted, #6b7280);
+  white-space: pre-wrap;
+  word-break: break-all;
+  cursor: pointer;
+}
+.wgs-vtl-info[data-expanded="1"] { max-height: 140px; overflow: auto; }
+.wgs-vtl-info b { color: var(--wgs-foreground, #1f2937); }

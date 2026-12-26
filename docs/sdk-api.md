@@ -599,8 +599,8 @@ createMapPage('#map-root', {
 | 大数据 | `initDeckLayer`、`addScatterplotLayer`、`addArcLayer`、`addLineLayer`、`addPolygonLayer`、`addIconLayer`、`addTextLayer`、`addPathLayer`、`addTripLayer`、`addGeoJsonLayer`、`addTileLayer`、`addL7Layer`、`setLayerPickable`、`onLayerHover`、`onLayerClick`、`updateLayerData`、`disposeDeckLayer`（独立 deck.gl 按需包） | — |
 | 图层 | `addLayer`、`removeLayer`、`getLayer`、`getAllLayers`、显隐/透明度/样式/排序、`refreshLayer`、`getServiceStatus`、`autoGroup`、`setLayerZIndex`、`moveLayerUp/Down/ToTop/ToBottom`、`setFeatureStyle`、`setStyleByRule`、`setLayerFilter`、`setLayerMinMaxZoom`、`setLayerExtent`、`lockLayer/unlockLayer`、`layerGroup`、`layerSwitch`、`layerBlend`、`onLayerEvent`、`getLayerLegend`、图层树嵌套拖拽与 `opts.draggable` | — |
 | 编排 | `swipeCompare`、`stopSwipe`、`blinkCompare`、`stopBlink`、`overviewMap`、`addBookmark`/`gotoBookmark`、`fullscreen`、`multiPaneLayout`、`syncMaps`、`differenceHighlight`、`insetMap`、`magnifier`、`responsiveLayout` | — |
-| 时间轴 | `createTimeline`（含 `addFrames`/`play`/`pause`/`stop`/`seek`/`setSpeed`/`setLoop`/`setRange`/`onTick`/`getCurrentTime`/`bindTimelineToLayers`/`sync`）、`addTimeSeriesService`、`addMovingFeature`、`addTrajectoryPlayback`、`exportTimelineFrames` | — |
-| 视图 | `flyTo`、`fitBounds`、`zoomBy`、`setMinMaxZoom`、`rotateView`、`resetRotation`、`locateMe`、`getViewState`、`viewHistory`、`lockView`/`unlockView`、`animateAlong`、`showLocation`、`setLocateStyle`、`trackLocation`/`stopTracking`/`followLocation`、`getCurrentPosition`、`addressToCoord`、`coordToAddress` | 俯仰控制 |
+| 时间轴 | `createTimeline`（含 `addFrames`/`play`/`pause`/`stop`/`seek`/`setSpeed`/`setLoop`/`setRange`/`onTick`/`getCurrentTime`/`bindTimelineToLayers`/`sync`）、`createViewportTimeline`（视口驱动大数据量通用组件）、`addTimeSeriesService`、`addMovingFeature`、`addTrajectoryPlayback`、`exportTimelineFrames` | — |
+| 视图 | `flyTo`、`fitBounds`、`zoomBy`、`setMinMaxZoom`、`rotateView`、`resetRotation`、`locateMe`、`getViewState`、`getBounds`、`viewHistory`、`lockView`/`unlockView`、`animateAlong`、`showLocation`、`setLocateStyle`、`trackLocation`/`stopTracking`/`followLocation`、`getCurrentPosition`、`addressToCoord`、`coordToAddress` | 俯仰控制 |
 | 分析 | `measureDistance`、`measureArea`、`measureAngle`、`queryByPoint`、`queryByBox`、`buffer`、`queryByCircle`、`queryByPolygon`、`clip`、`intersect`、`union`、`difference`、`nearestPoint` | `lineOfSight`、`profile`、`floodSimulate`、`slopeAspect`、`skyline`（需三维/高程） |
 | 专题图 | `addHeatmap`、`addCluster`、`addChoropleth`（含图例） | `addGridStat`、`addHexbin`、`addIsoline` |
 | 交互 | `addPopup`、`addLabel`、`highlight`、`hoverTooltip`、`pickFeature`、`addContextMenu`、`selectMode`、`editFeature`、`snapToFeature`、`draw`（点/线/面/圆/矩形标绘）、`featureclick` / `selectchange` / `featurechange` / `draw:feature` 事件 | — |
@@ -729,7 +729,7 @@ page.map.restoreState(snapshot);               // 恢复视图与图层显隐/�
 
 ### 12.5 契约测试矩阵
 
-新增 `tests/` 与 `npm test`（Vitest + happy-dom），共 **275 项测试**：
+新增 `tests/` 与 `npm test`（Vitest + happy-dom），共 **329 项测试**：
 
 | 测试文件 | 覆盖内容 |
 |---|---|
@@ -741,6 +741,7 @@ page.map.restoreState(snapshot);               // 恢复视图与图层显隐/�
 | `tests/timeline-export-composition.test.ts` | 4 项导出反导、17 项时间轴与时空、6 项编排、11 项定位与视图行为验证 |
 | `tests/effects-services-extensions.test.ts` | 纹理贴图 6 项、动态效果 7 项、扩展服务 16 项、三维扩展 15 项（含点云解析）、大数据可视化 17 项行为验证 |
 | `tests/interaction-and-shell.test.ts` | 悬停提示、右键菜单、选择模式、顶点编辑、捕捉吸附、绘制工具与图层树拖拽排序 |
+| `tests/viewport-timeline.test.ts` | 视口时间轴纯逻辑 20 项（归一化、粒度自适应、桶聚合、显著变化、虚拟窗口、LRU、缓存键、播放序列与高密度自适应布局） |
 
 测试不仅防止回归，也是 v3「通过测试才允许宣称支持」的契约锁：第二引擎接入时复用 `contracts.test.ts` 的能力矩阵即可验证一致性。
 
@@ -798,6 +799,55 @@ const frames = await map.exportTimelineFrames({ format: 'image/png' });
 - `createTimeline` 返回 DOM 控制器（`wgs-timeline` 组件：播放/暂停/停止/滑块/时间标签/倍速/循环），含 `addFrames`、`play`、`pause`、`stop`、`seek`、`setSpeed`、`setLoop`、`setRange`、`onTick`、`getCurrentTime`、`getFrames`、`getStatus`、`bindTimelineToLayers`、`sync`、`update`、`on/off`、`remove`。
 - 1x 速度下每 1000ms 真实时间推进一个帧间隔；`mode: 'accumulate'` 显示 `t <= 当前时刻` 的要素，`mode: 'frame'` 仅显示当前帧窗口（通过图层渲染期时间绑定 `setLayerTimeBinding` 实现）。
 - `addTimeSeriesService(config)` 按时相自动切换 WMS/WMTS/XYZ 图层；`addMovingFeature(track, opts)` 按时间插值移动点；`addTrajectoryPlayback(track, opts)` 额外绘制轨迹线并触发 `onEnd`。
+
+#### 14.2.1 视口驱动大数据量时间轴（独立通用组件）
+
+`createViewportTimeline(page, options)` 与 `createTimeline` 并存，面向「按地图可视范围检索 + 时间节点可能上万」的场景。SDK 只识别 `time` 字段，其余全部为不透明业务属性；组件不落图、不解释业务字段，选中后通过 `onSelect` 交出 `{ time, bucket, datum, candidates, extent, filters }`，由业务自行处理。设计详见 [`docs/viewport-timeline-plan.md`](./viewport-timeline-plan.md)。
+
+```ts
+import { createViewportTimeline } from 'webgis-sdk';
+
+const tl = createViewportTimeline(page, {
+  provider: myProvider, // 业务实现 ViewportDataProvider：query / fetchCandidates? / fetchOptions?
+  filters: [
+    { kind: 'select', key: 'category', label: '类别', options: [{ value: 'A', label: 'A 类' }] },
+    { kind: 'select', key: 'source', label: '来源', dynamic: true },
+    { kind: 'range', key: 'resolution', label: '分辨率', min: 0, max: 30, suffix: 'm' },
+    { kind: 'dateRange', key: 'date', label: '日期' },
+    { kind: 'custom', key: 'keyword', label: '自定义', mount(host, api) { /* ... */ } },
+  ],
+  onSelect(e) { /* 拿到属性自行处理，SDK 不落图 */ },
+});
+```
+
+- 视口联动：`page.map.getBounds()` 提供当前可视范围（EPSG:4326），`moveend` 防抖 + 显著变化门控后作为 `ViewportQuery.extent` 传给数据源；`minZoom`、`viewBounds`、`paddingRatio` 可配。
+- 高密度展示：底部**密度概览条**以固定宽度 canvas 绘制全量时间分布，点击定位、拖框聚焦；主轨道宽度由视口宽与缩放倍率决定（不再随节点数线性拉长），节点过密时自动切换为密度柱并将相邻桶合并为视口宽度同阶的像素热区；提供「适配 / 放大 / 缩小」与 `zoomLevels`、`minColumnWidth` 选项，句柄新增 `getZoom/setZoom/setTimeRange/getTimeRange`。聚焦后把可视时间窗写入 `ViewportQuery.timeRange` 下推给数据源，实现视口 + 时间窗双重裁剪。
+- 大数据量：支持服务端直接给时间桶（`buckets`）或明细（`items` 由组件聚合），自适应时间粒度、两阶段加载（选中才拉 `fetchCandidates`）、虚拟窗口二分定位、LRU 缓存、请求序号 + `AbortController` 防竞态。
+- 交互：播放/暂停/上下节点/速度/循环（默认按节点序列步进）、游标拖动、轨道横向拖拽、注册式过滤控件（默认折叠，操作栏下一行仅显示筛选图标，点击图标展开检索区域；支持 `filtersCollapsed` 覆盖）、属性摘要点击展开、分页「加载更多」（无更多数据时隐藏，加载中独立计数复位，避免视口重载打断后持续转圈）；`destroy()` 统一解绑所有监听。
+
+### 14.2.2 在线制图出图（参考 ol-ext PrintDialog）
+
+新增 `src/types/map-composer.ts`、`src/shared/map-composer-core.ts`、`src/engines/ol/ol-map-composer.ts`、`src/shell/map-composer.css`，示例 `example.html?demo=map-composer`：
+
+```ts
+const composer = sdk.createMapComposer(page, {
+  open: true,
+  config: {
+    paper: 'A4', orientation: 'landscape', marginMm: 10, dpi: 150,
+    scaleMode: 'fit', // 或 'scale' + scaleDenominator: 10000
+    title: '在线制图出图示例', subtitle: '幅面 · 比例尺 · 图例 · 指北针 · 经纬网',
+    credit: 'WebGIS SDK', watermark: '内部资料',
+    legend: true, legendAnchor: 'bottom-right', northArrow: true, grid: true,
+  },
+  onExport(blob, format) { console.log(format, blob.size); },
+});
+await composer.exportBlob('pdf'); // 'png' | 'jpeg' | 'pdf'
+```
+
+- 幅面：A0/A1/A2/A3/A4/A5/Letter/屏幕/自定义，横纵方向、边距（mm）、DPI（96/150/300）；适配当前视口或指定 1:N 比例尺，按 `denominator × 0.0254 / dpi` 换算地面分辨率。
+- 离屏重渲染：克隆主图可见图层（共享 source，不改主图状态）挂到视口外隐藏容器，按出图尺寸与比例尺渲染后合成图面；`LayerDef.legend` 与专题图自动图例统一由 `getLayerLegend(id)` 汇总。
+- 图面整饰：主/副标题、图例（fill/line/circle/gradient，叠绘在地图框内部，支持 `legendAnchor` 四角定位，自动按高度截断并与指北针/比例尺避让）、随主图旋转的指北针、整刻度比例尺条、经纬网与边缘坐标标注、斜向水印、署名与图廓。
+- 实时预览：面板宽 620px，参数输入或地图平移/缩放后 60ms 防抖自动刷新大预览；支持导出 PNG / JPEG / PDF（零依赖 `jpegToPdf`，按纸张毫米输出 pt 页面）与新窗口打印。句柄提供 `getConfig/setConfig/open/close/isOpen/render/exportBlob/exportImage/print/destroy`。
 
 ### 14.3 编排补齐
 

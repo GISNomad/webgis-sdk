@@ -8,6 +8,7 @@ coverage/
 .vitest/
 playwright-report/
 test-results/
+test-results-*/
 blob-report/
 
 # 本地环境变量与密钥（不要提交任何真实 key）
@@ -32,6 +33,9 @@ temp/
 npm-debug.log*
 yarn-debug.log*
 pnpm-debug.log*
+
+# 本地 IDE 临时文件
+*.miora
 
 # 编辑器与操作系统文件
 .vscode/

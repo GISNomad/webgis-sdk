@@ -348,6 +348,8 @@ export interface LayerDef {
   bounds?: Bounds;
   /** 标记为底图，不参与自动定位 */
   basemap?: boolean;
+  /** 图层图例，供图层面板与在线制图出图使用 */
+  legend?: LegendItem[];
 }
 
 export interface MapPageCallbacks extends CallbackOpts<MapPage> {
@@ -402,6 +404,8 @@ export interface ShellCapabilityContract {
   fitToLayers(ids: readonly string[], opts?: AutoFitInput): boolean;
   zoomBy(delta: number): void;
   getViewState(): { center: LngLat; zoom: number; scale: number; rotation?: number };
+  /** 当前地图可视范围（EPSG:4326） */
+  getBounds(): Bounds;
   setMinMaxZoom(min: number, max: number): void;
   overviewMap(opts?: { enabled?: boolean; collapsed?: boolean; collapsible?: boolean; size?: [number, number] }): HTMLElement | null;
   rotateView(angle: number, opts?: { duration?: number; onComplete?: () => void }): void;
@@ -602,6 +606,8 @@ export interface MapEngineApi extends ShellCapabilityContract, WktUtils {
 }
 
 export interface PageShell {
+  /** 页面壳根元素，供扩展组件挂载 */
+  readonly element: HTMLElement;
   readonly toolbar: readonly ToolInstance[];
   setToolbar(toolbar: ToolbarConfig | readonly ToolbarConfig[]): void;
   setStatusbar(statusbar: StatusbarConfig): void;

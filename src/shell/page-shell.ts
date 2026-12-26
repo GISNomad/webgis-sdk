@@ -84,6 +84,7 @@ export interface PageShellDeps {
 export class PageShell {
   readonly root: HTMLElement;
   readonly mapHost: HTMLElement;
+  get element(): HTMLElement { return this.root; }
   private deps: PageShellDeps;
   private toolInstances = new Map<string, ToolInstance>();
   private toolbarEls: HTMLElement[] = [];

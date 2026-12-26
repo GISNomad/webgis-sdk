@@ -1191,7 +1191,7 @@ export class OlEngine {
     for (const [k, v] of Object.entries({
       id: def.id, name: def.name, visible: def.visible,
       opacity: def.opacity, zIndex: def.zIndex, style: def.style,
-      autoFit: def.autoFit, bounds: def.bounds, basemap: def.basemap,
+      autoFit: def.autoFit, bounds: def.bounds, basemap: def.basemap, legend: def.legend,
     })) {
       if (v !== undefined) baseOpts[k] = v;
     }
@@ -1334,6 +1334,7 @@ export class OlEngine {
       style: this.styleFunction(opts.style),
     });
     if (typeof opts.zIndex === 'number') layer.setZIndex(opts.zIndex);
+    layer.set('id', id);
     this.map.addLayer(layer);
     this.records.set(id, {
       layer, source, style: opts.style, status: 'loaded',
@@ -1356,6 +1357,7 @@ export class OlEngine {
       style: this.styleFunction(opts.style),
     });
     if (typeof opts.zIndex === 'number') layer.setZIndex(opts.zIndex);
+    layer.set('id', id);
     this.map.addLayer(layer);
     const rec: LayerRecord = { layer, source, style: opts.style, status: 'loading', def: { ...opts, id, type } };
     this.records.set(id, rec);
@@ -2096,6 +2098,8 @@ export class OlEngine {
     const rec = this.records.get(id);
     if (!rec) return [];
     if (rec.legend?.length) return rec.legend.map((x) => ({ ...x }));
+    const defLegend = rec.def.legend as LegendItem[] | undefined;
+    if (defLegend?.length) return defLegend.map((x) => ({ ...x }));
     const style = rec.style;
     const name = String(rec.def.name ?? id);
     let shape: LegendItem['shape'] = 'fill';
@@ -3299,6 +3303,20 @@ export class OlEngine {
     const resolution = this.view.getResolution() ?? 1;
     const mpp = resolution * Math.cos((center[1] * Math.PI) / 180) * 0.28; // 近似米/像素（3857 投影）
     return { center, zoom, scale: mpp * 96, resolution, rotation: (this.view.getRotation() * 180) / Math.PI };
+  }
+
+  /** 当前地图可视范围（EPSG:4326），取四角投影后的最小外包框 */
+  getBounds(): Bounds {
+    const ext = this.view.calculateExtent(this.map.getSize());
+    const corners = [
+      toLonLat([ext[0], ext[1]]),
+      toLonLat([ext[2], ext[1]]),
+      toLonLat([ext[2], ext[3]]),
+      toLonLat([ext[0], ext[3]]),
+    ];
+    const xs = corners.map((c) => c[0]);
+    const ys = corners.map((c) => c[1]);
+    return [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)];
   }
 
   private clearDraw(): void {

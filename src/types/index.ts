@@ -13,3 +13,5 @@ export * from './three-ext';
 export * from './deck';
 export * from './interaction';
 export * from './geometry-utils';
+export * from './viewport-timeline';
+export * from './map-composer';

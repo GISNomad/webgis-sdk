@@ -3,6 +3,11 @@
  * 说明：source 为唯一事实来源——默认运行与「运行代码」均直接执行它；每段源码自包含，可独立编辑与复制
  */
 
+import MOCK_VIEWPORT_SRC from './mock-viewport-timeline.js?raw';
+
+/** 去掉模块导出关键字，使演示数据源可内联进自包含示例源码 */
+const MOCK_VIEWPORT_BODY = MOCK_VIEWPORT_SRC.replace(/^export /gm, '');
+
 export interface ExampleCategory {
   id: string;
   name: string;
@@ -606,6 +611,119 @@ const tl = page.map.createTimeline({
 });
 tl.bindTimelineToLayers(['demo-geojson']);
 console.log('时间轴已挂载并绑定 demo-geojson');`, '拖动时间轴滑块或点播放键，观察图层要素随时间变化。'),
+
+  C('viewport-timeline', 'time-view', '视口驱动大数据量时间轴',
+    'createViewportTimeline 按地图可视范围检索模拟数据（10 万条），注册式下拉与过滤条件、播放与选中属性透传；业务只需实现 ViewportDataProvider。',
+    ['createViewportTimeline', 'ViewportDataProvider', 'filters'],
+`const page = createMapPage('#map-root', { engine: 'ol', view: { center: [116.397, 39.908], zoom: 10 } });
+${MOCK_VIEWPORT_BODY}
+
+const info = document.createElement('div');
+info.className = 'g-basemap-switch';
+info.style.cssText = 'display:block;max-width:300px;font-size:11px;line-height:1.5;';
+info.textContent = '等待选中节点…';
+const denseBtn = document.createElement('button');
+denseBtn.type = 'button';
+denseBtn.textContent = '高密度压力（2000 节点）';
+denseBtn.style.cssText = 'margin-left:6px;';
+controls.append(info, denseBtn);
+hint('');
+
+const provider = createMockViewportProvider(100000);
+const baseFilters = [
+  { kind: 'select', key: 'category', label: '类别', options: [
+    { value: 'A', label: 'A 类' }, { value: 'B', label: 'B 类' },
+    { value: 'C', label: 'C 类' }, { value: 'D', label: 'D 类' },
+  ] },
+  { kind: 'select', key: 'source', label: '来源', dynamic: true },
+  { kind: 'range', key: 'resolution', label: '分辨率', min: 0, max: 30, suffix: 'm' },
+  { kind: 'dateRange', key: 'date', label: '日期' },
+];
+let tl = null;
+function mountTimeline(p, dense) {
+  if (tl) tl.destroy();
+  tl = sdk.createViewportTimeline(page, {
+    provider: p,
+    minZoom: 3,
+    maxNodes: dense ? 4000 : 2000,
+    filters: dense ? [
+      ...baseFilters,
+      { kind: 'select', key: 'f5', label: '传感器', options: [{ value: 'X', label: 'X' }] },
+      { kind: 'select', key: 'f6', label: '级别', options: [{ value: 'L1', label: 'L1' }] },
+      { kind: 'range', key: 'f7', label: '云量', min: 0, max: 100, suffix: '%' },
+      { kind: 'range', key: 'f8', label: '评分', min: 0, max: 100 },
+      { kind: 'dateRange', key: 'f9', label: '归档' },
+      { kind: 'text', key: 'f10', label: '关键字', placeholder: '输入' },
+    ] : baseFilters,
+    playback: { enabled: true, intervalMs: 260 },
+    onSelect(e) {
+      const d = e.datum || {};
+      info.innerHTML = '<b>选中节点</b> ' + new Date(e.time).toISOString().slice(0, 10) +
+        ' · ' + e.bucket.count + ' 条<br>视口：[' + e.extent.map((v) => v.toFixed(2)).join(', ') + ']<br>属性：' + JSON.stringify(d);
+    },
+    onCandidates(e) {
+      console.log('候选属性：', e.candidates.length, '条', e.candidates.slice(0, 3));
+    },
+  });
+  window.__viewportTimeline = tl;
+}
+mountTimeline(provider, false);
+
+denseBtn.addEventListener('click', () => {
+  const n = 2000;
+  const start = Date.UTC(2020, 0, 1);
+  const denseProvider = {
+    async query(q) {
+      window.__lastQueryTimeRange = q.timeRange || null;
+      const buckets = [];
+      for (let i = 0; i < n; i++) {
+        const t = start + i * 86400000;
+        buckets.push({ key: 'day:' + t, time: t, count: 1 + (i * 37) % 120,
+          representative: { time: t, id: 'DENSE-' + i, source: 'S' + (i % 12) } });
+      }
+      return { buckets, hasMore: false, total: n };
+    },
+    async fetchCandidates() { return []; },
+  };
+  mountTimeline(denseProvider, true);
+  console.log('高密度压力：2000 个时间节点 + 10 个注册筛选条件');
+});
+console.log('视口时间轴已就绪，模拟数据 100000 条，仅检索当前地图窗口');`,
+    '缩放或拖动地图观察时间节点随可视范围变化；点「高密度压力」查看 2000 节点、密度概览条、缩放聚焦与筛选折叠。'),
+
+  C('map-composer', 'time-view', '在线制图出图',
+    '参考 ol-ext PrintDialog：幅面/方向/边距/DPI/比例尺、标题、图例、指北针、经纬网、水印与 PNG/JPEG/PDF/打印。',
+    ['createMapComposer', 'ComposerConfig', 'exportBlob'],
+`const page = createMapPage('#map-root', { engine: 'ol', view: { center: [116.397, 39.908], zoom: 12 } });
+${DEMO_DATA_SRC}
+${DEMO_STYLE_SRC}
+page.map.addLayer({
+  id: 'composer-demo', type: 'geojson', data, style,
+  legend: [
+    { label: '重点点位', color: '#dc2626', shape: 'circle' },
+    { label: '一般点位', color: '#2563eb', shape: 'circle' },
+    { label: '示例线', color: '#059669', shape: 'line' },
+    { label: '示例面', color: 'rgba(245, 158, 11, 0.45)', shape: 'fill' },
+  ],
+});
+const composer = sdk.createMapComposer(page, {
+  open: true,
+  config: {
+    title: '在线制图出图示例',
+    subtitle: '幅面 · 比例尺 · 图例 · 指北针 · 经纬网',
+    credit: 'WebGIS SDK',
+    watermark: '内部资料',
+    grid: true,
+    legend: true,
+    legendAnchor: 'bottom-right',
+    northArrow: true,
+    dpi: 150,
+  },
+  onExport(blob, format) { console.log('已导出', format, blob.size, 'bytes'); },
+});
+window.__mapComposer = composer;
+console.log('制图面板已打开，修改参数即时预览，点击 PNG / JPEG / PDF 出图');`,
+    '右上角修改幅面、方向、比例尺、标题与整饰项，预览即时刷新；点击 PNG / JPEG / PDF 导出或打印。'),
 
   C('trajectory', 'time-view', '轨迹回放',
     'addTrajectoryPlayback 按时间节点插值播放移动点与轨迹线。',
