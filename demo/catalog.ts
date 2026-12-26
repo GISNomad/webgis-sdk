@@ -409,6 +409,94 @@ const choro = page.map.addChoropleth(data, 'pop', {
 });
 console.log('分级填色图例：', choro.legend);`, '右下角日志面板会打印分级填色图例。'),
 
+  C('thematic-grid-hex', 'analysis', '网格统计 / 六边形聚合',
+    'E4/E5 网格统计与六边形聚合，按米制尺度聚合点权重并生成分级图例，支持 2D 伪拉伸阴影。',
+    ['addGridStat', 'addHexbin', 'extruded'],
+`const page = createMapPage('#map-root', { engine: 'ol', view: { center: [116.397, 39.908], zoom: 12 } });
+const pts = [];
+for (let i = 0; i < 60; i += 1) {
+  const a = i * 0.7;
+  pts.push([
+    116.35 + (i % 10) * 0.01 + Math.sin(a) * 0.006,
+    39.87 + Math.floor(i / 10) * 0.012 + Math.cos(a) * 0.006,
+    10 + (i % 7) * 6,
+  ]);
+}
+const grid = page.map.addGridStat([116.33, 39.85, 116.47, 39.96], 1200, pts, {
+  id: 'demo-grid', name: '网格统计', extruded: true,
+  colors: ['#fef0d9', '#fdcc8a', '#fc8d59', '#e34a33', '#b30000'],
+});
+const hex = page.map.addHexbin(pts, {
+  id: 'demo-hex', name: '六边形聚合', radius: 800, visible: false,
+  colors: ['#edf8fb', '#b3cde3', '#8c96c6', '#8856a7', '#810f7c'],
+});
+window.__thematic = { grid, hex, page };
+console.log('网格图例：', grid.legend, '六边形图例：', hex.legend);`,
+    '默认展示网格统计（伪拉伸），日志打印两套图例；控制台可切换 demo-grid / demo-hex 显隐。'),
+
+  C('thematic-isoline', 'analysis', '等值线 / 等值面',
+    'E6 规则栅格 Marching Squares 等值线、分级色带与数值标注。',
+    ['addIsoline', 'computeIsolines'],
+`const page = createMapPage('#map-root', { engine: 'ol', view: { center: [116.397, 39.908], zoom: 12 } });
+const width = 24, height = 20;
+const values = [];
+for (let r = 0; r < height; r += 1) {
+  for (let c = 0; c < width; c += 1) {
+    const x = (c - width / 2) / width;
+    const y = (r - height / 2) / height;
+    values.push(Math.round(100 * Math.exp(-(x * x + y * y) * 8) + 10 * Math.sin(c * 0.5)));
+  }
+}
+const iso = page.map.addIsoline({
+  bounds: [116.33, 39.85, 116.47, 39.96], width, height, values,
+}, { id: 'demo-iso', interval: 10, legendTitle: '高程等值线' });
+window.__thematic = { iso, page };
+console.log('等值线图例：', iso.legend);`,
+    '等值面按色带填色，等值线按级别加粗并标注数值；日志打印图例。'),
+
+  C('style-sprite-gradient', 'effects', '图标精灵 / 渐变与图案填充',
+    '注册命名 SVG 精灵，样式通过 sprite:// 引用；支持线性/径向渐变与斜线/点阵图案填充。',
+    ['createSpriteRegistry', 'fillGradient', 'fillPattern'],
+`const page = createMapPage('#map-root', { engine: 'ol', view: { center: [116.397, 39.908], zoom: 13 } });
+const sprites = page.map.sprites;
+sprites.register('pin-red', { svg: '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="32" viewBox="0 0 24 32"><path d="M12 1C6 1 1 6 1 12c0 8 11 19 11 19s11-11 11-19C23 6 18 1 12 1z" fill="#dc2626"/><circle cx="12" cy="12" r="4" fill="#fff"/></svg>' });
+sprites.register('pin-blue', { svg: '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="32" viewBox="0 0 24 32"><path d="M12 1C6 1 1 6 1 12c0 8 11 19 11 19s11-11 11-19C23 6 18 1 12 1z" fill="#2563eb"/><circle cx="12" cy="12" r="4" fill="#fff"/></svg>' });
+const points = { type: 'FeatureCollection', features: [
+  { type: 'Feature', properties: { name: '精灵点 A' }, geometry: { type: 'Point', coordinates: [116.385, 39.905] } },
+  { type: 'Feature', properties: { name: '精灵点 B' }, geometry: { type: 'Point', coordinates: [116.410, 39.905] } },
+] };
+page.map.addLayer({ id: 'demo-sprite', type: 'geojson', data: points, style: {
+  type: 'circle', iconImage: 'sprite://pin-red', iconSize: 0.8, iconAnchor: 'bottom',
+  textField: ['get', 'name'], textColor: '#1f2937', textOffset: [0, 18],
+} });
+const areas = { type: 'FeatureCollection', features: [
+  { type: 'Feature', properties: { name: '渐变面' }, geometry: { type: 'Polygon', coordinates: [[[116.36, 39.88], [116.40, 39.88], [116.40, 39.92], [116.36, 39.92], [116.36, 39.88]]] } },
+  { type: 'Feature', properties: { name: '斜线面' }, geometry: { type: 'Polygon', coordinates: [[[116.40, 39.88], [116.44, 39.88], [116.44, 39.92], [116.40, 39.92], [116.40, 39.88]]] } },
+] };
+page.map.addLayer({ id: 'demo-grad', type: 'geojson', data: areas, style: (f) => f.properties && f.properties.name === '渐变面'
+  ? { type: 'fill', fillGradient: { type: 'linear', stops: [{ offset: 0, color: '#60a5fa' }, { offset: 1, color: '#1e3a8a' }] }, fillOutlineColor: '#1e3a8a' }
+  : { type: 'fill', fillPattern: { type: 'hatch', color: '#dc2626', backgroundColor: '#fef2f2', size: 12 }, fillOutlineColor: '#dc2626' } });
+window.__sprites = sprites;`,
+    '左右两块面分别为线性渐变填充与斜线图案填充；两个点位使用注册式 SVG 精灵图标。'),
+
+  C('shell-slots', 'start', '自定义 CSS 插槽',
+    'ui.slots / ui.cssVars / ui.customCss 挂载业务控件与作用域样式，updateConfig 可动态更新。',
+    ['ui.slots', 'ui.customCss', 'updateConfig'],
+`const badge = document.createElement('div');
+badge.className = 'my-badge';
+badge.textContent = '业务插槽';
+const page = createMapPage('#map-root', {
+  engine: 'ol', preset: 'standard', view: { center: [116.397, 39.908], zoom: 12 },
+  ui: {
+    theme: 'light',
+    cssVars: { '--wgs-accent': '#7c3aed' },
+    customCss: '.wgs-page .my-badge { padding: 4px 10px; border-radius: 6px; background: #7c3aed; color: #fff; font-size: 12px; box-shadow: 0 2px 8px rgba(0,0,0,.15); }',
+    slots: { 'toolbar:top-right': badge, 'map:bottom-right': document.createElement('div') },
+  },
+});
+console.log('插槽已挂载：', badge.dataset.wgsSlot);`,
+    '工具条右上角出现紫色「业务插槽」标签；强调色由 ui.cssVars 驱动。'),
+
   // ---------- 图层操作 ----------
   C('layer-ops', 'layers', '样式规则 / 过滤 / 锁定 / 图例',
     '按要素改样式、全局规则、属性过滤、缩放区间、混合模式与图层锁定。',

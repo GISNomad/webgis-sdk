@@ -31,7 +31,7 @@ const ENGINE_CONTRACT_METHODS = [
   // D 类几何分析
   'buffer', 'queryByCircle', 'queryByPolygon', 'clip', 'intersect', 'union', 'difference', 'nearestPoint',
   // E 类专题图
-  'addHeatmap', 'addCluster', 'addChoropleth',
+  'addHeatmap', 'addCluster', 'addChoropleth', 'addGridStat', 'addHexbin', 'addIsoline',
   // J 类图层操作
   'setLayerZIndex', 'moveLayerUp', 'moveLayerDown', 'moveLayerToTop', 'moveLayerToBottom',
   'setFeatureStyle', 'setStyleByRule', 'setLayerFilter', 'setLayerMinMaxZoom', 'setLayerExtent',

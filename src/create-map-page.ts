@@ -85,7 +85,12 @@ export function createMapPage(container: HTMLElement | string, config: MapPageCo
       if (patch.statusbar !== undefined) shell.setStatusbar(patch.statusbar);
       if (patch.panels !== undefined) shell.setPanels(patch.panels);
       if (patch.popup !== undefined) shell.setPopup(patch.popup);
-      if (patch.ui?.theme) shell.setTheme(patch.ui.theme);
+      if (patch.ui) {
+        if (patch.ui.theme) shell.setTheme(patch.ui.theme);
+        if (patch.ui.cssVars !== undefined) shell.setCssVars(patch.ui.cssVars);
+        if (patch.ui.customCss !== undefined) shell.setCustomCss(patch.ui.customCss);
+        if (patch.ui.slots !== undefined) shell.setSlots(patch.ui.slots);
+      }
       if (patch.view?.center) engine.flyTo(patch.view.center, { zoom: patch.view?.zoom });
       patch.layers?.forEach((def) => engine.addLayer({ ...def }));
     },

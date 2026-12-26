@@ -100,6 +100,10 @@ export class PageShell {
   private blinkActive = false;
   private toolHandles = new Map<string, { destroy(): void }>();
   private collapsedGroups = new Set<string>();
+  private slotEls: HTMLElement[] = [];
+  private slotHosts: HTMLElement[] = [];
+  private customStyleEl: HTMLStyleElement | null = null;
+  private cssVarKeys: string[] = [];
   private layerChangeHandler?: (e: unknown) => void;
   private refreshQueued = false;
   private destroyed = false;
@@ -118,6 +122,7 @@ export class PageShell {
     this.setToolbar(deps.config.toolbar ?? []);
     this.setStatusbar(deps.config.statusbar ?? { enabled: false });
     this.setPanels(deps.config.panels ?? {});
+    this.setUi(deps.config.ui ?? { theme: 'auto' });
 
     this.deps.capability.on('hover', (e) => {
       const payload = e as { lngLat?: LngLat };
@@ -195,9 +200,72 @@ export class PageShell {
     } else {
       this.root.dataset.theme = theme;
     }
-    const cssVars = this.deps.config.ui?.cssVars;
-    if (cssVars) {
-      for (const [k, v] of Object.entries(cssVars)) this.root.style.setProperty(k, v);
+  }
+
+  /** 统一更新主题变量、自定义 CSS 与插槽 */
+  setUi(ui: UiConfig): void {
+    if (ui.theme) this.setTheme(ui.theme);
+    this.setCssVars(ui.cssVars);
+    this.setCustomCss(ui.customCss);
+    this.setSlots(ui.slots);
+  }
+
+  setCssVars(vars?: Record<string, string>): void {
+    for (const key of this.cssVarKeys) this.root.style.removeProperty(key);
+    this.cssVarKeys = [];
+    if (!vars) return;
+    for (const [k, v] of Object.entries(vars)) {
+      if (!k.startsWith('--')) continue;
+      this.root.style.setProperty(k, v);
+      this.cssVarKeys.push(k);
+    }
+  }
+
+  setCustomCss(css?: string): void {
+    if (!css?.trim()) {
+      this.customStyleEl?.remove();
+      this.customStyleEl = null;
+      return;
+    }
+    if (!this.customStyleEl) {
+      this.customStyleEl = document.createElement('style');
+      this.customStyleEl.dataset.wgsCustomCss = '1';
+      this.root.appendChild(this.customStyleEl);
+    }
+    this.customStyleEl.textContent = css;
+  }
+
+  /** 插槽键：'toolbar:top-right' / 'statusbar:left' / 'map:bottom-right' / 简写 'top-left' */
+  setSlots(slots?: Record<string, HTMLElement>): void {
+    this.slotEls.forEach((el) => el.remove());
+    this.slotHosts.forEach((el) => el.remove());
+    this.slotEls = [];
+    this.slotHosts = [];
+    if (!slots) return;
+    const positions = new Set([
+      'top-left', 'top-center', 'top-right', 'left', 'right',
+      'bottom-left', 'bottom-center', 'bottom-right',
+    ]);
+    for (const [key, el] of Object.entries(slots)) {
+      if (!(el instanceof HTMLElement)) continue;
+      const [scope, rawPos] = key.includes(':') ? key.split(':') : ['map', key];
+      const pos = positions.has(rawPos) ? rawPos : 'top-left';
+      let host: HTMLElement | undefined;
+      if (scope === 'toolbar' || scope === 'statusbar') {
+        const selector = scope === 'toolbar' ? `.wgs-toolbar.wgs-pos-${pos}` : '.wgs-statusbar';
+        const found = this.root.querySelector<HTMLElement>(selector);
+        if (found) host = found;
+      }
+      if (!host) {
+        host = document.createElement('div');
+        host.className = `wgs-slot wgs-pos-${pos}`;
+        host.dataset.wgsSlotHost = key;
+        this.root.appendChild(host);
+        this.slotHosts.push(host);
+      }
+      el.dataset.wgsSlot = key;
+      host.appendChild(el);
+      this.slotEls.push(el);
     }
   }
 
@@ -746,6 +814,10 @@ export class PageShell {
     this.deps.capability.stopBlink();
     this.toolHandles.forEach((h) => h.destroy());
     this.toolHandles.clear();
+    this.slotEls = [];
+    this.slotHosts = [];
+    this.customStyleEl = null;
+    this.cssVarKeys = [];
     window.clearTimeout(this.notifyTimer);
     this.root.remove();
   }

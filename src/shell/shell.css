@@ -451,3 +451,11 @@
   color: var(--wgs-muted, #64748b);
   flex: 0 0 auto;
 }
+.wgs-slot {
+  position: absolute;
+  z-index: 25;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  pointer-events: auto;
+}

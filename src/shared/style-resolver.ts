@@ -195,6 +195,7 @@ export function normalizeStyle(input: LayerStyleSpec | SimpleStyleSpec): LayerSt
       fillColor: s.fill?.color,
       fillOpacity: s.fill?.opacity,
       fillPattern: s.fill?.pattern,
+      fillGradient: s.fill?.gradient,
       fillOutlineColor: s.fill?.outlineColor ?? s.stroke?.color,
       textField: s.text?.field,
       textColor: s.text?.color,
@@ -217,6 +218,7 @@ export function normalizeStyle(input: LayerStyleSpec | SimpleStyleSpec): LayerSt
       lineCap: s.stroke.cap,
       lineJoin: s.stroke.join,
       linePattern: s.stroke.pattern,
+      lineGradient: s.stroke.gradient,
     };
   }
   if (s.point) {

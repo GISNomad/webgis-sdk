@@ -71,6 +71,7 @@ import {
   type ServiceStatus,
   type StyleInput,
   type StyleRuleFn,
+  type SpriteRegistry,
   type LayerFilterExpr,
   type LayerBlendMode,
   type LayerTimeBinding,
@@ -90,6 +91,11 @@ import {
   type HeatmapOptions,
   type ClusterOptions,
   type ChoroplethOptions,
+  type GridStatOptions,
+  type HexbinOptions,
+  type IsolineGridData,
+  type IsolineOptions,
+  type ThematicPointInput,
   type SwipeController,
   type SwipeOptions,
   type ExportFramesOptions,
@@ -141,8 +147,10 @@ import {
   findNearestFeature,
   toFeatureCollection,
 } from '../../shared/geometry-analysis';
-import { toOlStyles } from './ol-style';
+import { setSpriteRegistry, toOlStyles } from './ol-style';
+import { createSpriteRegistry } from '../../shared/sprite-registry';
 import { olFeatureToGeoJson, parseGeometryInput } from './ol-analysis';
+import { buildGridStatLayer, buildHexbinLayer, buildIsolineFromGrid } from './ol-thematic';
 import { jpegToPdf } from '../../shared/pdf-writer';
 import { OlEffectsController } from './ol-effects';
 import { OlServicesController } from './ol-services';
@@ -397,6 +405,8 @@ function toGeoJsonFeature(f: FeatureLike): GeoJsonFeature {
 export class OlEngine {
   readonly map: OlMap;
   readonly view: OlView;
+  /** 命名精灵注册表：样式 `iconImage: 'sprite://名'` 从此解析 */
+  readonly sprites: SpriteRegistry = createSpriteRegistry();
   [capability: string]: unknown;
 
   private records = new Map<string, LayerRecord>();
@@ -500,6 +510,8 @@ export class OlEngine {
       view: this.view,
       controls: defaultControls({ zoom: false, rotate: false, attribution: false }),
     });
+    setSpriteRegistry(this.sprites);
+    this.sprites.onReady(() => this.map.render());
 
     this.map.on('singleclick', (e) => {
       const lngLat = toLonLat(e.coordinate) as LngLat;
@@ -582,7 +594,7 @@ export class OlEngine {
       const override = (fid !== undefined ? extras?.featureStyles?.get(String(fid)) : undefined)
         ?? extras?.featureOverride;
       const resolved = styleResolver.resolve(override ?? style, gj, zoom);
-      return toOlStyles(resolved);
+      return toOlStyles(resolved, { sprites: this.sprites });
     };
   }
 
@@ -2651,6 +2663,51 @@ export class OlEngine {
     if (rec) { rec.legend = legend; rec.def.legend = legend; }
     opts.onSuccess?.({ id: handle.id, legend });
     return Object.assign(handle, { legend });
+  }
+
+  /** E4 网格统计：按米制 cellSize 在 bounds 内划分网格并聚合点 */
+  addGridStat(bounds: Bounds, cellSize: number, data: ThematicPointInput, opts: GridStatOptions = {}): LayerHandle & { legend: LegendItem[] } {
+    const id = String(opts.id ?? this.allocateLayerId('gridstat'));
+    if (this.records.has(id)) throw new SdkError('INVALID_CONFIG', `图层 id 已存在：${id}`);
+    const build = buildGridStatLayer([bounds[0], bounds[1], bounds[2], bounds[3]], cellSize, data, opts);
+    const handle = this.registerFeaturesLayer(build.features, {
+      id, name: opts.name ?? '网格统计', visible: opts.visible, opacity: opts.opacity,
+      zIndex: opts.zIndex, style: build.style, autoFit: false,
+    }, 'gridstat', false);
+    const rec = this.records.get(handle.id);
+    if (rec) { rec.legend = build.legend; rec.def.legend = build.legend; }
+    opts.onSuccess?.({ id: handle.id, legend: build.legend, count: build.count, total: build.total });
+    return Object.assign(handle, { legend: build.legend });
+  }
+
+  /** E5 六边形聚合：按米制 radius 聚合点并分级填色 */
+  addHexbin(data: ThematicPointInput, opts: HexbinOptions = {}): LayerHandle & { legend: LegendItem[] } {
+    const id = String(opts.id ?? this.allocateLayerId('hexbin'));
+    if (this.records.has(id)) throw new SdkError('INVALID_CONFIG', `图层 id 已存在：${id}`);
+    const build = buildHexbinLayer(data, opts);
+    const handle = this.registerFeaturesLayer(build.features, {
+      id, name: opts.name ?? '六边形聚合', visible: opts.visible, opacity: opts.opacity,
+      zIndex: opts.zIndex, style: build.style, autoFit: false,
+    }, 'hexbin', false);
+    const rec = this.records.get(handle.id);
+    if (rec) { rec.legend = build.legend; rec.def.legend = build.legend; }
+    opts.onSuccess?.({ id: handle.id, legend: build.legend, count: build.count, total: build.total });
+    return Object.assign(handle, { legend: build.legend });
+  }
+
+  /** E6 等值线/等值面：规则栅格 Marching Squares，生成色带、等值线与标注 */
+  addIsoline(gridData: IsolineGridData, opts: IsolineOptions = {}): LayerHandle & { legend: LegendItem[] } {
+    const id = String(opts.id ?? this.allocateLayerId('isoline'));
+    if (this.records.has(id)) throw new SdkError('INVALID_CONFIG', `图层 id 已存在：${id}`);
+    const build = buildIsolineFromGrid(gridData, opts);
+    const handle = this.registerFeaturesLayer(build.features, {
+      id, name: opts.name ?? '等值线', visible: opts.visible, opacity: opts.opacity,
+      zIndex: opts.zIndex, style: build.style, autoFit: false,
+    }, 'isoline', false);
+    const rec = this.records.get(handle.id);
+    if (rec) { rec.legend = build.legend; rec.def.legend = build.legend; }
+    opts.onSuccess?.({ id: handle.id, legend: build.legend, count: build.count, total: build.total });
+    return Object.assign(handle, { legend: build.legend });
   }
 
  // ---------- 弹窗 ----------

@@ -12,6 +12,7 @@ import type {
   MapEventName,
 } from './common';
 import type { StyleInput, StyleRuleFn } from './style';
+import type { GridStatOptions, HexbinOptions, IsolineGridData, IsolineOptions } from './thematic';
 import type {
   BlinkController,
   CompareConfig,
@@ -294,7 +295,9 @@ export interface UiConfig {
   iconSet?: string;
   /** 少量主题变量覆盖，不开放全量 CSS */
   cssVars?: Record<string, string>;
-  /** 自定义插槽：如 'toolbar:top-right'、'statusbar:left' */
+  /** 追加到页面壳 root 内的作用域 CSS 文本（建议选择器以 .wgs-page 开头） */
+  customCss?: string;
+  /** 自定义插槽：如 'toolbar:top-right'、'statusbar:left'、'map:bottom-right' 或简写 'top-left' */
   slots?: Record<string, HTMLElement>;
 }
 
@@ -540,6 +543,9 @@ export interface MapEngineApi extends ShellCapabilityContract, WktUtils {
   addHeatmap(points: unknown, opts?: HeatmapOptions): unknown;
   addCluster(points: unknown, opts?: ClusterOptions): unknown;
   addChoropleth(geojson: unknown, valueField: string, opts?: ChoroplethOptions): unknown;
+  addGridStat(bounds: Bounds, cellSize: number, data: unknown, opts?: GridStatOptions): unknown;
+  addHexbin(points: unknown, opts?: HexbinOptions): unknown;
+  addIsoline(gridData: IsolineGridData, opts?: IsolineOptions): unknown;
  // 图层操作
   setLayerZIndex(id: string, zIndex: number, opts?: Record<string, unknown>): void;
   moveLayerUp(id: string): void;

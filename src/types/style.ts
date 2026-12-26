@@ -46,6 +46,62 @@ export type TextAnchor =
   | 'top-left' | 'top-right' | 'bottom-left' | 'bottom-right';
 export type IconRotationAlignment = 'auto' | 'map' | 'viewport';
 
+/** 命名精灵图标定义：单图 URL / 内联 SVG / 雪碧图切片 */
+export interface SpriteSpec {
+  url?: string;
+  svg?: string;
+  spriteUrl?: string;
+  offset?: readonly [number, number];
+  size?: readonly [number, number];
+}
+
+export interface GradientStop {
+  offset: number;
+  color: string;
+}
+
+/** 线性渐变：coordinates 为归一化 0~1 相对图面坐标 */
+export interface LinearGradientSpec {
+  type: 'linear';
+  coordinates?: readonly [readonly [number, number], readonly [number, number]];
+  stops: readonly GradientStop[];
+}
+
+/** 径向渐变 */
+export interface RadialGradientSpec {
+  type: 'radial';
+  center?: readonly [number, number];
+  radius?: number;
+  stops: readonly GradientStop[];
+}
+
+export type GradientSpec = LinearGradientSpec | RadialGradientSpec;
+
+/** 程序化图案填充或外部图片图案 */
+export interface PatternSpec {
+  type: 'hatch' | 'dots' | 'grid' | 'image';
+  color?: string;
+  backgroundColor?: string;
+  /** 图案单元格尺寸（px），默认 16 */
+  size?: number;
+  /** hatch 倾斜角度（度），默认 45 */
+  angle?: number;
+  /** image 模式下的图片 URL */
+  url?: string;
+}
+
+/** 精灵注册表契约；样式中通过 `iconImage: 'sprite://名称'` 引用 */
+export interface SpriteRegistry {
+  register(name: string, spec: SpriteSpec): void;
+  registerAll(specs: Record<string, SpriteSpec>): void;
+  get(name: string): SpriteSpec | undefined;
+  resolve(name: string): string | undefined;
+  has(name: string): boolean;
+  remove(name: string): void;
+  clear(): void;
+  onReady(cb: (name: string, src: string) => void): () => void;
+}
+
 export interface BaseStyle {
   /** 图层可见性，默认 visible */
   visibility?: 'visible' | 'none';
@@ -99,8 +155,8 @@ export interface LineStyle extends BaseStyle {
   lineJoin?: LineJoin;
   lineBlur?: NumberValue;
   lineOffset?: NumberValue;
-  linePattern?: StringValue;
-  lineGradient?: ColorValue;
+  linePattern?: StringValue | PatternSpec;
+  lineGradient?: ColorValue | GradientSpec;
 }
 
 /** 面填充 */
@@ -108,7 +164,8 @@ export interface FillStyle extends BaseStyle {
   fillColor?: ColorValue;
   fillOpacity?: NumberValue;
   fillOutlineColor?: ColorValue;
-  fillPattern?: StringValue;
+  fillPattern?: StringValue | PatternSpec;
+  fillGradient?: GradientSpec;
   fillAntialias?: BooleanValue;
 }
 
@@ -162,7 +219,8 @@ export interface SimpleStyleSpec {
   fill?: {
     color?: ColorValue;
     opacity?: NumberValue;
-    pattern?: StringValue;
+    pattern?: StringValue | PatternSpec;
+    gradient?: GradientSpec;
     outlineColor?: ColorValue;
   };
   stroke?: {
@@ -172,7 +230,8 @@ export interface SimpleStyleSpec {
     dasharray?: readonly number[];
     cap?: LineCap;
     join?: LineJoin;
-    pattern?: StringValue;
+    pattern?: StringValue | PatternSpec;
+    gradient?: ColorValue | GradientSpec;
   };
   point?: {
     color?: ColorValue;

@@ -15,3 +15,4 @@ export * from './interaction';
 export * from './geometry-utils';
 export * from './viewport-timeline';
 export * from './map-composer';
+export * from './thematic';

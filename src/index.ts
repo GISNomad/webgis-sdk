@@ -1,6 +1,8 @@
 export * from './types';
 export { createMapPage, registerTool } from './create-map-page';
 export { styleResolver, normalizeStyle, evalNode } from './shared/style-resolver';
+export { createSpriteRegistry, defaultSpriteRegistry } from './shared/sprite-registry';
+export { computeGridStat, computeHexbin, computeIsolines, classifyValues, parseThematicPoints } from './shared/thematic-core';
 export { formatCursorCoord, transformCoord, toDms, toUtm } from './shared/coord-transform';
 export { OlEngine } from './engines/ol/ol-engine';
 export { PageShell } from './shell/page-shell';

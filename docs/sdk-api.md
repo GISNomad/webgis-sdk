@@ -352,6 +352,9 @@ const style: StyleRuleFn = (feature) => ({
 | `addHeatmap(points, opts?)` | `LayerHandle` | · 热力图；`points` 支持 `[lng,lat,weight][]`、坐标数组、`GeoJSON`、`WKT`；`opts.weightField / radius / blur / gradient / opacity` |
 | `addCluster(points, opts?)` | `LayerHandle` | · 点聚合；`opts.distance`（像素）/ `minDistance / maxZoom / style / radius / color / textColor` |
 | `addChoropleth(geojson, valueField, opts?)` | `LayerHandle & { legend: LegendItem[] }` | · 分级填色；`opts.breaks / classes / colors / noDataColor / outlineColor / fillOpacity / legendTitle`；按分位数自动生成分级与图例 |
+| `addGridStat(bounds, cellSize, data, opts?)` | `LayerHandle & { legend: LegendItem[] }` | · 网格统计；`bounds` 经纬度、`cellSize` 米，`data` 支持 `[lng,lat,value][]` / GeoJSON / WKT；`opts.valueField / classes / breaks / colors / maxCells / extruded`（2D 伪拉伸阴影） |
+| `addHexbin(points, opts?)` | `LayerHandle & { legend: LegendItem[] }` | · 六边形聚合；`opts.radius`（米，默认 500）/ `valueField / classes / breaks / colors / extruded` |
+| `addIsoline(gridData, opts?)` | `LayerHandle & { legend: LegendItem[] }` | · 等值线/等值面；`gridData = { bounds, width, height, values }`（行优先、自北向南、NaN 无值）；Marching Squares 生成等值线、色带与数值标注，`opts.interval / levels / bands / lineColor / colors / showLabels` |
 
 ```ts
 const choro = page.map.addChoropleth(regions, 'pop', {
@@ -590,7 +593,7 @@ createMapPage('#map-root', {
 
 | 类别 | 已实现 | 预留/未实现 |
 |---|---|---|
-| 页面壳 | `createMapPage`、`updateConfig`、`registerTool`、`destroy`、9 方位工具条、鼠标经纬度、比例尺、图层面板、明暗主题、4 套预设、要素点击弹窗（`popup` 配置） | 自定义 CSS 插槽 |
+| 页面壳 | `createMapPage`、`updateConfig`、`registerTool`、`destroy`、9 方位工具条、鼠标经纬度、比例尺、图层面板、明暗主题、4 套预设、要素点击弹窗（`popup` 配置）、`ui.slots` / `ui.cssVars` / `ui.customCss` 自定义插槽与作用域样式 | — |
 | 数据上图 | `addWkt`、`addWkb`、`addGeoJSON`、`addKml`、`addGpx`、`addCoordList`、`addCsvWithCoords`、`addTopoJSON`、`addShapefile`、`addCustomSource`、`removeFeature`、`clearData` | — |
 | 服务 | `addWms`、`addXyz`、`addGeoJSON`、`addWkt`、`addWmts` + Capabilities、`addWmtsFromCapabilities`、`getWmtsCapabilities`、`addWfs`（bbox/all/tile + GeoJSON/GML）、`wfsTransaction`、`addWcs`、`addWps`、`addCsw`、`addMvt`、`addTms`、`addArcgisRest`、`addPmtiles`、`addTileJson`、`addOgcApiFeatures/Tiles/Maps/Coverages`、`addServiceBatch`、`getServiceStatus` | `add3dTiles`/`addI3s`/`addTerrain` 在 OL 2D 引擎抛出 `CAPABILITY_UNSUPPORTED`（需 Cesium） |
 | 纹理 | `addPatternFill`、`addWktImageTrack`、`addImageOverlay`、`addWktImage`、`addMarkerIcon`、`addSpriteAnimation`、`addVideoOverlay` | — |
@@ -602,11 +605,11 @@ createMapPage('#map-root', {
 | 时间轴 | `createTimeline`（含 `addFrames`/`play`/`pause`/`stop`/`seek`/`setSpeed`/`setLoop`/`setRange`/`onTick`/`getCurrentTime`/`bindTimelineToLayers`/`sync`）、`createViewportTimeline`（视口驱动大数据量通用组件）、`addTimeSeriesService`、`addMovingFeature`、`addTrajectoryPlayback`、`exportTimelineFrames` | — |
 | 视图 | `flyTo`、`fitBounds`、`zoomBy`、`setMinMaxZoom`、`rotateView`、`resetRotation`、`locateMe`、`getViewState`、`getBounds`、`viewHistory`、`lockView`/`unlockView`、`animateAlong`、`showLocation`、`setLocateStyle`、`trackLocation`/`stopTracking`/`followLocation`、`getCurrentPosition`、`addressToCoord`、`coordToAddress` | 俯仰控制 |
 | 分析 | `measureDistance`、`measureArea`、`measureAngle`、`queryByPoint`、`queryByBox`、`buffer`、`queryByCircle`、`queryByPolygon`、`clip`、`intersect`、`union`、`difference`、`nearestPoint` | `lineOfSight`、`profile`、`floodSimulate`、`slopeAspect`、`skyline`（需三维/高程） |
-| 专题图 | `addHeatmap`、`addCluster`、`addChoropleth`（含图例） | `addGridStat`、`addHexbin`、`addIsoline` |
+| 专题图 | `addHeatmap`、`addCluster`、`addChoropleth`、`addGridStat`、`addHexbin`、`addIsoline`（均含图例） | — |
 | 交互 | `addPopup`、`addLabel`、`highlight`、`hoverTooltip`、`pickFeature`、`addContextMenu`、`selectMode`、`editFeature`、`snapToFeature`、`draw`（点/线/面/圆/矩形标绘）、`featureclick` / `selectchange` / `featurechange` / `draw:feature` 事件 | — |
 | WKT 工具 | `transformWkt`、`getWktBounds`、`getWktPoints`、`getWktArea`、`getWktLength` | — |
 | 导出 | `exportImage`、`exportPdf`、`printMap`、`toGeoJSON`、`toWkt`、`toKml`、`getFeaturesInExtent`、`serializeState`、`restoreState` | — |
-| 样式 | `SimpleStyleSpec`、`LayerStyleSpec` 子集、表达式求值、OL 样式映射 | 图标精灵、渐变填充 |
+| 样式 | `SimpleStyleSpec`、`LayerStyleSpec` 子集、表达式求值、OL 样式映射、命名图标精灵（`sprite://`）、线性/径向渐变填充、程序化与图片图案填充 | — |
 | 其它引擎 | — | Leaflet / MapLibre / Cesium 按契约后续接入 |
 
 ---
@@ -848,6 +851,15 @@ await composer.exportBlob('pdf'); // 'png' | 'jpeg' | 'pdf'
 - 离屏重渲染：克隆主图可见图层（共享 source，不改主图状态）挂到视口外隐藏容器，按出图尺寸与比例尺渲染后合成图面；`LayerDef.legend` 与专题图自动图例统一由 `getLayerLegend(id)` 汇总。
 - 图面整饰：主/副标题、图例（fill/line/circle/gradient，叠绘在地图框内部，支持 `legendAnchor` 四角定位，自动按高度截断并与指北针/比例尺避让）、随主图旋转的指北针、整刻度比例尺条、经纬网与边缘坐标标注、斜向水印、署名与图廓。
 - 实时预览：面板宽 620px，参数输入或地图平移/缩放后 60ms 防抖自动刷新大预览；支持导出 PNG / JPEG / PDF（零依赖 `jpegToPdf`，按纸张毫米输出 pt 页面）与新窗口打印。句柄提供 `getConfig/setConfig/open/close/isOpen/render/exportBlob/exportImage/print/destroy`。
+
+### 14.2.3 OL 2D 剩余能力补齐
+
+新增 `src/types/thematic.ts`、`src/shared/thematic-core.ts`、`src/engines/ol/ol-thematic.ts`、`src/shared/sprite-registry.ts`，示例 `thematic-grid-hex` / `thematic-isoline` / `style-sprite-gradient` / `shell-slots`：
+
+- 专题图 E4/E5/E6：`addGridStat` / `addHexbin` / `addIsoline` 均返回 `LayerHandle & { legend }` 并接入 `getLayerLegend` 与制图图例；纯逻辑 `computeGridStat` / `computeHexbin` / `computeIsolines` / `classifyValues` 可直接由业务复用；`extruded` 在 2D 引擎中以东南向阴影面表达拉伸强度（真实三维柱需 Cesium）。
+- 图标精灵：通过 `page.map.sprites.register(name, { url | svg | spriteUrl + offset/size })` 或 `sdk.createSpriteRegistry()` 注册，样式中 `iconImage: 'sprite://name'` 解析，支持 `iconAnchor / iconRotate / iconOffset / iconAllowOverlap / iconRotationAlignment`；雪碧图切片异步就绪后自动触发重绘。
+- 渐变与图案填充：`fillGradient` / `lineGradient` 支持线性与径向渐变（归一化 0~1 坐标 + stops），`fillPattern` / `linePattern` 支持 `hatch / dots / grid` 程序化图案与图片 URL；基于 CanvasGradient / CanvasPattern / OL PatternDescriptor 实现。
+- 页面壳自定义 CSS 插槽：`ui.slots` 支持 `toolbar:top-right`、`statusbar:left`、`map:bottom-right` 或四角简写；`ui.cssVars` 注入作用域主题变量，`ui.customCss` 注入页面壳 root 内的 `<style>`；`updateConfig({ ui })` 可按需动态更新。
 
 ### 14.3 编排补齐
 
