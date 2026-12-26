@@ -14,6 +14,19 @@ import type {
 import type { StyleInput, StyleRuleFn } from './style';
 import type { GridStatOptions, HexbinOptions, IsolineGridData, IsolineOptions } from './thematic';
 import type {
+  ElevationSampler,
+  FloodOptions,
+  FloodResult,
+  LineOfSightOptions,
+  LineOfSightResult,
+  ProfileOptions,
+  ProfileResult,
+  SkylineOptions,
+  SkylineResult,
+  SlopeAspectOptions,
+  SlopeAspectResult,
+} from './terrain';
+import type {
   BlinkController,
   CompareConfig,
   ServiceStatus,
@@ -539,7 +552,14 @@ export interface MapEngineApi extends ShellCapabilityContract, WktUtils {
   union(a: GeoJsonInput, b: GeoJsonInput, opts?: GeometryOpOptions): GeoJsonFeatureCollection;
   difference(a: GeoJsonInput, b: GeoJsonInput, opts?: GeometryOpOptions): GeoJsonFeatureCollection;
   nearestPoint(point: LngLat | string, features: unknown, opts?: NearestPointOptions): NearestPointResult | null;
- // 专题图
+// 地形/高程分析（D14–D18）
+  setElevationProvider(sampler: ElevationSampler | null): void;
+  lineOfSight(from: LngLat, to: LngLat, opts?: LineOfSightOptions): Promise<LineOfSightResult>;
+  profile(wkt: GeoJsonInput, opts?: ProfileOptions): Promise<ProfileResult>;
+  floodSimulate(wkt: GeoJsonInput, height: number, opts?: FloodOptions): Promise<FloodResult>;
+  slopeAspect(wkt: GeoJsonInput, opts?: SlopeAspectOptions): Promise<SlopeAspectResult>;
+  skyline(lng: number, lat: number, opts?: SkylineOptions): Promise<SkylineResult>;
+// 专题图
   addHeatmap(points: unknown, opts?: HeatmapOptions): unknown;
   addCluster(points: unknown, opts?: ClusterOptions): unknown;
   addChoropleth(geojson: unknown, valueField: string, opts?: ChoroplethOptions): unknown;

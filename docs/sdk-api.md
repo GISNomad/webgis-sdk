@@ -294,6 +294,32 @@ const style: StyleRuleFn = (feature) => ({
 | `exportImage(opts?)` | `Promise<Blob>` | 导出 PNG（跨域瓦片会失败，需 CORS/代理） |
 | `printMap()` | `void` | 调用浏览器打印 |
 
+**D14–D18 地形/高程分析（异步）**：高程数据通过 `ElevationSampler` 注入，SDK 不耦合任何特定 DEM 服务；结果均包含 `features: GeoJsonFeatureCollection` 与分级 `legend`，可传 `addToMap: true` 上图并自动接入 `getLayerLegend` / 在线制图图例。
+
+| API | 返回 | 说明 |
+|---|---|---|
+| `setElevationProvider(sampler)` | `void` | 注入业务高程采样器（同步或异步 `sample(lng, lat)`，可选 `sampleBatch`）；传 `null` 恢复内置合成 DEM |
+| `lineOfSight(from, to, opts?)` | `Promise<LineOfSightResult>` | · 通视分析；`opts.observerHeight`（默认 2m）/ `targetHeight` / `earthCurvature`（默认 true）/ `samples`；返回 `visible / blockedAt / maxBlockage / samples` |
+| `profile(wkt, opts?)` | `Promise<ProfileResult>` | · 地形剖面；支持 WKT/GeoJSON 线或面外环，`opts.samples / stepMeters`；返回 `points / lengthMeters / minElevation / maxElevation / totalGain / totalLoss / maxSlope`，3D 坐标 LineString |
+| `floodSimulate(wkt, height, opts?)` | `Promise<FloodResult>` | · 淹没模拟；`height` 为水位（米），`opts.cols / rows / depthBreaks / colors`；返回淹没栅格面、`floodedAreaM2 / maxDepth / floodRatio` 与水深图例 |
+| `slopeAspect(wkt, opts?)` | `Promise<SlopeAspectResult>` | · 坡度坡向；Horn 3×3 差分，`opts.cols / rows / slopeBreaks / colors`；返回坡度分级面、`avgSlope / maxSlope / dominantAspect` 与坡度图例 |
+| `skyline(lng, lat, opts?)` | `Promise<SkylineResult>` | · 天际线分析；`opts.observerHeight / directions`（默认 72）/ `maxDistance` / `stepMeters / angleBreaks / angleColors`；返回各方位最大仰角 `rays` 与射线要素 |
+
+DEM 接入示例（顶层已导出 `createSyntheticElevation`、`createTerrariumElevation`、`createRasterElevation` 及五项纯逻辑 `computeProfile / computeLineOfSight / computeFloodSimulate / computeSlopeAspect / computeSkyline`）：
+
+```ts
+// 1) 业务自定义 DEM 服务
+page.map.setElevationProvider({
+  async sample(lng, lat) { return await fetch(`/api/dem?lng=${lng}&lat=${lat}`).then((r) => r.json()); },
+});
+// 2) Terrarium RGB 瓦片（如 AWS Terrain Tiles）
+page.map.setElevationProvider(createTerrariumElevation({
+  urlTemplate: 'https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png', zoom: 12,
+}));
+const flood = await page.map.floodSimulate(areaWkt, 360, { addToMap: true, cols: 40, rows: 40 });
+console.log(flood.floodedAreaM2, flood.legend);
+```
+
 ### 5.6 回调与事件
 
 `CallbackOpts<T>`：`onSuccess(result) / onError(SdkError) / onProgress(done, total) / onComplete() / onCancel()`。
@@ -604,7 +630,7 @@ createMapPage('#map-root', {
 | 编排 | `swipeCompare`、`stopSwipe`、`blinkCompare`、`stopBlink`、`overviewMap`、`addBookmark`/`gotoBookmark`、`fullscreen`、`multiPaneLayout`、`syncMaps`、`differenceHighlight`、`insetMap`、`magnifier`、`responsiveLayout` | — |
 | 时间轴 | `createTimeline`（含 `addFrames`/`play`/`pause`/`stop`/`seek`/`setSpeed`/`setLoop`/`setRange`/`onTick`/`getCurrentTime`/`bindTimelineToLayers`/`sync`）、`createViewportTimeline`（视口驱动大数据量通用组件）、`addTimeSeriesService`、`addMovingFeature`、`addTrajectoryPlayback`、`exportTimelineFrames` | — |
 | 视图 | `flyTo`、`fitBounds`、`zoomBy`、`setMinMaxZoom`、`rotateView`、`resetRotation`、`locateMe`、`getViewState`、`getBounds`、`viewHistory`、`lockView`/`unlockView`、`animateAlong`、`showLocation`、`setLocateStyle`、`trackLocation`/`stopTracking`/`followLocation`、`getCurrentPosition`、`addressToCoord`、`coordToAddress` | 俯仰控制 |
-| 分析 | `measureDistance`、`measureArea`、`measureAngle`、`queryByPoint`、`queryByBox`、`buffer`、`queryByCircle`、`queryByPolygon`、`clip`、`intersect`、`union`、`difference`、`nearestPoint` | `lineOfSight`、`profile`、`floodSimulate`、`slopeAspect`、`skyline`（需三维/高程） |
+| 分析 | `measureDistance`、`measureArea`、`measureAngle`、`queryByPoint`、`queryByBox`、`buffer`、`queryByCircle`、`queryByPolygon`、`clip`、`intersect`、`union`、`difference`、`nearestPoint`、`lineOfSight`、`profile`、`floodSimulate`、`slopeAspect`、`skyline`（D14–D18 高程分析，`ElevationSampler` 注入 DEM） | — |
 | 专题图 | `addHeatmap`、`addCluster`、`addChoropleth`、`addGridStat`、`addHexbin`、`addIsoline`（均含图例） | — |
 | 交互 | `addPopup`、`addLabel`、`highlight`、`hoverTooltip`、`pickFeature`、`addContextMenu`、`selectMode`、`editFeature`、`snapToFeature`、`draw`（点/线/面/圆/矩形标绘）、`featureclick` / `selectchange` / `featurechange` / `draw:feature` 事件 | — |
 | WKT 工具 | `transformWkt`、`getWktBounds`、`getWktPoints`、`getWktArea`、`getWktLength` | — |

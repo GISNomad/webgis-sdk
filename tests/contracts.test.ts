@@ -30,6 +30,8 @@ const ENGINE_CONTRACT_METHODS = [
   'addContextMenu', 'selectMode', 'editFeature', 'snapToFeature',
   // D 类几何分析
   'buffer', 'queryByCircle', 'queryByPolygon', 'clip', 'intersect', 'union', 'difference', 'nearestPoint',
+  // D14–D18 地形/高程分析
+  'setElevationProvider', 'lineOfSight', 'profile', 'floodSimulate', 'slopeAspect', 'skyline',
   // E 类专题图
   'addHeatmap', 'addCluster', 'addChoropleth', 'addGridStat', 'addHexbin', 'addIsoline',
   // J 类图层操作

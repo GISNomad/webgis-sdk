@@ -83,6 +83,7 @@ import {
   type AnalysisOptions,
   type BufferOptions,
   type GeoJsonFeatureCollection,
+  type GeoJsonGeometry,
   type GeoJsonInput,
   type GeometryOpOptions,
   type NearestPointOptions,
@@ -136,6 +137,18 @@ import {
   type WmtsCapabilitiesInfo,
   type WmtsLayerInfo,
   type WmtsOptions,
+  type ElevationSampler,
+  type FloodOptions,
+  type FloodResult,
+  type LineOfSightOptions,
+  type LineOfSightResult,
+  type ProfileOptions,
+  type ProfileResult,
+  type SkylineOptions,
+  type SkylineResult,
+  type SlopeAspectOptions,
+  type SlopeAspectResult,
+  type TerrainAnalysisOptions,
 } from '../../types';
 import { evalNode, styleResolver } from '../../shared/style-resolver';
 import {
@@ -151,6 +164,8 @@ import { setSpriteRegistry, toOlStyles } from './ol-style';
 import { createSpriteRegistry } from '../../shared/sprite-registry';
 import { olFeatureToGeoJson, parseGeometryInput } from './ol-analysis';
 import { buildGridStatLayer, buildHexbinLayer, buildIsolineFromGrid } from './ol-thematic';
+import { createTerrainApi, terrainFeatureStyle } from './ol-terrain';
+import { createSyntheticElevation } from '../../shared/elevation-sampler';
 import { jpegToPdf } from '../../shared/pdf-writer';
 import { OlEffectsController } from './ol-effects';
 import { OlServicesController } from './ol-services';
@@ -407,6 +422,8 @@ export class OlEngine {
   readonly view: OlView;
   /** 命名精灵注册表：样式 `iconImage: 'sprite://名'` 从此解析 */
   readonly sprites: SpriteRegistry = createSpriteRegistry();
+  /** 地形/高程分析采样器，业务可通过 setElevationProvider 注入真实 DEM */
+  elevation: ElevationSampler = createSyntheticElevation();
   [capability: string]: unknown;
 
   private records = new Map<string, LayerRecord>();
@@ -428,6 +445,7 @@ export class OlEngine {
   private overviewHost: HTMLElement | null = null;
   private timeline: TimelineController | null = null;
   private location = new OlLocationController(this);
+  private readonly terrainApi = createTerrainApi(this);
   private effects: OlEffectsController | null = null;
   private services: OlServicesController | null = null;
   private interaction: OlInteractionController | null = null;
@@ -2480,6 +2498,66 @@ export class OlEngine {
       items = (features as readonly GeoJsonFeature[]).map((feature) => ({ feature }));
     }
     return findNearestFeature(center, items, opts);
+  }
+
+ // ---------- 地形/高程分析（D14–D18） ----------
+
+  /** 注入业务高程数据源；传 null 恢复内置合成 DEM */
+  setElevationProvider(sampler: ElevationSampler | null): void {
+    this.elevation = sampler ?? createSyntheticElevation();
+  }
+
+  /** TerrainHost：解析 WKT / GeoJSON 几何（EPSG:4326） */
+  parseGeometry(input: GeoJsonInput): GeoJsonGeometry {
+    return parseGeometryInput(input);
+  }
+
+  /** TerrainHost：发布分析结果（按需上图、发 analysis 事件并写入图例） */
+  publishTerrainResult(
+    result: { features: GeoJsonFeatureCollection; legend: LegendItem[] },
+    opts: TerrainAnalysisOptions,
+    type: string,
+  ): void {
+    const id = opts.id ?? `analysis-${type}-${++this.analysisSeq}`;
+    if (opts.addToMap) {
+      this.addGeoJSON(result.features, {
+        id,
+        name: opts.name ?? `分析·${type}`,
+        style: opts.style ?? terrainFeatureStyle(),
+        autoFit: false,
+      });
+      const rec = this.records.get(id);
+      if (rec) {
+        rec.legend = result.legend;
+        rec.def.legend = result.legend;
+      }
+    }
+    this.emit('analysis', { type, layerId: opts.addToMap ? id : undefined, data: result.features });
+  }
+
+  /** D14 通视分析 */
+  lineOfSight(from: LngLat, to: LngLat, opts: LineOfSightOptions = {}): Promise<LineOfSightResult> {
+    return this.terrainApi.lineOfSight(from, to, opts);
+  }
+
+  /** D15 地形剖面 */
+  profile(wkt: GeoJsonInput, opts: ProfileOptions = {}): Promise<ProfileResult> {
+    return this.terrainApi.profile(wkt, opts);
+  }
+
+  /** D16 淹没模拟 */
+  floodSimulate(wkt: GeoJsonInput, height: number, opts: FloodOptions = {}): Promise<FloodResult> {
+    return this.terrainApi.floodSimulate(wkt, height, opts);
+  }
+
+  /** D17 坡度坡向 */
+  slopeAspect(wkt: GeoJsonInput, opts: SlopeAspectOptions = {}): Promise<SlopeAspectResult> {
+    return this.terrainApi.slopeAspect(wkt, opts);
+  }
+
+  /** D18 天际线分析 */
+  skyline(lng: number, lat: number, opts: SkylineOptions = {}): Promise<SkylineResult> {
+    return this.terrainApi.skyline(lng, lat, opts);
   }
 
  // ---------- 专题图 ----------

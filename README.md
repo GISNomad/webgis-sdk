@@ -8,6 +8,7 @@ WebGIS 前端 SDK 能力 API（规格 + TypeScript 契约 + OpenLayers 样例实
 - 视口驱动大数据量时间轴设计：[`docs/viewport-timeline-plan.md`](./docs/viewport-timeline-plan.md)（`createViewportTimeline` 契约、注册式过滤、两阶段加载与业务接入方式）
 - 在线制图出图：`createMapComposer`（参考 ol-ext PrintDialog 的幅面/比例尺/图例/指北针/经纬网/水印，实时预览与 PNG/JPEG/PDF 导出，示例 `example.html?demo=map-composer`）
 - OL 2D 剩余能力：网格统计 `addGridStat` / 六边形聚合 `addHexbin` / 等值线与等值面 `addIsoline`、命名图标精灵（`sprite://`）、渐变与图案填充、页面壳 `ui.slots` / `ui.cssVars` / `ui.customCss` 自定义插槽
+- 地形高程分析 D14–D18：`lineOfSight` / `profile` / `floodSimulate` / `slopeAspect` / `skyline`，业务通过 `setElevationProvider` 注入 DEM（示例 `example.html?demo=terrain-analysis`）
 - 当前范围：OL 引擎全量能力完成；Leaflet / MapLibre / Cesium 引擎按契约接入暂不推进
 - 扩展包按需加载：`three-geo`（三维）、`deck-layer`（大数据）、`shpjs`（Shapefile）、`ol-mapbox-style`（Mapbox 样式）、`pmtiles`（PMTiles）均通过动态 import 拆包
 
@@ -17,7 +18,7 @@ npm run dev      # 启动示例中心：http://127.0.0.1:5173
 npm run build    # 类型检查 + 示例中心构建 + 库产物构建
 npm run build:lib    # 仅构建库产物（dist-lib/）
 npm run build:demo   # 仅构建示例中心（dist/）
-npm test         # 契约与能力测试矩阵（Vitest，359 项）
+npm test         # 契约与能力测试矩阵（Vitest，381 项）
 npm run test:e2e # 浏览器端到端回归（Playwright，首次需 npx playwright install chromium）
 ```
 
@@ -64,7 +65,7 @@ const png: Blob = await map.exportImage({ autoDownload: false });
 
 ## 持续集成
 
-`.github/workflows/ci.yml` 在 push / PR 时依次执行类型检查、359 项单元与契约测试、示例中心与库构建、Playwright Chromium 端到端回归，并上传 E2E 报告。本地若使用系统浏览器，可设置 `PLAYWRIGHT_CHANNEL=msedge`（或 `chrome`）。
+`.github/workflows/ci.yml` 在 push / PR 时依次执行类型检查、381 项单元与契约测试、示例中心与库构建、Playwright Chromium 端到端回归，并上传 E2E 报告。本地若使用系统浏览器，可设置 `PLAYWRIGHT_CHANNEL=msedge`（或 `chrome`）。
 
 ## 示例中心与配置
 

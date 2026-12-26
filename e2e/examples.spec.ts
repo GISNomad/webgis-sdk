@@ -3,7 +3,7 @@ import { expectNoRuntimeErrors, getExampleIds, openExample } from './helpers';
 
 test('示例中心：卡片完整、ID 唯一、分类导航不重复追加', async ({ page }) => {
   const ids = await getExampleIds(page);
-  expect(ids.length).toBeGreaterThanOrEqual(48);
+  expect(ids.length).toBeGreaterThanOrEqual(49);
   expect(new Set(ids).size).toBe(ids.length);
 
   const navCount = await page.locator('.g-cat-btn').count();

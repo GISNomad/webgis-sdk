@@ -454,6 +454,114 @@ window.__thematic = { iso, page };
 console.log('等值线图例：', iso.legend);`,
     '等值面按色带填色，等值线按级别加粗并标注数值；日志打印图例。'),
 
+  C('terrain-analysis', 'analysis', '地形高程分析（剖面 / 通视 / 淹没 / 坡度坡向 / 天际线）',
+    'D14–D18 地形分析：业务通过 setElevationProvider 注入 DEM，结果按需上图并给出统计、剖面图与分级图例。',
+    ['setElevationProvider', 'profile', 'lineOfSight', 'floodSimulate', 'slopeAspect', 'skyline'],
+`const page = createMapPage('#map-root', { engine: 'ol', view: { center: [116.4, 39.92], zoom: 12 } });
+// 业务可注入真实 DEM（createTerrariumElevation / createRasterElevation / 自定义采样接口）
+page.map.setElevationProvider(sdk.createSyntheticElevation({ center: [116.4, 39.92], amplitude: 650, seed: 3 }));
+const AREA = 'POLYGON((116.34 39.86, 116.46 39.86, 116.46 39.98, 116.34 39.98, 116.34 39.86))';
+const PROFILE_LINE = 'LINESTRING(116.34 39.89, 116.46 39.95)';
+if (!document.getElementById('g-terrain-style')) {
+  const st = document.createElement('style');
+  st.id = 'g-terrain-style';
+  st.textContent = '.g-terrain-bar{display:flex;gap:5px;flex-wrap:wrap}' +
+    '.g-terrain-bar button{background:rgba(255,255,255,.94);color:#1e293b;border:1px solid rgba(15,23,42,.14);border-radius:6px;padding:6px 10px;font-size:12px;cursor:pointer;font-family:inherit;box-shadow:0 2px 10px rgba(15,23,42,.14)}' +
+    '.g-terrain-bar button.active{background:#2563eb;border-color:#2563eb;color:#fff}' +
+    '.g-terrain-card{position:absolute;right:56px;top:14px;z-index:410;width:292px;background:rgba(255,255,255,.96);border:1px solid rgba(15,23,42,.14);border-radius:8px;padding:12px;box-shadow:0 6px 24px rgba(15,23,42,.16);font-size:12px;color:#1e293b}' +
+    '.g-terrain-title{font-weight:600;font-size:13px;margin-bottom:6px;color:#0f172a}' +
+    '.g-terrain-stat{line-height:1.6;color:#475569;margin-bottom:8px}' +
+    '.g-terrain-svg{display:block;width:100%;height:96px;background:#f8fafc;border-radius:5px;margin-bottom:8px}' +
+    '.g-terrain-legend{display:flex;flex-wrap:wrap;gap:4px 10px;font-size:11px;color:#475569}' +
+    '.g-terrain-legend span{display:inline-flex;align-items:center;gap:4px}' +
+    '.g-terrain-legend i{display:inline-block;width:11px;height:11px;border-radius:2px;border:1px solid rgba(15,23,42,.15)}';
+  document.head.appendChild(st);
+}
+const card = document.createElement('div');
+card.className = 'g-terrain-card';
+document.querySelector('.g-stage').appendChild(card);
+const bar = document.createElement('div');
+bar.className = 'g-terrain-bar';
+controls.appendChild(bar);
+let layerIds = [];
+function esc(s) { return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;'); }
+function legendHtml(legend) {
+  return '<div class="g-terrain-legend">' + legend.map(function (i) {
+    return '<span><i style="background:' + i.color + '"></i>' + esc(i.label) + '</span>';
+  }).join('') + '</div>';
+}
+function profileSvg(r) {
+  const min = r.minElevation, max = r.maxElevation, w = 260, h = 96;
+  const xy = function (p) { return [(10 + (p.distance / r.lengthMeters) * (w - 20)).toFixed(1), (h - 12 - ((p.elevation - min) / Math.max(1, max - min)) * (h - 24)).toFixed(1)]; };
+  const line = r.points.map(function (p, i) { const c = xy(p); return (i ? 'L' : 'M') + c[0] + ',' + c[1]; }).join(' ');
+  return '<svg class="g-terrain-svg" viewBox="0 0 ' + w + ' ' + h + '">' +
+    '<path d="' + line + ' L' + (w - 10) + ',' + (h - 12) + ' L10,' + (h - 12) + ' Z" fill="rgba(37,99,235,.16)"/>' +
+    '<path d="' + line + '" fill="none" stroke="#2563eb" stroke-width="2"/>' +
+    '<text x="10" y="12" font-size="9" fill="#64748b">' + max.toFixed(0) + 'm</text>' +
+    '<text x="10" y="' + (h - 3) + '" font-size="9" fill="#64748b">' + min.toFixed(0) + 'm</text></svg>';
+}
+function losSvg(r) {
+  let min = Infinity, max = -Infinity;
+  r.samples.forEach(function (p) { min = Math.min(min, p.terrain, p.los); max = Math.max(max, p.terrain, p.los); });
+  const w = 260, h = 96, span = Math.max(1, max - min);
+  const toY = function (v) { return h - 12 - ((v - min) / span) * (h - 24); };
+  const path = function (key) { return r.samples.map(function (p, i) { return (i ? 'L' : 'M') + (10 + (p.distance / r.distanceMeters) * (w - 20)).toFixed(1) + ',' + toY(p[key]).toFixed(1); }).join(' '); };
+  return '<svg class="g-terrain-svg" viewBox="0 0 ' + w + ' ' + h + '">' +
+    '<path d="' + path('terrain') + ' L' + (w - 10) + ',' + (h - 12) + ' L10,' + (h - 12) + ' Z" fill="#94a3b8" opacity=".45"/>' +
+    '<path d="' + path('terrain') + '" fill="none" stroke="#475569" stroke-width="1.5"/>' +
+    '<path d="' + path('los') + '" fill="none" stroke="' + (r.visible ? '#16a34a' : '#dc2626') + '" stroke-width="2" stroke-dasharray="4 3"/></svg>';
+}
+function skylineSvg(r) {
+  const w = 260, h = 100, cx = 130, cy = 84, maxA = Math.max(25, r.maxElevationAngle);
+  const lines = r.rays.map(function (ray) {
+    const a = (ray.azimuth * Math.PI) / 180;
+    const len = 8 + (Math.max(0, ray.maxElevationAngle) / maxA) * 64;
+    return '<line x1="' + cx + '" y1="' + cy + '" x2="' + (cx + Math.sin(a) * len).toFixed(1) + '" y2="' + (cy - Math.cos(a) * len).toFixed(1) + '" stroke="#2563eb" stroke-width="1.6"/>';
+  }).join('');
+  return '<svg class="g-terrain-svg" viewBox="0 0 ' + w + ' ' + h + '">' + lines +
+    '<circle cx="' + cx + '" cy="' + cy + '" r="3" fill="#dc2626"/>' +
+    '<text x="126" y="11" font-size="9" fill="#64748b">北</text></svg>';
+}
+function render(title, stat, legend, svg) {
+  card.innerHTML = '<div class="g-terrain-title">' + title + '</div><div class="g-terrain-stat">' + stat + '</div>' + (svg || '') + legendHtml(legend);
+}
+async function run(kind) {
+  for (const id of layerIds) page.map.removeLayer(id);
+  layerIds = [];
+  bar.querySelectorAll('button').forEach(function (b) { b.classList.toggle('active', b.dataset.terrain === kind); });
+  const id = 'demo-terrain-' + kind;
+  layerIds.push(id);
+  let result;
+  if (kind === 'profile') {
+    result = await page.map.profile(PROFILE_LINE, { id, addToMap: true, samples: 96 });
+    render('地形剖面 D15', '全长 ' + (result.lengthMeters / 1000).toFixed(2) + ' km · 高程 ' + result.minElevation.toFixed(0) + '–' + result.maxElevation.toFixed(0) + ' m · 爬升 ' + result.totalGain.toFixed(0) + ' m', result.legend, profileSvg(result));
+  } else if (kind === 'lineOfSight') {
+    result = await page.map.lineOfSight([116.35, 39.90], [116.45, 39.94], { id, addToMap: true, observerHeight: 5 });
+    render('通视分析 D14', (result.visible ? '两点通视' : '被山体遮挡 · 最大遮挡 ' + result.maxBlockage.toFixed(0) + ' m · 首遮挡 ' + (result.blockedAt ? result.blockedAt.distance.toFixed(0) + ' m' : '—')) + ' · 距离 ' + (result.distanceMeters / 1000).toFixed(2) + ' km', result.legend, losSvg(result));
+  } else if (kind === 'flood') {
+    result = await page.map.floodSimulate(AREA, 520, { id, addToMap: true, cols: 36, rows: 36 });
+    render('淹没模拟 D16', '水位 520 m · 淹没 ' + result.floodedCells + '/' + result.totalCells + ' 格 · 面积 ' + (result.floodedAreaM2 / 1e6).toFixed(2) + ' km² · 最大水深 ' + result.maxDepth.toFixed(1) + ' m', result.legend, '');
+  } else if (kind === 'slope') {
+    result = await page.map.slopeAspect(AREA, { id, addToMap: true, cols: 36, rows: 36 });
+    render('坡度坡向 D17', '平均坡度 ' + result.avgSlope.toFixed(1) + '° · 最大 ' + result.maxSlope.toFixed(1) + '° · 主导坡向 ' + result.dominantAspect + '°', result.legend, '');
+  } else {
+    result = await page.map.skyline(116.36, 39.90, { id, addToMap: true, directions: 72, maxDistance: 4000, stepMeters: 100 });
+    render('天际线分析 D18', '72 方位 · 最大仰角 ' + result.maxElevationAngle.toFixed(1) + '° · 最小 ' + result.minElevationAngle.toFixed(1) + '° · 平均 ' + result.avgElevationAngle.toFixed(1) + '°', result.legend, skylineSvg(result));
+  }
+  console.log('地形分析结果：', result.type, result);
+}
+[['flood', '淹没'], ['slope', '坡度坡向'], ['profile', '剖面'], ['lineOfSight', '通视'], ['skyline', '天际线']].forEach(function (item) {
+  const b = document.createElement('button');
+  b.type = 'button';
+  b.textContent = item[1];
+  b.dataset.terrain = item[0];
+  b.onclick = function () { void run(item[0]); };
+  bar.appendChild(b);
+});
+void run('flood');
+window.__terrain = { page, run };`,
+    '默认展示淹没模拟分级面；点击左上角按钮切换剖面/通视/淹没/坡度坡向/天际线，右侧卡片同步显示统计与图表。'),
+
   C('style-sprite-gradient', 'effects', '图标精灵 / 渐变与图案填充',
     '注册命名 SVG 精灵，样式通过 sprite:// 引用；支持线性/径向渐变与斜线/点阵图案填充。',
     ['createSpriteRegistry', 'fillGradient', 'fillPattern'],
