@@ -12,6 +12,22 @@
       "types": "./dist-lib/types/index.d.ts",
       "import": "./dist-lib/index.js"
     },
+    "./ol": {
+      "types": "./dist-lib/types/ol/index.d.ts",
+      "import": "./dist-lib/index.js"
+    },
+    "./core": {
+      "types": "./dist-lib/types/core/index.d.ts",
+      "import": "./dist-lib/core.js"
+    },
+    "./three": {
+      "types": "./dist-lib/types/three/index.d.ts",
+      "import": "./dist-lib/three.js"
+    },
+    "./cesium": {
+      "types": "./dist-lib/types/cesium/index.d.ts",
+      "import": "./dist-lib/cesium.js"
+    },
     "./style.css": "./dist-lib/style.css"
   },
   "files": [
@@ -20,7 +36,8 @@
     "README.md"
   ],
   "sideEffects": [
-    "**/*.css"
+    "**/*.css",
+    "./dist-lib/three.js"
   ],
   "scripts": {
     "dev": "vite --host 127.0.0.1 --port 5173",
@@ -32,10 +49,6 @@
     "test:e2e": "playwright test"
   },
   "dependencies": {
-    "@deck.gl/aggregation-layers": "^9.4.3",
-    "@deck.gl/core": "^9.4.3",
-    "@deck.gl/geo-layers": "^9.4.3",
-    "@deck.gl/layers": "^9.4.3",
     "@turf/boolean-intersects": "^7.5.1",
     "@turf/boolean-point-in-polygon": "^7.5.1",
     "@turf/buffer": "^7.5.1",
@@ -49,10 +62,29 @@
     "ol-mapbox-style": "^13.11.0",
     "pmtiles": "^4.5.0",
     "shpjs": "^6.2.0",
-    "three": "^0.188.0",
     "topojson-client": "^3.1.0"
   },
+  "peerDependencies": {
+    "@deck.gl/aggregation-layers": "^9.4.3",
+    "@deck.gl/core": "^9.4.3",
+    "@deck.gl/geo-layers": "^9.4.3",
+    "@deck.gl/layers": "^9.4.3",
+    "cesium": ">=1.120.0",
+    "three": "^0.188.0"
+  },
+  "peerDependenciesMeta": {
+    "@deck.gl/aggregation-layers": { "optional": true },
+    "@deck.gl/core": { "optional": true },
+    "@deck.gl/geo-layers": { "optional": true },
+    "@deck.gl/layers": { "optional": true },
+    "cesium": { "optional": true },
+    "three": { "optional": true }
+  },
   "devDependencies": {
+    "@deck.gl/aggregation-layers": "^9.4.3",
+    "@deck.gl/core": "^9.4.3",
+    "@deck.gl/geo-layers": "^9.4.3",
+    "@deck.gl/layers": "^9.4.3",
     "@playwright/test": "^1.66.1",
     "@types/geojson": "^7946.0.16",
     "@types/node": "^22.20.8",
@@ -60,6 +92,7 @@
     "@types/three": "^0.188.0",
     "@types/topojson-client": "^3.1.5",
     "happy-dom": "^15.11.7",
+    "three": "^0.188.0",
     "typescript": "^5.7.3",
     "vite": "^6.1.0",
     "vitest": "^2.1.9"

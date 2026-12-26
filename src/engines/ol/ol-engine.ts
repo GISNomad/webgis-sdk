@@ -167,6 +167,7 @@ import { buildGridStatLayer, buildHexbinLayer, buildIsolineFromGrid } from './ol
 import { createTerrainApi, terrainFeatureStyle } from './ol-terrain';
 import { createSyntheticElevation } from '../../shared/elevation-sampler';
 import { jpegToPdf } from '../../shared/pdf-writer';
+import { resolveOptionalExtension } from '../../shared/extension-registry';
 import { OlEffectsController } from './ol-effects';
 import { OlServicesController } from './ol-services';
 import { OlInteractionController } from './ol-interaction';
@@ -507,7 +508,14 @@ export class OlEngine {
 
   private async getThree(): Promise<ThreeGeoExtension> {
     if (!this.threeExt) {
-      const { ThreeGeoExtension: Ctor } = await import('../../extensions/three-geo');
+      const Ctor = resolveOptionalExtension<new (host: unknown) => ThreeGeoExtension>('three-geo');
+      if (!Ctor) {
+        throw new SdkError(
+          'CAPABILITY_UNSUPPORTED',
+          'Three.js 三维扩展未安装；请先 npm i three 并 import "webgis-sdk/three" 后再调用三维扩展 API。',
+          { context: { extension: 'three-geo', entry: 'webgis-sdk/three' } },
+        );
+      }
       this.threeExt = new Ctor(this);
     }
     return this.threeExt;
@@ -3538,7 +3546,14 @@ export class OlEngine {
  // ---------- 大数据可视化（按需加载 deck.gl 独立包） ----------
   private async getDeck(): Promise<DeckLayerExtension> {
     if (!this.deckExt) {
-      const { DeckLayerExtension: Ctor } = await import('../../extensions/deck-layer');
+      const Ctor = resolveOptionalExtension<new (host: unknown) => DeckLayerExtension>('deck-layer');
+      if (!Ctor) {
+        throw new SdkError(
+          'CAPABILITY_UNSUPPORTED',
+          'deck.gl 大数据扩展未安装；请先 npm i @deck.gl/core @deck.gl/layers @deck.gl/geo-layers @deck.gl/aggregation-layers 并 import "webgis-sdk/three"。',
+          { context: { extension: 'deck-layer', entry: 'webgis-sdk/three' } },
+        );
+      }
       this.deckExt = new Ctor(this);
     }
     return this.deckExt;

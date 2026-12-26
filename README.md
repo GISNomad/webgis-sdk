@@ -9,8 +9,8 @@ WebGIS 前端 SDK 能力 API（规格 + TypeScript 契约 + OpenLayers 样例实
 - 在线制图出图：`createMapComposer`（参考 ol-ext PrintDialog 的幅面/比例尺/图例/指北针/经纬网/水印，实时预览与 PNG/JPEG/PDF 导出，示例 `example.html?demo=map-composer`）
 - OL 2D 剩余能力：网格统计 `addGridStat` / 六边形聚合 `addHexbin` / 等值线与等值面 `addIsoline`、命名图标精灵（`sprite://`）、渐变与图案填充、页面壳 `ui.slots` / `ui.cssVars` / `ui.customCss` 自定义插槽
 - 地形高程分析 D14–D18：`lineOfSight` / `profile` / `floodSimulate` / `slopeAspect` / `skyline`，业务通过 `setElevationProvider` 注入 DEM（示例 `example.html?demo=terrain-analysis`）
-- 当前范围：OL 引擎全量能力完成；Leaflet / MapLibre / Cesium 引擎按契约接入暂不推进
-- 扩展包按需加载：`three-geo`（三维）、`deck-layer`（大数据）、`shpjs`（Shapefile）、`ol-mapbox-style`（Mapbox 样式）、`pmtiles`（PMTiles）均通过动态 import 拆包
+- 当前范围：OL 引擎全量能力完成；多入口骨架已就绪（`core` / `ol` / `three` / `cesium`，Cesium 三维引擎为契约占位、后续填充），Leaflet / MapLibre 预留同构扩展位
+- 按需引用：`three` / `@deck.gl/*` / `cesium` 均为 optional peerDependency，纯 OL 用户不会安装到这些包；`shpjs`、`ol-mapbox-style`、`pmtiles` 由 OL 入口动态 import 拆包
 
 ```bash
 npm install
@@ -61,7 +61,16 @@ map.layerSwitch({ options: config.basemap.options, active: 'base-dark' });
 const png: Blob = await map.exportImage({ autoDownload: false });
 ```
 
-库产物位于 `dist-lib/`（ESM + TypeScript 声明 + 样式表），`ol`、`three`、`@deck.gl/*`、`@turf/*`、`shpjs`、`pmtiles` 等运行时依赖由宿主工程自行安装（通过 `npm install` 安装本包时会自动带上）；三维与大数据扩展通过动态 import 按需加载，不进入主包。
+库产物位于 `dist-lib/`（ESM + TypeScript 声明 + 样式表），按入口分层按需引用：
+
+| 导入路径 | 内容 | 宿主需额外安装 |
+|---|---|---|
+| `webgis-sdk`（等价 `webgis-sdk/ol`） | OL 2D 引擎、页面壳、时间轴、在线制图 | 无（仅自动带上 `ol` 与 `@turf/*` 等 2D 依赖） |
+| `webgis-sdk/core` | 零引擎依赖契约、样式解析、地形/专题图纯算法、页面壳 | 无 |
+| `webgis-sdk/three` | `ThreeGeoExtension` / `DeckLayerExtension` 与点云解析；导入即自动注册到引擎 | `npm i three @deck.gl/core @deck.gl/layers @deck.gl/geo-layers @deck.gl/aggregation-layers` |
+| `webgis-sdk/cesium` | Cesium 三维引擎契约骨架（当前调用抛明确 `CAPABILITY_UNSUPPORTED`） | `npm i cesium`（后续引擎实现生效时需要） |
+
+`three`、`@deck.gl/*`、`cesium` 均声明为 **optional peerDependency**，仅装 `webgis-sdk` 时不会进入宿主 `node_modules`；使用三维扩展时先 `import 'webgis-sdk/three'` 注册，再调用 `page.map.initThreeScene` 等 API。
 
 ## 持续集成
 

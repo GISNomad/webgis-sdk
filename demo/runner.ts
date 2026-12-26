@@ -2,6 +2,7 @@
 
 import * as sdk from '../src';
 import { createMapPage, registerTool, type MapPage, type MapPageConfig } from '../src';
+import '../src/three';
 import { installMockOgc } from './mock-ogc';
 import { EXAMPLE_MAP } from './catalog';
 import {

@@ -636,7 +636,7 @@ createMapPage('#map-root', {
 | WKT 工具 | `transformWkt`、`getWktBounds`、`getWktPoints`、`getWktArea`、`getWktLength` | — |
 | 导出 | `exportImage`、`exportPdf`、`printMap`、`toGeoJSON`、`toWkt`、`toKml`、`getFeaturesInExtent`、`serializeState`、`restoreState` | — |
 | 样式 | `SimpleStyleSpec`、`LayerStyleSpec` 子集、表达式求值、OL 样式映射、命名图标精灵（`sprite://`）、线性/径向渐变填充、程序化与图片图案填充 | — |
-| 其它引擎 | — | Leaflet / MapLibre / Cesium 按契约后续接入 |
+| 其它引擎 | 多入口骨架 `webgis-sdk/core` / `webgis-sdk/ol` / `webgis-sdk/three` / `webgis-sdk/cesium`（`cesium` 为契约占位，调用抛 `CAPABILITY_UNSUPPORTED`） | Leaflet / MapLibre / Cesium 具体引擎实现按契约后续接入 |
 
 ---
 
@@ -959,7 +959,7 @@ await composer.exportBlob('pdf'); // 'png' | 'jpeg' | 'pdf'
 
 ### 15.4 三维扩展
 
-独立按需包 `src/extensions/three-geo.ts`（Vite 构建自动拆分为 `three-geo-*.js`，不进入主包）；以地图初始中心为 ENU 原点（东 +X、天 +Y、北 -Z，单位米），通过 `map.on('postrender')` 同步透视相机高度、中心与旋转。
+独立按需入口 `webgis-sdk/three`（`src/three/index.ts`），宿主需额外安装 `three` 并 `import 'webgis-sdk/three'` 完成扩展注册；未安装时默认 OL 入口不会引用任何 Three.js 代码，调用相关 API 会抛出带安装提示的 `CAPABILITY_UNSUPPORTED`。以地图初始中心为 ENU 原点（东 +X、天 +Y、北 -Z，单位米），通过 `map.on('postrender')` 同步透视相机高度、中心与旋转。
 
 - 场景与模型：`initThreeScene`、`addThreeModel`（glTF/GLB/OBJ/FBX 动态 loader）、`addThreePrimitive`、`syncCameraWithMap`
 - 点云与粒子：`addPointCloud`（内置 PLY/PCD/LAS/JSON 轻量解析 `three-parsers.ts`）、`addPointCloudStyle`（高程/强度/RGB/分类着色）、`addParticleEffect`（rain/snow/fireworks/fire/smoke）
@@ -969,7 +969,7 @@ await composer.exportBlob('pdf'); // 'png' | 'jpeg' | 'pdf'
 
 ### 15.5 大数据可视化
 
-独立按需包 `src/extensions/deck-layer.ts`（构建拆分为 `deck-layer-*.js`）；单 `Deck` 实例 + `MapView` 与 OL 视图状态同步，所有图层共享渲染循环。
+独立按需入口 `webgis-sdk/three`（`src/extensions/deck-layer.ts`），宿主需额外安装 `@deck.gl/core` / `@deck.gl/layers` / `@deck.gl/geo-layers` / `@deck.gl/aggregation-layers` 并 `import 'webgis-sdk/three'` 完成注册；单 `Deck` 实例 + `MapView` 与 OL 视图状态同步，所有图层共享渲染循环。
 
 - 图层：`addScatterplotLayer`、`addArcLayer`（含 `odMode`）、`addLineLayer`、`addPolygonLayer`（含 `extruded`）、`addIconLayer`、`addTextLayer`、`addPathLayer`、`addTripLayer`（时序轨迹动画）、`addGeoJsonLayer`、`addTileLayer`、`addL7Layer`
 - `addL7Layer` 按 `point/line/polygon/arc/heatmap/grid/hexbin` 映射到等价 deck.gl 图层与聚合层，避免引入第二套 WebGL 运行时
