@@ -49,13 +49,13 @@ body {
   font-size: 11px; color: #a1b2ca; border-left: 1px solid rgba(255,255,255,.22);
   padding-left: 11px; margin-left: 3px;
 }
-.g-nav { display: flex; align-items: center; gap: 24px; margin-left: auto; }
-.g-nav a, .g-nav button {
-  color: #b8c7dd; text-decoration: none; font-size: 13px; background: none;
+.g-nav { display: flex; align-items: center; gap: 14px; margin-left: auto; }
+.g-nav > a, .g-nav > button {
+  color: #b8c7dd; text-decoration: none; font-size: 14px; background: none;
   border: 0; cursor: pointer; padding: 6px 0; font-family: inherit;
 }
-.g-nav a:hover, .g-nav button:hover, .g-nav .active { color: #fff; }
-.g-nav .active { position: relative; font-weight: 600; }
+.g-nav > a:hover, .g-nav > button:hover, .g-nav > .active { color: #fff; }
+.g-nav > .active { position: relative; font-weight: 600; }
 .g-nav .active::after {
   content: ''; position: absolute; left: 0; right: 0; bottom: -15px;
   height: 2px; background: #4d8dff; border-radius: 2px;
@@ -240,6 +240,8 @@ body {
 .g-stage:has(.wgs-pos-left) .g-controls { left: 62px; }
 /* 多窗格标题栏占据顶部时，控制条下移避让 */
 .g-stage:has(.wgs-multipane) .g-controls { top: 42px; }
+/* 页面壳底图切换器占据左上角时，示例自定义按钮下移避让 */
+.g-stage:has(.wgs-basemap-switch) .g-controls { top: 54px; }
 .g-basemap-switch {
   display: flex; gap: 6px; padding: 6px; border-radius: 6px;
   background: rgba(255,255,255,.94); box-shadow: 0 2px 10px rgba(15,23,42,.14);

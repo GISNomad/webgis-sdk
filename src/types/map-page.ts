@@ -327,6 +327,8 @@ export interface BasemapOption {
   id: string;
   name: string;
   def: LayerDef;
+  /** 与底图联动的叠加层（如天地图注记），切换底图时自动同步显隐 */
+  overlays?: readonly LayerDef[];
   thumbnail?: string;
 }
 
@@ -334,6 +336,8 @@ export interface BasemapConfig {
   id: string;
   switcher?: boolean;
   options?: readonly BasemapOption[];
+  /** 底图服务密钥（如天地图 tk）；留空时从宿主全局配置或本地输入读取 */
+  key?: string;
 }
 
 /** 图层定义，供页面创建时作为初始图层 */
@@ -345,7 +349,7 @@ export interface LayerDef {
     | 'arcgis-rest' | 'pmtiles' | 'tilejson'
     | 'ogc-api-features' | 'ogc-api-tiles'
     | '3d-tiles' | 'i3s' | 'terrain'
-    | 'geojson' | 'wkt' | 'wkb' | 'kml' | 'gpx' | 'csv' | 'topojson'
+    | 'geojson' | 'wkt' | 'wkb' | 'kml' | 'gpx' | 'csv' | 'coordlist' | 'topojson'
     | 'custom';
   url?: string;
   params?: Record<string, unknown>;
@@ -462,6 +466,8 @@ export interface ShellCapabilityContract {
   setLayerVisible(id: string, visible: boolean, opts?: Record<string, unknown>): unknown;
   setLayerOpacity(id: string, opacity: number, opts?: Record<string, unknown>): unknown;
   setLayerStyle(id: string, style: StyleInput | StyleRuleFn, opts?: Record<string, unknown>): unknown;
+  /** 引擎级底图切换（含注记叠加层）；未实现时页面壳使用通用图层开关降级 */
+  switchBasemap?(option: BasemapOption): void;
   on(event: MapEventName | string, cb: EventHandler): void;
   off(event: MapEventName | string, cb: EventHandler): void;
   destroy(): void;

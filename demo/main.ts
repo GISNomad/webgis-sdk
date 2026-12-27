@@ -15,11 +15,9 @@ import {
   type WmtsCapabilitiesInfo,
 } from '../src';
 import { installMockOgc } from './mock-ogc';
+import { getTiandituKey, saveTiandituKey } from '../src/shared/basemap-presets';
 
 installMockOgc();
-
-/** 合规要求：禁止内嵌有效密钥，请到天地图开放平台自行申请并替换此占位符 */
-const TIANDITU_KEY_PLACEHOLDER = 'f78afed9a6f8e0a51afe0616cbdad309';
 
 const DEMO_GEOJSON = {
   type: 'FeatureCollection' as const,
@@ -74,8 +72,10 @@ const DEMO_STYLE: StyleRuleFn = (feature) => {
   return { type: 'circle' };
 };
 
-function buildBasemap(key: string): BasemapConfig {
-  const tk = key.trim() || TIANDITU_KEY_PLACEHOLDER;
+/** 合规要求：源码不内嵌有效密钥；无 key 时返回 undefined，由页面壳降级离线经纬网 */
+function buildBasemap(key: string): BasemapConfig | undefined {
+  const tk = getTiandituKey(key);
+  if (!tk) return undefined;
   const vec: LayerDef = {
     id: 'tdt-vec',
     name: '天地图·矢量',
@@ -225,8 +225,12 @@ document.getElementById('btn-dark')!.onclick = () => {
   currentDark = !currentDark;
   page.updateConfig({ ui: { theme: currentDark ? 'dark' : 'light' } });
 };
-(document.getElementById('tianditu-key') as HTMLInputElement).onchange = (e) => {
-  mountStandard((e.target as HTMLInputElement).value);
+const legacyKeyInput = document.getElementById('tianditu-key') as HTMLInputElement;
+legacyKeyInput.value = getTiandituKey();
+legacyKeyInput.onchange = (e) => {
+  const value = (e.target as HTMLInputElement).value;
+  saveTiandituKey(value);
+  mountStandard(value);
 };
 
 /** I3 WFS：本地模拟服务，按视野 bbox 动态加载 */
@@ -261,7 +265,7 @@ document.getElementById('btn-wfs')!.onclick = () => {
 
 /** I2 WMTS Capabilities：无 key 时用本地模拟服务，填入 key 后切天地图真实服务 */
 document.getElementById('btn-wmts-cap')!.onclick = async () => {
-  const key = (document.getElementById('tianditu-key') as HTMLInputElement).value.trim();
+  const key = getTiandituKey((document.getElementById('tianditu-key') as HTMLInputElement).value);
   const isTdt = Boolean(key);
   const url = isTdt
     ? `https://t0.tianditu.gov.cn/vec_w/wmts?tk=${encodeURIComponent(key)}`

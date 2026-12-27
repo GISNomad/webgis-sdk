@@ -9,7 +9,7 @@ WebGIS 前端 SDK 能力 API（规格 + TypeScript 契约 + OpenLayers 样例实
 - 在线制图出图：`createMapComposer`（参考 ol-ext PrintDialog 的幅面/比例尺/图例/指北针/经纬网/水印，实时预览与 PNG/JPEG/PDF 导出，示例 `example.html?demo=map-composer`）
 - OL 2D 剩余能力：网格统计 `addGridStat` / 六边形聚合 `addHexbin` / 等值线与等值面 `addIsoline`、命名图标精灵（`sprite://`）、渐变与图案填充、页面壳 `ui.slots` / `ui.cssVars` / `ui.customCss` 自定义插槽
 - 地形高程分析 D14–D18：`lineOfSight` / `profile` / `floodSimulate` / `slopeAspect` / `skyline`，业务通过 `setElevationProvider` 注入 DEM（示例 `example.html?demo=terrain-analysis`）
-- 当前范围：OL 引擎全量能力完成；多入口骨架已就绪（`core` / `ol` / `three` / `cesium`，Cesium 三维引擎为契约占位、后续填充），Leaflet / MapLibre 预留同构扩展位
+- 当前范围：OL 引擎全量能力完成；Cesium 三维引擎已实现（按需入口 `webgis-sdk/cesium`，复用同一页面壳与配置契约，支持 3D Tiles / I3S / 地形、三维通视、可视域、挖填方与三维动效）；Leaflet / MapLibre 预留同构扩展位
 - 按需引用：`three` / `@deck.gl/*` / `cesium` 均为 optional peerDependency，纯 OL 用户不会安装到这些包；`shpjs`、`ol-mapbox-style`、`pmtiles` 由 OL 入口动态 import 拆包
 
 ```bash
@@ -68,13 +68,32 @@ const png: Blob = await map.exportImage({ autoDownload: false });
 | `webgis-sdk`（等价 `webgis-sdk/ol`） | OL 2D 引擎、页面壳、时间轴、在线制图 | 无（仅自动带上 `ol` 与 `@turf/*` 等 2D 依赖） |
 | `webgis-sdk/core` | 零引擎依赖契约、样式解析、地形/专题图纯算法、页面壳 | 无 |
 | `webgis-sdk/three` | `ThreeGeoExtension` / `DeckLayerExtension` 与点云解析；导入即自动注册到引擎 | `npm i three @deck.gl/core @deck.gl/layers @deck.gl/geo-layers @deck.gl/aggregation-layers` |
-| `webgis-sdk/cesium` | Cesium 三维引擎契约骨架（当前调用抛明确 `CAPABILITY_UNSUPPORTED`） | `npm i cesium`（后续引擎实现生效时需要） |
+| `webgis-sdk/cesium` | Cesium 三维引擎，返回与 `createMapPage` 同构的 `MapPage`，复用页面壳/工具条/图层树；含三维通视、可视域、挖填方、3D Tiles 裁剪面与三维动效 | `npm i cesium` |
 
 `three`、`@deck.gl/*`、`cesium` 均声明为 **optional peerDependency**，仅装 `webgis-sdk` 时不会进入宿主 `node_modules`；使用三维扩展时先 `import 'webgis-sdk/three'` 注册，再调用 `page.map.initThreeScene` 等 API。
 
+Cesium 三维引擎按需用法（静态资源由宿主配置 `CESIUM_BASE_URL`）：
+
+```ts
+import 'webgis-sdk/style.css'; // 页面壳与 Cesium 画布最小布局样式
+import { createCesiumMapPage } from 'webgis-sdk/cesium';
+
+const page = createCesiumMapPage('#map-root', {
+  engine: 'cesium',
+  preset: 'standard',
+  view: { center: [116.397, 39.908], zoom: 11 },
+  layers: [{ id: 'tiles', name: '3D Tiles', type: '3d-tiles', url: 'https://example.com/tileset.json' }],
+});
+const los = await page.map.lineOfSight([116.36, 39.89], [116.43, 39.92]);
+const viewshed = page.map.viewshed([116.39, 39.90], { radius: 3000 });
+const volume = page.map.cutFillVolume([116.37, 39.88, 116.42, 39.92], { designHeight: 320 });
+```
+
+`page.map.cesium` / `page.map.viewer` 暴露原生命名空间与 Viewer 供高级扩展；`CESIUM_CAPABILITY_MATRIX` 列出已支持与待实现能力，未实现方法统一抛带安装/替代提示的 `CAPABILITY_UNSUPPORTED`。示例：`example.html?demo=cesium-basic`、`example.html?demo=cesium-3d-analysis`。
+
 ## 持续集成
 
-`.github/workflows/ci.yml` 在 push / PR 时依次执行类型检查、381 项单元与契约测试、示例中心与库构建、Playwright Chromium 端到端回归，并上传 E2E 报告。本地若使用系统浏览器，可设置 `PLAYWRIGHT_CHANNEL=msedge`（或 `chrome`）。
+`.github/workflows/ci.yml` 在 push / PR 时依次执行类型检查、393 项单元与契约测试、示例中心与库构建、Playwright Chromium 端到端回归，并上传 E2E 报告。本地若使用系统浏览器，可设置 `PLAYWRIGHT_CHANNEL=msedge`（或 `chrome`）。
 
 ## 示例中心与配置
 

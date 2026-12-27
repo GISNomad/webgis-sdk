@@ -4,6 +4,7 @@
  */
 
 import {
+  type BasemapOption,
   type BuiltinToolId,
   type CustomToolDef,
   type CursorCoordConfig,
@@ -25,6 +26,13 @@ import {
   DEFAULT_PRESETS,
 } from '../types/map-page';
 import { formatCursorCoord } from '../shared/coord-transform';
+import {
+  createTiandituBasemapOptions,
+  getTiandituKey,
+  resolveBasemapOptionKey,
+  resolveDefaultBasemap,
+  TIANDITU_KEY_EVENT,
+} from '../shared/basemap-presets';
 
 const ICONS: Record<string, string> = {
   'zoom-in': '<circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4M11 8v6M8 11h6"/>',
@@ -105,6 +113,10 @@ export class PageShell {
   private customStyleEl: HTMLStyleElement | null = null;
   private cssVarKeys: string[] = [];
   private layerChangeHandler?: (e: unknown) => void;
+  private basemapEl: HTMLElement | null = null;
+  private basemapSelect: HTMLSelectElement | null = null;
+  private basemapOptions: readonly BasemapOption[] = [];
+  private basemapKeyHandler?: () => void;
   private refreshQueued = false;
   private destroyed = false;
 
@@ -117,6 +129,8 @@ export class PageShell {
     this.notifyEl = document.createElement('div');
     this.notifyEl.className = 'wgs-notify';
     this.root.appendChild(this.notifyEl);
+
+    this.setupBasemapSwitch();
 
     this.setTheme(deps.config.ui?.theme ?? 'auto');
     this.setToolbar(deps.config.toolbar ?? []);
@@ -192,6 +206,74 @@ export class PageShell {
       maxWidth: cfg?.maxWidth ?? 280,
       closeOnMapClick: cfg?.closeOnMapClick ?? true,
     });
+  }
+
+  /** 左上角底图切换器：由 basemap.options 驱动，跨引擎一致 */
+  private setupBasemapSwitch(): void {
+    const cfg = this.deps.config.basemap;
+    if (!cfg || cfg.switcher === false || !cfg.options?.length) return;
+    this.basemapOptions = cfg.options;
+    const box = document.createElement('div');
+    box.className = 'wgs-basemap-switch';
+    const label = document.createElement('span');
+    label.className = 'wgs-basemap-label';
+    label.textContent = '底图';
+    const select = document.createElement('select');
+    select.className = 'wgs-basemap-select';
+    select.setAttribute('aria-label', '切换底图');
+    for (const opt of cfg.options) {
+      const item = document.createElement('option');
+      item.value = opt.id;
+      item.textContent = opt.name;
+      select.appendChild(item);
+    }
+    select.value = cfg.id;
+    select.addEventListener('change', () => this.applyBasemap(select.value));
+    box.append(label, select);
+    this.root.appendChild(box);
+    this.basemapEl = box;
+    this.basemapSelect = select;
+
+    this.basemapKeyHandler = () => {
+      const key = getTiandituKey();
+      if (!key) return;
+      const isDefault = this.basemapOptions.some((o) => o.def.url?.includes('__TIANDITU_KEY__'));
+      if (isDefault) {
+        this.basemapOptions = createTiandituBasemapOptions(key);
+        if (this.basemapSelect) {
+          this.basemapSelect.innerHTML = '';
+          for (const opt of this.basemapOptions) {
+            const item = document.createElement('option');
+            item.value = opt.id;
+            item.textContent = opt.name;
+            this.basemapSelect.appendChild(item);
+          }
+        }
+        this.applyBasemap('tdt-vec');
+      }
+    };
+    window.addEventListener(TIANDITU_KEY_EVENT, this.basemapKeyHandler);
+  }
+
+  private applyBasemap(id: string): void {
+    const raw = this.basemapOptions.find((o) => o.id === id);
+    if (!raw) return;
+    const option = resolveBasemapOptionKey(raw, this.deps.config.basemap?.key);
+    if (option.def.url?.includes('__TIANDITU_KEY__')) {
+      this.notify('请先填写天地图 Key（页面右上角）以加载在线底图');
+      if (this.basemapSelect) this.basemapSelect.value = this.deps.config.basemap?.id ?? option.id;
+      return;
+    }
+    if (this.deps.capability.switchBasemap) {
+      this.deps.capability.switchBasemap(option);
+    } else {
+      this.deps.capability.addLayer({ ...option.def, basemap: true, autoFit: false });
+      option.overlays?.forEach((overlay) =>
+        this.deps.capability.addLayer({ ...overlay, basemap: true, autoFit: false }));
+    }
+    (this.deps.capability as ShellCapabilityContract & { emit?: (e: string, p?: unknown) => void })
+      .emit?.('basemap:change', { id: option.id });
+    this.notify(`已切换底图：${option.name}`);
   }
 
   setTheme(theme: NonNullable<UiConfig['theme']>): void {
@@ -810,6 +892,8 @@ export class PageShell {
     if (this.destroyed) return;
     this.destroyed = true;
     if (this.layerChangeHandler) this.deps.capability.off('layer:change', this.layerChangeHandler);
+    if (this.basemapKeyHandler) window.removeEventListener(TIANDITU_KEY_EVENT, this.basemapKeyHandler);
+    this.basemapEl?.remove();
     this.deps.capability.stopSwipe();
     this.deps.capability.stopBlink();
     this.toolHandles.forEach((h) => h.destroy());
@@ -827,6 +911,7 @@ export function resolvePresetConfig(config: MapPageConfig): MapPageConfig {
   const preset = DEFAULT_PRESETS[config.preset ?? 'standard'];
   return {
     ...config,
+    basemap: resolveDefaultBasemap(config),
     toolbar: config.toolbar ?? preset.toolbar,
     statusbar: config.statusbar ?? preset.statusbar,
     panels: config.panels ?? preset.panels,

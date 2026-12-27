@@ -65,7 +65,7 @@ describe('图层挂载与面板可见性', () => {
     expect(panel.style.display).toBe('');
     head.click();
     expect(panel.dataset.open).toBe('true');
-    expect(body.textContent).toContain('暂无图层');
+    expect(body.textContent).toContain('离线经纬网');
     head.click();
     expect(panel.dataset.open).toBe('false');
     page.destroy();
@@ -93,7 +93,7 @@ describe('多窗格分屏联动', () => {
     for (const p of handle.panes) {
       const m = p.map as OlMap;
       expect(m.getInteractions().getArray().length).toBeGreaterThan(0);
-      expect(m.getLayers().getArray().length).toBe(2); // 底图 + 指定图层
+      expect(m.getLayers().getArray().length).toBe(3); // 离线经纬网 + 注入底图 + 指定图层
       expect(m.getLayers().getArray()[0].getZIndex()).toBe(graticuleHostLayer.getZIndex());
     }
     const [a, b] = handle.panes.map((p) => p.map as OlMap);

@@ -22,7 +22,7 @@
 
 - **不做跨引擎统一抽象层**：`ShellCapabilityContract` 只是 `shell/*` 使用的最小能力签名，不封装 OL 对象；业务需要深度定制时直接用 `page.map.xxx` 降级到命令式 API。
 - **依赖铁律**：`shared/*`、`shell/*`、`types/*` 零引擎依赖；`engines/ol` 依赖 `shared/*` 与 `types/*`，不依赖 `shell/*`。
-- **契约适用范围**：当前仅 `engine: 'ol'` 可初始化，其余 `leaflet / maplibre / cesium` 传入时抛 `CAPABILITY_UNSUPPORTED`。
+- **契约适用范围**：本页仅描述 `engine: 'ol'`（OpenLayers 2D 引擎）；Cesium 3D 引擎 API 独立见 `docs/api/cesium.md` 并通过文档页顶部引擎下拉切换。`leaflet / maplibre` 尚未实现，传入时抛 `CAPABILITY_UNSUPPORTED`。
 
 ---
 
@@ -101,7 +101,7 @@ registerTool({
 
 | 字段 | 类型 | 默认 | 说明 |
 |---|---|---|---|
-| `engine` | `'ol' \| 'leaflet' \| 'maplibre' \| 'cesium'` | 必填 | 显式选择引擎，当前仅 `'ol'` 已实现 |
+| `engine` | `'ol' \| 'cesium' \| 'leaflet' \| 'maplibre'` | 必填 | 显式选择引擎；本页仅覆盖 `'ol'`，`'cesium'` 见独立 Cesium API 文档 |
 | `preset` | `'blank' \| 'standard' \| 'analysis' \| 'dashboard'` | `'standard'` | 预设工具条/状态栏/面板 |
 | `view` | `ViewConfig` | 北京 `[116.397, 39.908]` / zoom 10 | `center / zoom / bounds / minZoom / maxZoom / projection` |
 | `basemap` | `BasemapConfig` | — | 底图选项与切换器；`options[].def` 为 `LayerDef` |
@@ -621,7 +621,7 @@ createMapPage('#map-root', {
 |---|---|---|
 | 页面壳 | `createMapPage`、`updateConfig`、`registerTool`、`destroy`、9 方位工具条、鼠标经纬度、比例尺、图层面板、明暗主题、4 套预设、要素点击弹窗（`popup` 配置）、`ui.slots` / `ui.cssVars` / `ui.customCss` 自定义插槽与作用域样式 | — |
 | 数据上图 | `addWkt`、`addWkb`、`addGeoJSON`、`addKml`、`addGpx`、`addCoordList`、`addCsvWithCoords`、`addTopoJSON`、`addShapefile`、`addCustomSource`、`removeFeature`、`clearData` | — |
-| 服务 | `addWms`、`addXyz`、`addGeoJSON`、`addWkt`、`addWmts` + Capabilities、`addWmtsFromCapabilities`、`getWmtsCapabilities`、`addWfs`（bbox/all/tile + GeoJSON/GML）、`wfsTransaction`、`addWcs`、`addWps`、`addCsw`、`addMvt`、`addTms`、`addArcgisRest`、`addPmtiles`、`addTileJson`、`addOgcApiFeatures/Tiles/Maps/Coverages`、`addServiceBatch`、`getServiceStatus` | `add3dTiles`/`addI3s`/`addTerrain` 在 OL 2D 引擎抛出 `CAPABILITY_UNSUPPORTED`（需 Cesium） |
+| 服务 | `addWms`、`addXyz`、`addGeoJSON`、`addWkt`、`addWmts` + Capabilities、`addWmtsFromCapabilities`、`getWmtsCapabilities`、`addWfs`（bbox/all/tile + GeoJSON/GML）、`wfsTransaction`、`addWcs`、`addWps`、`addCsw`、`addMvt`、`addTms`、`addArcgisRest`、`addPmtiles`、`addTileJson`、`addOgcApiFeatures/Tiles/Maps/Coverages`、`addServiceBatch`、`getServiceStatus` | `add3dTiles`/`addI3s`/`addTerrain` 属三维引擎能力，OL 2D 抛 `CAPABILITY_UNSUPPORTED`（见 Cesium API 文档） |
 | 纹理 | `addPatternFill`、`addWktImageTrack`、`addImageOverlay`、`addWktImage`、`addMarkerIcon`、`addSpriteAnimation`、`addVideoOverlay` | — |
 | 动效 | `addFlowLine`、`addPulsePoint`、`addFlyLine`、`addRadarScan`、`addWaterWave`、`pauseEffect`、`resumeEffect` | — |
 | 三维 | `initThreeScene`、`addThreeModel`、`addThreePrimitive`、`syncCameraWithMap`、`addPointCloud`、`addPointCloudStyle`、`addParticleEffect`、`addTubeFlow`、`addClippingPlane`、`addModelAnimation`、`addInstancedMesh`、`addShaderMaterial`、`addPostProcess`、`pickThreeObject`、`disposeThreeScene`（独立 Three.js 按需包） | — |
@@ -636,7 +636,7 @@ createMapPage('#map-root', {
 | WKT 工具 | `transformWkt`、`getWktBounds`、`getWktPoints`、`getWktArea`、`getWktLength` | — |
 | 导出 | `exportImage`、`exportPdf`、`printMap`、`toGeoJSON`、`toWkt`、`toKml`、`getFeaturesInExtent`、`serializeState`、`restoreState` | — |
 | 样式 | `SimpleStyleSpec`、`LayerStyleSpec` 子集、表达式求值、OL 样式映射、命名图标精灵（`sprite://`）、线性/径向渐变填充、程序化与图片图案填充 | — |
-| 其它引擎 | 多入口骨架 `webgis-sdk/core` / `webgis-sdk/ol` / `webgis-sdk/three` / `webgis-sdk/cesium`（`cesium` 为契约占位，调用抛 `CAPABILITY_UNSUPPORTED`） | Leaflet / MapLibre / Cesium 具体引擎实现按契约后续接入 |
+| 引擎划分 | 本页仅覆盖 `webgis-sdk/ol`（默认入口）与 OL 上的 `webgis-sdk/three` 扩展；Cesium 3D 引擎独立见 `docs/api/cesium.md` | Leaflet / MapLibre 引擎按契约后续接入 |
 
 ---
 
@@ -882,7 +882,7 @@ await composer.exportBlob('pdf'); // 'png' | 'jpeg' | 'pdf'
 
 新增 `src/types/thematic.ts`、`src/shared/thematic-core.ts`、`src/engines/ol/ol-thematic.ts`、`src/shared/sprite-registry.ts`，示例 `thematic-grid-hex` / `thematic-isoline` / `style-sprite-gradient` / `shell-slots`：
 
-- 专题图 E4/E5/E6：`addGridStat` / `addHexbin` / `addIsoline` 均返回 `LayerHandle & { legend }` 并接入 `getLayerLegend` 与制图图例；纯逻辑 `computeGridStat` / `computeHexbin` / `computeIsolines` / `classifyValues` 可直接由业务复用；`extruded` 在 2D 引擎中以东南向阴影面表达拉伸强度（真实三维柱需 Cesium）。
+- 专题图 E4/E5/E6：`addGridStat` / `addHexbin` / `addIsoline` 均返回 `LayerHandle & { legend }` 并接入 `getLayerLegend` 与制图图例；纯逻辑 `computeGridStat` / `computeHexbin` / `computeIsolines` / `classifyValues` 可直接由业务复用；`extruded` 在 2D 引擎中以东南向阴影面表达拉伸强度（真实三维柱属 Cesium 引擎能力）。
 - 图标精灵：通过 `page.map.sprites.register(name, { url | svg | spriteUrl + offset/size })` 或 `sdk.createSpriteRegistry()` 注册，样式中 `iconImage: 'sprite://name'` 解析，支持 `iconAnchor / iconRotate / iconOffset / iconAllowOverlap / iconRotationAlignment`；雪碧图切片异步就绪后自动触发重绘。
 - 渐变与图案填充：`fillGradient` / `lineGradient` 支持线性与径向渐变（归一化 0~1 坐标 + stops），`fillPattern` / `linePattern` 支持 `hatch / dots / grid` 程序化图案与图片 URL；基于 CanvasGradient / CanvasPattern / OL PatternDescriptor 实现。
 - 页面壳自定义 CSS 插槽：`ui.slots` 支持 `toolbar:top-right`、`statusbar:left`、`map:bottom-right` 或四角简写；`ui.cssVars` 注入作用域主题变量，`ui.customCss` 注入页面壳 root 内的 `<style>`；`updateConfig({ ui })` 可按需动态更新。
@@ -954,7 +954,7 @@ await composer.exportBlob('pdf'); // 'png' | 'jpeg' | 'pdf'
 | `addOgcApiTiles(url, opts?)` | `/tiles` 元数据发现 tileMatrixSet，动态拼装瓦片模板 |
 | `addOgcApiMaps(url, opts?)` | `/maps` 元数据发现 mapId，`/maps/{id}/render` 出图 |
 | `addOgcApiCoverages(url, coverage, opts?)` | `/coverages/{id}/rangeset` GeoTIFF 渲染 |
-| `add3dTiles` / `addI3s` / `addTerrain` | Cesium 专属能力；OL 2D 引擎明确抛 `CAPABILITY_UNSUPPORTED`（附 `requiredEngine: 'cesium'`），不做静默空实现 |
+| `add3dTiles` / `addI3s` / `addTerrain` | 三维引擎专属能力，OL 2D 明确抛 `CAPABILITY_UNSUPPORTED`（附 `requiredEngine: 'cesium'`）；Cesium 实现见独立文档 |
 | `addServiceBatch(list, opts?)` | 纯调度逻辑，支持 `concurrency` / `continueOnError` / `onSuccess` / `onError` / `onProgress` / `onComplete` |
 
 ### 15.4 三维扩展
@@ -975,11 +975,15 @@ await composer.exportBlob('pdf'); // 'png' | 'jpeg' | 'pdf'
 - `addL7Layer` 按 `point/line/polygon/arc/heatmap/grid/hexbin` 映射到等价 deck.gl 图层与聚合层，避免引入第二套 WebGL 运行时
 - 交互与生命周期：`setLayerPickable`、`onLayerHover`、`onLayerClick`、`updateLayerData`（`layer.clone` 增量更新，不重建 Deck）、`disposeDeckLayer`
 
-### 15.6 Demo 与验证
+### 15.6 引擎 API 分离说明
 
-- 示例页与本地模拟 OGC 扩展（`demo/vite-mock-ogc.ts` 提供 TileJSON / OGC API / CSW / WPS 离线端点），可一键查看纹理动效、批量服务、Three.js 场景与 deck.gl 图层
-- `npm test`：**261 / 261 通过**（新增 61 项契约锁 + 16 项行为测试）
-- `npm run build`：通过；Three.js 与 deck.gl 均按需拆包，主包不含 WebGL 扩展代码
+本页仅描述 **OpenLayers 2D 引擎**（`engine: 'ol'`）。Cesium 3D 引擎的独立 API 见 [`docs/api/cesium.md`](api/cesium.md)，示例中心与 API 文档页顶部横向标头均提供引擎下拉切换，其它引擎后续按同一模式独立成册。
+
+### 15.7 Demo 与验证
+
+- 示例页与本地模拟 OGC 扩展（`demo/vite-mock-ogc.ts` 提供 TileJSON / OGC API / CSW / WPS 离线端点；`demo/vite-cesium-assets.ts` 提供 Cesium 静态资源），OL 示例可一键查看纹理动效、批量服务、Three.js 场景与 deck.gl 图层；Cesium 示例见顶部引擎下拉切换
+- `npm test`：**398 / 398 通过**（含 WKT 解析、Cesium 补齐能力、三维算法与 OL 全量测试）
+- `npm run build`：通过；Three.js、deck.gl 与 Cesium 均按需拆包，主包不含 WebGL 扩展代码
 
 ---
 

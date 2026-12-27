@@ -1,0 +1,20 @@
+/**
+ * Cesium 三维引擎最小布局样式
+ * 供未引入 cesium/Build/Cesium/Widgets/widgets.css 的宿主使用，保证 Viewer 画布铺满页面壳容器。
+ */
+
+.wgs-map .cesium-viewer,
+.wgs-map .cesium-viewer-cesiumWidgetContainer,
+.wgs-map .cesium-widget,
+.wgs-map .cesium-widget canvas {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.wgs-map .cesium-viewer {
+  overflow: hidden;
+}

@@ -4,6 +4,8 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>功能示例 - WebGIS SDK</title>
+  <script>window.CESIUM_BASE_URL = '/cesium/';</script>
+  <link rel="icon" href="data:," />
   <meta name="description" content="WebGIS SDK 功能示例：覆盖页面壳、数据解析、空间分析、地图编排、OGC 服务、纹理动效与三维扩展的可运行示例，独立页面查看源码并即时运行。" />
   <link rel="stylesheet" href="/demo/gallery.css" />
 </head>
@@ -19,9 +21,9 @@
       <span>功能示例</span>
     </a>
     <nav class="g-nav">
-      <a class="active" href="/">示例中心</a>
+      <div id="g-engine-nav"></div>
+      <div id="g-docs-nav"></div>
       <a href="/legacy.html">兼容演示</a>
-      <a href="/docs.html">API 文档</a>
     </nav>
     <div class="g-header-key" title="到 console.tianditu.gov.cn 申请 key 后填入，留空则使用内置离线经纬网底图">
       <span>天地图 Key</span>
@@ -39,8 +41,8 @@
     <main class="g-main">
       <div class="g-hero">
         <div>
-          <h1>OpenLayers 引擎功能示例</h1>
-          <p>每个示例独立成页运行，避免功能堆叠；运行页可直接编辑源码并重新执行。天地图 Key 在右上角填写（留空使用内置离线经纬网底图）。</p>
+          <h1 id="g-hero-title">OpenLayers 2D 引擎功能示例</h1>
+          <p id="g-hero-desc"></p>
         </div>
         <div class="g-search-wrap">
           <input class="g-search" id="g-search" type="search" placeholder="搜索示例名称、编号或标签..." />

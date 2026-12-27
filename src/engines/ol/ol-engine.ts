@@ -14,6 +14,7 @@ import ClusterSource from 'ol/source/Cluster';
 import Collection from 'ol/Collection';
 import VectorSource from 'ol/source/Vector';
 import XYZ from 'ol/source/XYZ';
+import DataTile from 'ol/source/DataTile';
 import TileWMS from 'ol/source/TileWMS';
 import WMTS, { optionsFromCapabilities } from 'ol/source/WMTS';
 import GeoJSONFormat from 'ol/format/GeoJSON';
@@ -46,6 +47,7 @@ import {
   SdkError,
   type AutoFitInput,
   type AutoFitOptions,
+  type BasemapOption,
   type Bounds,
   type CoordListOptions,
   type CsvOptions,
@@ -428,6 +430,7 @@ export class OlEngine {
   [capability: string]: unknown;
 
   private records = new Map<string, LayerRecord>();
+  private basemapLayerIds: string[] = [];
   private listeners = new Map<string, Set<EventHandler>>();
   private bookmarks = new Map<string, { center: LngLat; zoom: number }>();
   private drawInteraction: Draw | null = null;
@@ -1219,6 +1222,52 @@ export class OlEngine {
       on: (event, cb) => this.on(event, cb),
       off: (event, cb) => this.off(event, cb),
     };
+  }
+
+  /** 跨引擎统一底图切换：自动替换旧底图与注记层，支持离线经纬网降级 */
+  switchBasemap(option: BasemapOption): void {
+    for (const id of this.basemapLayerIds) this.removeLayer(id);
+    this.basemapLayerIds = [];
+    const def = option.def;
+    if (def.metadata?.offlineGrid === true) {
+      const id = 'offline-grid';
+      const grid = new TileLayer({
+        source: new DataTile({
+          tileGrid: createXYZ({ maxZoom: 22 }),
+          loader: () => {
+            const canvas = document.createElement('canvas');
+            canvas.width = 256;
+            canvas.height = 256;
+            const ctx = canvas.getContext('2d');
+            if (ctx) {
+              ctx.fillStyle = '#0b1b2f';
+              ctx.fillRect(0, 0, 256, 256);
+              ctx.strokeStyle = 'rgba(56, 189, 248, 0.28)';
+              ctx.lineWidth = 1;
+              ctx.strokeRect(0.5, 0.5, 255, 255);
+              ctx.beginPath();
+              ctx.moveTo(128, 0); ctx.lineTo(128, 256);
+              ctx.moveTo(0, 128); ctx.lineTo(256, 128);
+              ctx.stroke();
+            }
+            return canvas;
+          },
+        }),
+      });
+      grid.setZIndex(-100);
+      this.map.addLayer(grid);
+      this.records.set(id, { layer: grid, status: 'loaded', def: { ...def, id } });
+      this.basemapLayerIds.push(id);
+    } else {
+      const base = this.addLayer({ ...def, basemap: true, autoFit: false, zIndex: def.zIndex ?? -100 });
+      this.basemapLayerIds.push(base.id);
+      for (const ov of option.overlays ?? []) {
+        const handle = this.addLayer({ ...ov, basemap: true, autoFit: false, zIndex: ov.zIndex ?? -90 });
+        this.basemapLayerIds.push(handle.id);
+      }
+    }
+    this.emit('basemap:change', { id: option.id, name: option.name });
+    this.emit('layer:change', { action: 'basemap' });
   }
 
   addLayer(def: LayerDef, _opts?: Record<string, unknown>): LayerHandle {

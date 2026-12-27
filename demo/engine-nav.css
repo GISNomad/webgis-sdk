@@ -1,0 +1,159 @@
+/* 下拉子导航：深色顶栏导航 + 深蓝面板 + 蓝色高亮当前项（示例中心与 API 文档共用） */
+
+.wgs-nav-menu {
+  --nav-fg: #dce6f5;
+  --nav-active: #fff;
+  --nav-line: #2b7cff;
+  --panel-bg: #16263f;
+  --panel-border: rgba(255, 255, 255, .08);
+  --panel-shadow: 0 14px 34px rgba(4, 12, 28, .34);
+  --item-fg: #f2f6fd;
+  --item-muted: #92a9c9;
+  --item-hover: rgba(255, 255, 255, .06);
+  --item-active-bg: linear-gradient(90deg, rgba(43, 124, 255, .34), rgba(43, 124, 255, .2));
+  --item-badge-bg: rgba(77, 141, 255, .22);
+  --item-badge-fg: #9cc4ff;
+  --item-check: #7eb3ff;
+  position: relative;
+  align-self: stretch;
+  display: inline-flex;
+  align-items: center;
+}
+.docs-header .wgs-nav-menu {
+  --nav-fg: var(--muted);
+  --nav-active: var(--text);
+  --nav-line: var(--accent);
+  --panel-bg: var(--surface);
+  --panel-border: var(--border);
+  --panel-shadow: 0 14px 34px rgba(16, 24, 40, .15);
+  --item-fg: var(--text);
+  --item-muted: var(--muted);
+  --item-hover: var(--surface-2);
+  --item-active-bg: var(--accent-soft);
+  --item-badge-bg: var(--accent-soft);
+  --item-badge-fg: var(--accent);
+  --item-check: var(--accent);
+}
+
+.wgs-nav-trigger {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  height: 100%;
+  padding: 0 10px;
+  border: 0;
+  background: transparent;
+  color: var(--nav-fg);
+  font: inherit;
+  font-size: 14px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.wgs-nav-menu.current > .wgs-nav-trigger,
+.wgs-nav-menu.open > .wgs-nav-trigger,
+.wgs-nav-trigger:hover { color: var(--nav-active); }
+.wgs-nav-menu.current > .wgs-nav-trigger::after,
+.wgs-nav-menu.open > .wgs-nav-trigger::after {
+  content: '';
+  position: absolute;
+  left: 10px;
+  right: 10px;
+  bottom: 0;
+  height: 2px;
+  background: var(--nav-line);
+  border-radius: 2px 2px 0 0;
+}
+.wgs-nav-caret {
+  width: 0;
+  height: 0;
+  margin-left: 6px;
+  border-left: 4px solid transparent;
+  border-right: 4px solid transparent;
+  border-top: 5px solid currentColor;
+  opacity: .85;
+  transition: transform .16s;
+}
+.wgs-nav-menu.open .wgs-nav-caret { transform: rotate(180deg); }
+
+.wgs-nav-panel {
+  position: absolute;
+  top: 100%;
+  left: 0;
+  z-index: 200;
+  width: 320px;
+  max-width: calc(100vw - 24px);
+  padding: 12px 10px 14px;
+  border: 1px solid var(--panel-border);
+  border-top: 0;
+  border-radius: 0 0 8px 8px;
+  background: var(--panel-bg);
+  box-shadow: var(--panel-shadow);
+  color: var(--item-fg);
+}
+.wgs-nav-panel[hidden] { display: none; }
+.docs-header .wgs-nav-panel { left: auto; right: 0; }
+
+.wgs-nav-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+  width: 100%;
+  padding: 11px 14px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--item-fg);
+  font: inherit;
+  text-align: left;
+  text-decoration: none;
+  cursor: pointer;
+  transition: background .14s;
+}
+.wgs-nav-item + .wgs-nav-item { margin-top: 6px; }
+.wgs-nav-item:hover { background: var(--item-hover); text-decoration: none; }
+.wgs-nav-item.active { background: var(--item-active-bg); }
+.wgs-nav-item-body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 5px; }
+.wgs-nav-item-title {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1.3;
+}
+.wgs-nav-item-title em {
+  font-style: normal;
+  font-size: 10px;
+  font-weight: 700;
+  padding: 2px 6px;
+  border-radius: 4px;
+  background: var(--item-badge-bg);
+  color: var(--item-badge-fg);
+  white-space: nowrap;
+}
+.wgs-nav-item-title i {
+  font-style: normal;
+  font-size: 12px;
+  opacity: .75;
+}
+.wgs-nav-item-desc {
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--item-muted);
+}
+.wgs-nav-item-check {
+  flex: 0 0 auto;
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--item-check);
+  opacity: 0;
+}
+.wgs-nav-item.active .wgs-nav-item-check { opacity: 1; }
+.wgs-nav-links {
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--panel-border);
+}
+.wgs-nav-links .wgs-nav-item { padding-top: 9px; padding-bottom: 9px; }
+.wgs-nav-links .wgs-nav-item + .wgs-nav-item { margin-top: 2px; }

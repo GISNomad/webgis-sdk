@@ -53,7 +53,7 @@ describe('图层组与图层树', () => {
     expect(groupNode?.isGroup).toBe(true);
     expect(groupNode?.name).toBe('演示分组');
     expect(groupNode?.children?.map((c) => c.id).sort()).toEqual(['l1', 'l2']);
-    expect(tree.filter((n) => !n.isGroup).map((n) => n.id)).toEqual(['l3']);
+    expect(tree.filter((n) => !n.isGroup).map((n) => n.id).sort()).toEqual(['l3', 'offline-grid']);
     expect(page.map.getLayerGroup(group.id)).toBe(group);
     page.destroy();
   });

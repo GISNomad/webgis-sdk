@@ -17,3 +17,4 @@ export * from './viewport-timeline';
 export * from './map-composer';
 export * from './thematic';
 export * from './terrain';
+export * from './cesium';

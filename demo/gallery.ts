@@ -1,24 +1,59 @@
 /** 示例中心：左侧分类导航 + 右侧示例卡片，点击卡片进入独立示例运行页 */
 
-import { CATEGORIES, EXAMPLES, type ExampleItem } from './catalog';
-
-const KEY_STORAGE = 'webgis-sdk:tianditu-key';
+import { CATEGORIES_BY_ENGINE, EXAMPLES, type ExampleItem } from './catalog';
+import { ENGINE_MAP, resolveEngineId } from './engines';
+import { mountDocsMenu, mountEngineNav } from './engine-nav';
+import { getTiandituKey, saveTiandituKey } from '../src/shared/basemap-presets';
 
 const keyInput = document.getElementById('g-key') as HTMLInputElement;
 const keyState = document.getElementById('g-key-state')!;
-const savedKey = localStorage.getItem(KEY_STORAGE) ?? '';
+const savedKey = getTiandituKey();
 keyInput.value = savedKey;
-keyState.textContent = savedKey.trim() ? '已保存' : '';
+keyState.textContent = savedKey ? '已保存' : '';
 function saveKey(): void {
-  localStorage.setItem(KEY_STORAGE, keyInput.value.trim());
+  saveTiandituKey(keyInput.value);
   keyState.textContent = keyInput.value.trim() ? '已保存' : '已清空';
   setTimeout(() => { keyState.textContent = keyInput.value.trim() ? '已保存' : ''; }, 2200);
 }
 keyInput.addEventListener('input', saveKey);
 document.getElementById('g-key-save')!.addEventListener('click', saveKey);
 
+let activeEngine = resolveEngineId(new URLSearchParams(location.search).get('engine'));
 let activeCategory = 'all';
 let keyword = '';
+
+mountEngineNav(document.getElementById('g-engine-nav')!, {
+  active: activeEngine,
+  current: true,
+  meta: (id) => `${EXAMPLES.filter((e) => e.engine === id).length} 个示例`,
+  links: [{ title: '兼容演示', desc: '旧版页面壳与 OpenLayers 兼容入口', href: '/legacy.html', external: true }],
+  onSelect: (id) => {
+    activeEngine = id;
+    activeCategory = 'all';
+    const url = new URL(location.href);
+    url.searchParams.set('engine', activeEngine);
+    history.replaceState(null, '', url);
+    renderAll();
+  },
+});
+mountDocsMenu(document.getElementById('g-docs-nav')!, activeEngine);
+
+function engineExamples() {
+  return EXAMPLES.filter((e) => e.engine === activeEngine);
+}
+
+function renderHeader(): void {
+  const info = ENGINE_MAP.get(activeEngine);
+  document.getElementById('g-hero-title')!.textContent = `${info?.label ?? activeEngine}功能示例`;
+  document.getElementById('g-hero-desc')!.textContent =
+    `${info?.desc ?? ''} 每个示例独立成页运行，可编辑源码重跑；右上角填写天地图 Key 后默认加载在线天地图底图。`;
+}
+
+function renderAll(): void {
+  renderHeader();
+  renderCategories();
+  renderContent();
+}
 
 const CARD_SVG: Record<string, string> = {
   start: '<svg viewBox="0 0 80 80" fill="none"><rect x="10" y="14" width="60" height="48" rx="6" fill="#fff" stroke="#2468F2" stroke-width="2"/><path d="M10 24h60" stroke="#2468F2" stroke-width="2"/><circle cx="17" cy="19" r="2" fill="#93C5FD"/><circle cx="24" cy="19" r="2" fill="#93C5FD"/><path d="M19 34h18M19 42h26M19 50h14" stroke="#BFD4FF" stroke-width="3" stroke-linecap="round"/><rect x="50" y="33" width="14" height="23" rx="3" fill="#DBEAFE" stroke="#60A5FA"/></svg>',
@@ -31,6 +66,10 @@ const CARD_SVG: Record<string, string> = {
   effects: '<svg viewBox="0 0 80 80" fill="none"><path d="M12 56c12-22 24 10 36-12s16 6 20-4" stroke="#EC4899" stroke-width="3" stroke-linecap="round"/><circle cx="28" cy="40" r="8" fill="#FBCFE8" stroke="#EC4899" stroke-width="2"/><circle cx="60" cy="26" r="4" fill="#EC4899"/></svg>',
   extensions: '<svg viewBox="0 0 80 80" fill="none"><rect x="16" y="16" width="30" height="30" rx="5" fill="#DBEAFE" stroke="#4F46E5" stroke-width="2"/><path d="M44 44 64 64" stroke="#4F46E5" stroke-width="3" stroke-linecap="round"/><circle cx="58" cy="24" r="8" fill="#E0E7FF" stroke="#4F46E5" stroke-width="2"/><path d="M26 46h14" stroke="#4F46E5" stroke-width="2"/></svg>',
 };
+CARD_SVG['cesium-start'] = CARD_SVG.start;
+CARD_SVG['cesium-layers'] = CARD_SVG.layers;
+CARD_SVG['cesium-analysis'] = CARD_SVG.analysis;
+CARD_SVG['cesium-effects'] = CARD_SVG.effects;
 
 function renderCategories(): void {
   const box = document.getElementById('g-cats')!;
@@ -38,11 +77,11 @@ function renderCategories(): void {
   const allBtn = document.createElement('div');
   allBtn.className = 'g-cat-item';
   allBtn.innerHTML = `<button class="g-cat-btn ${activeCategory === 'all' ? 'active' : ''}" data-cat="all">
-    <span class="g-cat-icon">全</span><span>全部示例</span><span class="g-cat-count">${EXAMPLES.length}</span></button>`;
+    <span class="g-cat-icon">全</span><span>全部示例</span><span class="g-cat-count">${engineExamples().length}</span></button>`;
   box.appendChild(allBtn);
 
-  for (const cat of CATEGORIES) {
-    const items = EXAMPLES.filter((e) => e.category === cat.id);
+  for (const cat of CATEGORIES_BY_ENGINE[activeEngine] ?? []) {
+    const items = engineExamples().filter((e) => e.category === cat.id);
     const el = document.createElement('div');
     el.className = `g-cat-item ${activeCategory === cat.id ? 'open' : ''}`;
     const sub = items.map((e) => `<a href="/example.html?demo=${e.id}" title="${e.title}">${e.code} · ${e.title}</a>`).join('');
@@ -81,20 +120,21 @@ function cardHtml(item: ExampleItem): string {
 function renderContent(): void {
   const root = document.getElementById('g-content')!;
   const kw = keyword.trim().toLowerCase();
-  const list = EXAMPLES.filter((e) => {
+  const list = engineExamples().filter((e) => {
     if (activeCategory !== 'all' && e.category !== activeCategory) return false;
     if (!kw) return true;
     return [e.title, e.desc, e.code, ...e.tags].join(' ').toLowerCase().includes(kw);
   });
 
-  document.getElementById('g-stat')!.innerHTML = `共 <strong>${list.length}</strong> / ${EXAMPLES.length} 个示例`;
+  document.getElementById('g-stat')!.innerHTML = `共 <strong>${list.length}</strong> / ${engineExamples().length} 个示例`;
 
   if (!list.length) {
     root.innerHTML = '<div class="g-empty">没有匹配的示例，试试其他关键词。</div>';
     return;
   }
 
-  const cats = activeCategory === 'all' ? CATEGORIES : CATEGORIES.filter((c) => c.id === activeCategory);
+  const allCats = CATEGORIES_BY_ENGINE[activeEngine] ?? [];
+  const cats = activeCategory === 'all' ? allCats : allCats.filter((c) => c.id === activeCategory);
   root.innerHTML = cats.map((cat) => {
     const group = list.filter((e) => e.category === cat.id);
     if (!group.length) return '';
@@ -108,5 +148,4 @@ document.getElementById('g-search')!.addEventListener('input', (e) => {
   renderContent();
 });
 
-renderCategories();
-renderContent();
+renderAll();

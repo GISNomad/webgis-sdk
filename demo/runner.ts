@@ -166,6 +166,14 @@ const helpers = {
   controls: controlsEl,
   get key() { return key; },
   /** 与 SDK 顶层 createMapPage 同签名；示例页内自动补齐免 key 底图与基础工具条 */
+  /** 供 Cesium 示例注册当前页面实例，接入主题切换与运行器状态 */
+  setPage: (created: MapPage): MapPage => {
+    page = created;
+    (window as unknown as { __page?: MapPage }).__page = created;
+    return created;
+  },
+  /** 按需加载 Cesium 入口（仅运行三维示例时下载 Cesium 分包） */
+  loadCesium: () => import('../src/cesium'),
   createMapPage: (_container: HTMLElement | string, config: MapPageConfig): MapPage => {
     page?.destroy();
     page = undefined;

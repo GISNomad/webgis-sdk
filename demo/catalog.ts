@@ -10,6 +10,7 @@ const MOCK_VIEWPORT_BODY = MOCK_VIEWPORT_SRC.replace(/^export /gm, '');
 
 export interface ExampleCategory {
   id: string;
+  engine: string;
   name: string;
   icon: string;
   desc: string;
@@ -18,6 +19,7 @@ export interface ExampleCategory {
 export interface ExampleItem {
   id: string;
   code: string;
+  engine: string;
   category: string;
   title: string;
   desc: string;
@@ -27,20 +29,31 @@ export interface ExampleItem {
 }
 
 export const CATEGORIES: ExampleCategory[] = [
-  { id: 'start', name: '快速入门 · 页面壳', icon: '壳', desc: 'createMapPage 配置化创建页面，无需手写 DOM/样式/事件' },
-  { id: 'data', name: '数据解析与上图', icon: '数', desc: 'GeoJSON / CSV / TopoJSON / KML / GPX / WKB / Shapefile 与样式 Schema' },
-  { id: 'analysis', name: '空间分析与专题图', icon: '析', desc: '缓冲、布尔运算、空间查询、热力、聚合、分级填色' },
-  { id: 'layers', name: '图层操作', icon: '层', desc: '图层样式规则、过滤、锁定、混合、图层组与拖拽排序' },
-  { id: 'composition', name: '地图编排', icon: '编', desc: '卷帘对比、多窗格联动、差异高亮、画中画、鹰眼与响应式' },
-  { id: 'time-view', name: '时序 · 视图 · 导出', icon: '时', desc: '时间轴、轨迹回放、逐帧导出、定位漫游、状态序列化与 PDF/KML/WKT' },
-  { id: 'services', name: 'OGC 与公开服务', icon: '服', desc: 'WFS / WMTS / WMS / MVT / OGC API / TMS / CSW / WPS 实测' },
-  { id: 'effects', name: '纹理与动效', icon: '效', desc: '图案填充、沿线图片、流动线、脉冲点、飞线、雷达与水波' },
-  { id: 'extensions', name: '交互与扩展', icon: '拓', desc: '悬停提示、右键菜单、选择编辑吸附、Three.js 三维、deck.gl 大数据' },
+  // OpenLayers 2D 引擎
+  { id: 'start', engine: 'ol', name: '快速入门 · 页面壳', icon: '壳', desc: 'createMapPage 配置化创建页面，无需手写 DOM/样式/事件' },
+  { id: 'data', engine: 'ol', name: '数据解析与上图', icon: '数', desc: 'GeoJSON / CSV / TopoJSON / KML / GPX / WKB / Shapefile 与样式 Schema' },
+  { id: 'analysis', engine: 'ol', name: '空间分析与专题图', icon: '析', desc: '缓冲、布尔运算、空间查询、热力、聚合、分级填色' },
+  { id: 'layers', engine: 'ol', name: '图层操作', icon: '层', desc: '图层样式规则、过滤、锁定、混合、图层组与拖拽排序' },
+  { id: 'composition', engine: 'ol', name: '地图编排', icon: '编', desc: '卷帘对比、多窗格联动、差异高亮、画中画、鹰眼与响应式' },
+  { id: 'time-view', engine: 'ol', name: '时序 · 视图 · 导出', icon: '时', desc: '时间轴、轨迹回放、逐帧导出、定位漫游、状态序列化与 PDF/KML/WKT' },
+  { id: 'services', engine: 'ol', name: 'OGC 与公开服务', icon: '服', desc: 'WFS / WMTS / WMS / MVT / OGC API / TMS / CSW / WPS 实测' },
+  { id: 'effects', engine: 'ol', name: '纹理与动效', icon: '效', desc: '图案填充、沿线图片、流动线、脉冲点、飞线、雷达与水波' },
+  { id: 'extensions', engine: 'ol', name: '交互与扩展', icon: '拓', desc: '悬停提示、右键菜单、选择编辑吸附、Three.js 三维、deck.gl 大数据' },
+  // Cesium 3D 引擎
+  { id: 'cesium-start', engine: 'cesium', name: '三维场景与底图', icon: '三', desc: '按需引入 Cesium 引擎、天地图底图切换、三维视图与相机控制' },
+  { id: 'cesium-layers', engine: 'cesium', name: '三维图层与服务', icon: '层', desc: '3D Tiles / I3S / Terrain / 影像 / 矢量 / WKT 快视图与裁剪压平' },
+  { id: 'cesium-analysis', engine: 'cesium', name: '三维分析', icon: '析', desc: '通视、可视域、挖填方、地形剖面与三维量测' },
+  { id: 'cesium-effects', engine: 'cesium', name: '三维动效与编排', icon: '效', desc: '飞线、脉冲、雷达、流动线、水波、时间轴与导出' },
 ];
+
+export const CATEGORIES_BY_ENGINE: Record<string, ExampleCategory[]> = {
+  ol: CATEGORIES.filter((c) => c.engine === 'ol'),
+  cesium: CATEGORIES.filter((c) => c.engine === 'cesium'),
+};
 
 let serial = 0;
 const C = (id: string, category: string, title: string, desc: string, tags: string[], source: string, hint?: string): ExampleItem =>
-  ({ id, code: String(++serial).padStart(2, '0'), category, title, desc, tags, source, hint });
+  ({ id, code: String(++serial).padStart(2, '0'), engine: category.startsWith('cesium-') ? 'cesium' : 'ol', category, title, desc, tags, source, hint });
 
 /** 以下片段直接内联进示例源码，保证每段源码自包含、无隐藏依赖 */
 const DEMO_DATA_SRC = `const data = {
@@ -1511,6 +1524,217 @@ const outlineBtn = addBtn('轮廓：开', () => { outline = !outline; handle.upd
 render();
 console.log('WKT 快视图贴图已加载：', wkts[wi].label, imgs[ii].label);`,
     '左上角切换四至矩形 / 旋转斜四边形 / 不规则多边形，图片非等比拉伸自适应到 WKT 范围；可切换裁切、轮廓与不同宽高比快视图，支持右侧图层面板控制。'),
+
+  C('cesium-basic', 'cesium-start', 'Cesium 三维场景与图层',
+    '按需加载 webgis-sdk/cesium，创建可复用页面壳的三维地球，叠加影像、矢量、WKT 快视图、标注与三维动效。',
+    ['webgis-sdk/cesium', 'XYZ', 'GeoJSON', '飞线'],
+`const { createCesiumMapPage, CESIUM_CAPABILITY_MATRIX } = await loadCesium();
+const page = createCesiumMapPage('#map-root', {
+  engine: 'cesium',
+  preset: 'standard',
+  view: { center: [116.397, 39.908], zoom: 11 },
+  toolbar: {
+    position: 'top-right', orientation: 'vertical', grouped: true,
+    items: ['zoom-in', 'zoom-out', 'reset-view', '-', 'measure-distance', 'measure-area', 'measure-angle', '-', 'fullscreen'],
+  },
+  statusbar: {
+    position: 'bottom-left', items: ['cursor-coord', 'zoom', 'crs'],
+    cursorCoord: { format: 'decimal', precision: 6, crs: 'EPSG:4326' },
+  },
+  panels: { layers: { position: 'right', opened: true } },
+});
+setPage(page);
+const map = page.map;
+// 底图由页面壳默认加载在线天地图（右上角填 key 即用），左上角下拉可切换矢量 / 影像 / 地形 / 离线经纬网
+map.addGeoJSON({
+  type: 'FeatureCollection',
+  features: [
+    { type: 'Feature', properties: { name: '天安门', height: 45 }, geometry: { type: 'Point', coordinates: [116.397, 39.908] } },
+    { type: 'Feature', properties: { name: '示例建筑', height: 120, extrudedHeight: 120, color: '#f59e0b' },
+      geometry: { type: 'Polygon', coordinates: [[[116.402, 39.912], [116.408, 39.912], [116.408, 39.916], [116.402, 39.916], [116.402, 39.912]]] } },
+  ],
+}, { id: 'cesium-vector', name: '三维矢量要素' });
+map.addLabel('POINT(116.397 39.908)', '北京 · 天安门', { height: 120, color: '#fef08a' });
+map.addFlyLine([116.397, 39.908], [116.43, 39.94], { arcHeight: 90, color: '#22d3ee', duration: 3200 });
+map.addPulsePoint(116.397, 39.908, { maxRadius: 60, color: '#f97316' });
+map.addWktImage(
+  'POLYGON((116.37 39.89, 116.42 39.89, 116.42 39.92, 116.37 39.92, 116.37 39.89))',
+  'data:image/svg+xml;charset=utf-8,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="200" height="160"><rect width="200" height="160" fill="#134e4a" opacity="0.7"/><text x="100" y="85" text-anchor="middle" fill="#fff" font-size="18">WKT 快视图</text></svg>'),
+  { name: 'WKT 快视图' },
+);
+const bar = document.getElementById('r-controls');
+const btn = (text, fn) => { const b = document.createElement('button'); b.className = 'g-btn'; b.textContent = text; b.onclick = fn; bar.appendChild(b); };
+btn('飞到北京', () => map.flyTo([116.397, 39.908], { height: 12000 }));
+btn('俯瞰城市', () => map.flyTo([116.42, 39.93], { height: 35000, pitch: -55, heading: 25 }));
+btn('查看能力矩阵', () => log(CESIUM_CAPABILITY_MATRIX));
+console.log('Cesium 引擎就绪，已实现能力项：', Object.values(CESIUM_CAPABILITY_MATRIX).filter((v) => v.supported).length);`,
+    '仅运行本示例时按需加载 Cesium 分包；三维地球、影像底图、拉伸矢量、WKT 快视图、飞线与脉冲点均由 MapPageConfig 与引擎 API 驱动。'),
+
+  C('cesium-analysis', 'cesium-analysis', 'Cesium 通视 · 可视域 · 挖填方',
+    '基于场景高程 / 业务 DEM 做三维通视、可视域、挖填方与 3D Tiles 裁剪，不依赖外部高程服务即可演示。',
+    ['三维通视', '可视域', '挖填方', '裁剪面'],
+`const { createCesiumMapPage, createSyntheticElevation } = await loadCesium();
+const page = createCesiumMapPage('#map-root', {
+  engine: 'cesium', preset: 'blank',
+  view: { center: [116.39, 39.90], zoom: 13 },
+  toolbar: { position: 'top-right', orientation: 'vertical', items: ['zoom-in', 'zoom-out', 'reset-view', 'measure-distance', 'fullscreen'] },
+  statusbar: { position: 'bottom-left', items: ['cursor-coord', 'zoom'] },
+});
+setPage(page);
+const map = page.map;
+// 底图由页面壳默认加载在线天地图，左上角下拉可切换
+map.setElevationProvider(createSyntheticElevation({
+  baseElevation: 120, amplitude: 420, center: [116.39, 39.90], peakRadius: 0.045,
+}));
+const bar = document.getElementById('r-controls');
+const info = document.createElement('div');
+info.style.cssText = 'padding:4px 8px;background:#0f172add;color:#fff;font-size:12px;margin-bottom:4px;'; bar.appendChild(info);
+const btn = (text, fn) => { const b = document.createElement('button'); b.className = 'g-btn'; b.textContent = text; b.onclick = fn; bar.appendChild(b); };
+btn('三维通视', async () => {
+  const r = await map.lineOfSight([116.36, 39.89], [116.43, 39.92], { observerHeight: 20, targetHeight: 10 });
+  info.textContent = '通视：' + (r.visible ? '可见' : '遮挡 ' + r.maxBlockage.toFixed(1) + ' m') + '，距离 ' + (r.distanceMeters / 1000).toFixed(2) + ' km';
+  log('通视结果', r.visible, r.maxBlockage);
+});
+btn('可视域', () => {
+  const r = map.viewshed([116.39, 39.90], { radius: 3200, cellSize: 80, addToMap: true });
+  info.textContent = '可视域：' + r.visibleCount + '/' + r.totalCount + ' 网格可见，最远 ' + r.maxRange.toFixed(0) + ' m';
+  log('可视域', r.visibleCount, r.totalCount);
+});
+btn('挖填方量', () => {
+  const r = map.cutFillVolume([116.37, 39.88, 116.42, 39.92], { designHeight: 320, sampleSpacing: 40 });
+  info.textContent = '挖方 ' + r.cutVolume.toFixed(0) + ' m³ / 填方 ' + r.fillVolume.toFixed(0) + ' m³';
+  log('方量结果', r);
+});
+btn('地形剖面', async () => {
+  const r = await map.profile('LINESTRING(116.35 39.90, 116.44 39.90)');
+  info.textContent = '剖面：最高 ' + r.maxElevation.toFixed(0) + ' m，最低 ' + r.minElevation.toFixed(0) + ' m';
+  log('剖面结果', r.lengthMeters, r.maxElevation);
+});
+btn('雷达扫描', () => { map.addRadarScan(116.39, 39.90, { radius: 70, color: '#22c55e' }); info.textContent = '雷达扫描已启动'; });
+console.log('三维分析就绪，已注入合成 DEM');`,
+    '内置合成 DEM 可直接跑通三维通视、可视域、挖填方与剖面；业务中通过 setElevationProvider 注入真实地形或 3D Tiles 场景高程。'),
+
+  C('cesium-thematic', 'cesium-layers', 'Cesium 专题图与图层控制',
+    '热力、点聚合、网格统计、六边形聚合与分级填色，图例、图层过滤与锁定统一接入页面壳。',
+    ['专题图', '图例', '图层过滤'],
+`const { createCesiumMapPage } = await loadCesium();
+const page = createCesiumMapPage('#map-root', {
+  engine: 'cesium', preset: 'blank',
+  view: { center: [116.397, 39.908], zoom: 11 },
+  toolbar: { position: 'top-right', orientation: 'vertical', items: ['zoom-in', 'zoom-out', 'reset-view', '-', 'fullscreen'] },
+  statusbar: { position: 'bottom-left', items: ['cursor-coord', 'zoom'] },
+  panels: { layers: { position: 'right', opened: true } },
+});
+setPage(page);
+const map = page.map;
+const pts = [];
+for (let i = 0; i < 120; i++) {
+  const a = i * 2.39996;
+  const r = 0.006 + (i % 20) * 0.0016;
+  pts.push([116.397 + Math.cos(a) * r, 39.908 + Math.sin(a) * r * 0.75, 10 + (i % 10) * 9]);
+}
+const heat = map.addHeatmap(pts, { name: '热力密度', radius: 14, blur: 8 });
+const cluster = map.addCluster(pts, { name: '点聚合', distance: 45, radius: 7 });
+const grid = map.addGridStat([116.36, 39.88, 116.44, 39.94], 0.012, pts, { name: '网格统计' });
+const hex = map.addHexbin(pts, { name: '六边形聚合', radius: 700 });
+const regions = { type: 'FeatureCollection', features: [
+  { type: 'Feature', properties: { value: 82 }, geometry: { type: 'Polygon', coordinates: [[[116.37, 39.89], [116.40, 39.89], [116.40, 39.92], [116.37, 39.92], [116.37, 39.89]]] } },
+  { type: 'Feature', properties: { value: 35 }, geometry: { type: 'Polygon', coordinates: [[[116.40, 39.89], [116.43, 39.89], [116.43, 39.92], [116.40, 39.92], [116.40, 39.89]]] } },
+]};
+const choro = map.addChoropleth(regions, 'value', { name: '分级填色' });
+map.fitBounds([116.36, 39.87, 116.45, 39.95]);
+const bar = document.getElementById('r-controls');
+const info = document.createElement('div');
+info.style.cssText = 'padding:4px 8px;background:#0f172add;color:#fff;font-size:12px;margin-bottom:4px;'; bar.appendChild(info);
+const btn = (text, fn) => { const b = document.createElement('button'); b.className = 'g-btn'; b.textContent = text; b.onclick = fn; bar.appendChild(b); };
+for (const [label, h] of [['热力图', heat], ['点聚合', cluster], ['网格统计', grid], ['六边形', hex], ['分级填色', choro]]) {
+  btn(label + ' 图例', () => { info.textContent = label + '：' + h.legend.map((x) => x.label).join(' / '); log(label + ' 图例', h.legend); });
+}
+btn('过滤聚合图层', () => { map.setLayerFilter(String(cluster.id), (props) => Number(props.value ?? 1) > 40); info.textContent = '已按高值过滤点聚合'; });
+btn('锁定热力层', () => { map.lockLayer(String(heat.id)); info.textContent = '热力层已锁定，图层面板不可删除'; });
+console.log('专题图就绪，图例项：', [heat, cluster, grid, hex, choro].map((h) => h.legend.length).join(','));`,
+    '全部数据为内置模拟点集，不依赖外部服务；每个专题图返回 legend 并写入图层记录，右侧图层面板可直接控制显隐。'),
+
+  C('cesium-services', 'cesium-layers', 'Cesium OGC 服务与影像卷帘',
+    '加载本地模拟 WMTS Capabilities、CSW 元数据与 WPS 执行，并演示基于 splitPosition 的影像卷帘。',
+    ['WMTS', 'CSW / WPS', '卷帘'],
+`const { createCesiumMapPage } = await loadCesium();
+const page = createCesiumMapPage('#map-root', {
+  engine: 'cesium', preset: 'blank',
+  view: { center: [116.397, 39.908], zoom: 11 },
+  toolbar: { position: 'top-right', orientation: 'vertical', items: ['zoom-in', 'zoom-out', 'reset-view', '-', 'fullscreen'] },
+  statusbar: { position: 'bottom-left', items: ['cursor-coord', 'zoom'] },
+  panels: { layers: { position: 'right', opened: true } },
+});
+setPage(page);
+const map = page.map;
+const bar = document.getElementById('r-controls');
+const info = document.createElement('div');
+info.style.cssText = 'padding:4px 8px;background:#0f172add;color:#fff;font-size:12px;margin-bottom:4px;'; bar.appendChild(info);
+const btn = (text, fn) => { const b = document.createElement('button'); b.className = 'g-btn'; b.textContent = text; b.onclick = fn; bar.appendChild(b); };
+btn('WMTS Capabilities', async () => {
+  const h = await map.addWmtsFromCapabilities('/mock-ogc/wmts', 'mock:base', { id: 'cesium-wmts', name: '本地模拟 WMTS' });
+  map.fitBounds([116.36, 39.87, 116.45, 39.95]);
+  info.textContent = 'WMTS 已加载并定位：' + h.id;
+  log('WMTS 图层', h.id);
+});
+btn('CSW 元数据', async () => {
+  const r = await map.addCsw('/mock-ogc/csw', { q: '北京' });
+  info.textContent = 'CSW 命中 ' + r.total + ' 条，返回 ' + r.returned + ' 条';
+  log('CSW 结果', r.records.map((x) => x.title));
+});
+btn('WPS 执行', async () => {
+  const h = map.addWps('/mock-ogc/wps', 'buffer');
+  const res = await h.getResult();
+  info.textContent = 'WPS 状态：' + h.status() + '，返回 ' + String(res ?? '').length + ' 字符';
+});
+btn('影像卷帘对比', () => {
+  if (!map.getLayer('swipe-a')) map.addLayer({ id: 'swipe-a', name: '模拟影像 A', type: 'xyz', url: '/mock-ogc/tiles/{z}/{x}/{y}.png' });
+  if (!map.getLayer('swipe-b')) map.addLayer({ id: 'swipe-b', name: '模拟影像 B', type: 'xyz', url: '/mock-ogc/ogc/tiles/{z}/{x}/{y}.png' });
+  const sw = map.swipeCompare('swipe-a', 'swipe-b', { position: 50, labelA: '影像 A', labelB: '影像 B' });
+  sw.on('change', (p) => { info.textContent = '卷帘位置 ' + p.position.toFixed(0) + '%'; });
+  info.textContent = '拖动蓝色分割线查看卷帘';
+});
+btn('停止卷帘', () => { map.stopSwipe(); info.textContent = '卷帘已停止并恢复图层'; });
+console.log('服务示例就绪（离线模拟 OGC 端点）');`,
+    '使用本地模拟 OGC 端点，不依赖外部网络；卷帘通过 Cesium scene.splitPosition 实现，仅作用于影像层。'),
+
+  C('cesium-effects', 'cesium-effects', 'Cesium 纹理动效 · 时间轴 · 视图',
+    '图案填充、沿线图片、精灵动画与移动要素，配合视图历史、锁定和动效暂停恢复。',
+    ['纹理动效', '移动要素', '视图历史'],
+`const { createCesiumMapPage } = await loadCesium();
+const page = createCesiumMapPage('#map-root', {
+  engine: 'cesium', preset: 'blank',
+  view: { center: [116.397, 39.908], zoom: 12 },
+  toolbar: { position: 'top-right', orientation: 'vertical', items: ['zoom-in', 'zoom-out', 'reset-view', '-', 'fullscreen'] },
+  statusbar: { position: 'bottom-left', items: ['cursor-coord', 'zoom'] },
+});
+setPage(page);
+const map = page.map;
+const img = (color, text) => 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64"><rect width="64" height="64" fill="' + color + '" opacity="0.7"/><text x="32" y="38" text-anchor="middle" fill="#fff" font-size="18">' + text + '</text></svg>');
+const pattern = map.addPatternFill('POLYGON((116.38 39.90, 116.41 39.90, 116.41 39.915, 116.38 39.915, 116.38 39.90))', img('#0ea5e9', '纹'), { name: '图案填充', tileSize: 64 });
+const track = map.addWktImageTrack('LINESTRING(116.37 39.895, 116.40 39.905, 116.43 39.90)', img('#f59e0b', '沿'), { spacing: 60, name: '沿线图片' });
+const sprite = map.addSpriteAnimation(116.397, 39.908, [img('#22c55e', '1'), img('#ef4444', '2')], { fps: 2, frameSize: [36, 36] });
+const t0 = Date.now();
+const moving = map.addMovingFeature([
+  { time: t0, lngLat: [116.37, 39.895] },
+  { time: t0 + 3000, lngLat: [116.40, 39.905] },
+  { time: t0 + 6000, lngLat: [116.43, 39.90] },
+], { autoPlay: false });
+const history = map.viewHistory();
+const bar = document.getElementById('r-controls');
+const info = document.createElement('div');
+info.style.cssText = 'padding:4px 8px;background:#0f172add;color:#fff;font-size:12px;margin-bottom:4px;'; bar.appendChild(info);
+const btn = (text, fn) => { const b = document.createElement('button'); b.className = 'g-btn'; b.textContent = text; b.onclick = fn; bar.appendChild(b); };
+btn('播放 / 暂停移动要素', () => { moving.timeline.getCurrentTime() >= t0 + 6000 ? moving.timeline.seek(t0) : moving.timeline.play(); info.textContent = '当前位置 ' + moving.getPosition().map((n) => n.toFixed(4)).join(', '); });
+btn('暂停 / 恢复精灵', () => { sprite.paused ? sprite.resume() : sprite.pause(); info.textContent = '精灵动画：' + (sprite.paused ? '暂停' : '播放'); });
+btn('暂停 / 恢复纹理', () => { pattern.paused ? pattern.resume() : pattern.pause(); track.paused ? track.resume() : track.pause(); info.textContent = '纹理动效已切换'; });
+let viewLocked = false;
+btn('锁定 / 解锁视图', () => { viewLocked = !viewLocked; if (viewLocked) map.lockView(); else map.unlockView(); info.textContent = viewLocked ? '视图已锁定' : '视图已解锁'; });
+btn('视图回退', () => { if (history.canBack()) { history.back(); info.textContent = '已回退到上一视图'; } else info.textContent = '暂无可回退视图'; });
+btn('导出当前帧', async () => { const blob = await map.exportImage({ format: 'image/png', autoDownload: false }); info.textContent = '当前帧 ' + (blob.size / 1024).toFixed(1) + ' KB'; });
+console.log('纹理动效与时间轴就绪');`,
+    '动效句柄统一实现 pause / resume / stop；移动要素通过时间轴插值更新 Entity 位置，导出当前帧不触发自动下载。'),
 ];
 
 export const EXAMPLE_MAP = new Map(EXAMPLES.map((e) => [e.id, e]));

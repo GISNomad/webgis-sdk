@@ -1,6 +1,12 @@
 /// <reference types="vite/client" />
 
-import markdown from '../docs/sdk-api.md?raw';
+import { ENGINE_MAP, resolveEngineId, saveEngineId } from './engines';
+import { mountEngineNav, mountExamplesMenu } from './engine-nav';
+
+const DOC_LOADERS: Record<string, () => Promise<{ default: string }>> = {
+  ol: () => import('../docs/sdk-api.md?raw'),
+  cesium: () => import('../docs/api/cesium.md?raw'),
+};
 
 type Heading = { id: string; text: string; level: number; element: HTMLElement; searchText: string };
 
@@ -100,6 +106,8 @@ function renderMarkdown(markdown: string): string {
 }
 
 function buildToc(): void {
+  headings.length = 0;
+  slugCounts.clear();
   content.querySelectorAll<HTMLElement>('h2[id], h3[id]').forEach((element, index) => {
     const clone = element.cloneNode(true) as HTMLElement;
     clone.querySelector('.anchor')?.remove();
@@ -166,11 +174,41 @@ document.querySelector('.docs-breadcrumb')!.insertAdjacentHTML('afterbegin', '<b
 document.querySelector('.docs-mobile-menu')!.addEventListener('click', () => sidebar.classList.toggle('open'));
 addEventListener('scroll', updateActive, { passive: true });
 
-try {
-  content.innerHTML = renderMarkdown(markdown);
-  buildToc();
-  if (location.hash) document.getElementById(decodeURIComponent(location.hash.slice(1)))?.scrollIntoView();
-  updateActive();
-} catch (error) {
-  content.innerHTML = `<h1>文档渲染失败</h1><p>请刷新页面重试。</p><pre><code>${escapeHtml(String(error))}</code></pre>`;
+const breadcrumb = document.querySelector<HTMLElement>('#docs-breadcrumb')!;
+const footer = document.querySelector<HTMLElement>('#docs-footer')!;
+let activeEngine = resolveEngineId(new URLSearchParams(location.search).get('engine'));
+const engineNav = mountEngineNav(document.getElementById('docs-engine-nav')!, {
+  title: '文档中心',
+  active: activeEngine,
+  current: true,
+  links: [{ title: '兼容演示', desc: '旧版页面壳与 OpenLayers 兼容入口', href: '/legacy.html', external: true }],
+  onSelect: (id) => void loadEngine(id),
+});
+mountExamplesMenu(document.getElementById('docs-examples-nav')!, activeEngine);
+
+async function loadEngine(id: string): Promise<void> {
+  activeEngine = id;
+  saveEngineId(id);
+  engineNav.setActive(id);
+  const url = new URL(location.href);
+  url.searchParams.set('engine', id);
+  history.replaceState(null, '', url);
+  const info = ENGINE_MAP.get(id);
+  breadcrumb.textContent = `文档 / ${info?.short ?? id} API 参考`;
+  footer.innerHTML = `WebGIS SDK · ${info?.label ?? id} <span>·</span> UTF-8`;
+  content.innerHTML = '<p class="loading">正在加载文档…</p>';
+  try {
+    const loader = DOC_LOADERS[id] ?? DOC_LOADERS.ol;
+    const mod = await loader();
+    if (activeEngine !== id) return;
+    content.innerHTML = renderMarkdown(mod.default);
+    buildToc();
+    filterToc();
+    if (location.hash) document.getElementById(decodeURIComponent(location.hash.slice(1)))?.scrollIntoView();
+    updateActive();
+  } catch (error) {
+    content.innerHTML = `<h1>文档渲染失败</h1><p>请刷新页面重试。</p><pre><code>${escapeHtml(String(error))}</code></pre>`;
+  }
 }
+
+void loadEngine(activeEngine);

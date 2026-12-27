@@ -37,7 +37,8 @@
   ],
   "sideEffects": [
     "**/*.css",
-    "./dist-lib/three.js"
+    "./dist-lib/three.js",
+    "./dist-lib/cesium.js"
   ],
   "scripts": {
     "dev": "vite --host 127.0.0.1 --port 5173",
@@ -73,12 +74,24 @@
     "three": "^0.188.0"
   },
   "peerDependenciesMeta": {
-    "@deck.gl/aggregation-layers": { "optional": true },
-    "@deck.gl/core": { "optional": true },
-    "@deck.gl/geo-layers": { "optional": true },
-    "@deck.gl/layers": { "optional": true },
-    "cesium": { "optional": true },
-    "three": { "optional": true }
+    "@deck.gl/aggregation-layers": {
+      "optional": true
+    },
+    "@deck.gl/core": {
+      "optional": true
+    },
+    "@deck.gl/geo-layers": {
+      "optional": true
+    },
+    "@deck.gl/layers": {
+      "optional": true
+    },
+    "cesium": {
+      "optional": true
+    },
+    "three": {
+      "optional": true
+    }
   },
   "devDependencies": {
     "@deck.gl/aggregation-layers": "^9.4.3",
@@ -91,6 +104,7 @@
     "@types/shpjs": "^3.4.7",
     "@types/three": "^0.188.0",
     "@types/topojson-client": "^3.1.5",
+    "cesium": "^1.148.1",
     "happy-dom": "^15.11.7",
     "three": "^0.188.0",
     "typescript": "^5.7.3",

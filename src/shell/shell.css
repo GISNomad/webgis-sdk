@@ -28,6 +28,34 @@
 
 .wgs-map { position: absolute; inset: 0; }
 
+.wgs-basemap-switch {
+  position: absolute;
+  z-index: 21;
+  top: 12px;
+  left: 12px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 8px;
+  background: var(--wgs-surface);
+  border: 1px solid var(--wgs-border);
+  border-radius: 8px;
+  box-shadow: var(--wgs-shadow);
+  color: var(--wgs-foreground);
+  font-size: 12px;
+}
+.wgs-basemap-label { color: var(--wgs-muted); white-space: nowrap; }
+.wgs-basemap-select {
+  border: 0;
+  background: transparent;
+  color: var(--wgs-foreground);
+  font: inherit;
+  outline: none;
+  cursor: pointer;
+  max-width: 180px;
+}
+.wgs-basemap-select option { background: var(--wgs-surface); color: var(--wgs-foreground); }
+
 .wgs-toolbar {
   position: absolute;
   z-index: 20;
