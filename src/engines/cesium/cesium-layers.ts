@@ -138,6 +138,9 @@ export class CesiumLayerManager {
 
   private mount(record: CesiumLayerRecord, def: LayerDef): void {
     const params = (def.params ?? {}) as Record<string, unknown>;
+    // 矢量/3D Tiles 数据默认自动定位到数据范围（与 OL 引擎一致），
+    // 底图与显式 autoFit:false 的图层除外。
+    const shouldFit = def.autoFit !== false && !record.basemap;
     try {
       if (record.kind === 'imagery') {
         this.mountImagery(record, def, params);
@@ -162,7 +165,7 @@ export class CesiumLayerManager {
           this.deps.viewer.scene.primitives.add(tileset);
           record.tileset = tileset;
           record.status = 'ready';
-          if (def.autoFit) this.autoFitTileset(tileset, def);
+          if (shouldFit) this.autoFitTileset(tileset, def);
           this.deps.bus.emit('layer:change', { action: 'ready', id: record.id });
         }).catch((err) => this.fail(record, err));
         return;
@@ -178,10 +181,14 @@ export class CesiumLayerManager {
       }
       // 矢量数据
       void resolveVectorData(def).then((geojson) => {
+        const styleObj = def.style && typeof def.style === 'object'
+          ? def.style as Record<string, unknown>
+          : undefined;
         const entities = geoJsonToEntities(geojson, {
           idPrefix: record.id,
-          color: typeof def.style === 'object' ? String((def.style as Record<string, unknown>).color ?? '') : undefined,
-          opacity: record.opacity,
+          color: styleObj?.color ? String(styleObj.color) : undefined,
+          width: styleObj?.width !== undefined ? Number(styleObj.width) : undefined,
+          opacity: styleObj?.opacity !== undefined ? toOpacity(Number(styleObj.opacity)) : record.opacity,
           extrudedHeight: Number(params.extrudedHeight ?? 0) || undefined,
           clampToGround: params.clampToGround !== false,
         });
@@ -192,7 +199,7 @@ export class CesiumLayerManager {
         record.dataSource = ds;
         record.entities = entities;
         record.status = 'ready';
-        if (def.autoFit) {
+        if (shouldFit) {
           const bounds = this.boundsOfEntities(entities) ?? record.bounds;
           if (bounds) {
             record.bounds = bounds;
@@ -262,8 +269,43 @@ export class CesiumLayerManager {
     }
     let provider: Cesium.ImageryProvider;
     switch (record.type) {
+      case 'tilejson': {
+        // TileJSON URL 是元数据文档，需先解析 tiles 模板、缩放级别与范围，
+        // 不能直接把 .json 地址当作瓦片模板传给 UrlTemplateImageryProvider
+        const fetchImpl = (params.fetch as typeof fetch | undefined)
+          ?? (typeof fetch !== 'undefined' ? fetch : undefined);
+        if (!fetchImpl) throw new SdkError('CAPABILITY_UNSUPPORTED', 'TileJSON 需要 fetch 支持');
+        void fetchImpl(url, { headers: params.headers as HeadersInit | undefined }).then(async (resp) => {
+          if (!resp.ok) throw new SdkError('SERVICE_LOAD_FAILED', `TileJSON 请求失败：${resp.status}`);
+          const meta = await resp.json() as {
+            tiles?: string[];
+            minzoom?: number;
+            maxzoom?: number;
+            bounds?: number[];
+            attribution?: string;
+            scheme?: string;
+          };
+          const template = typeof def.source === 'string'
+            ? def.source
+            : meta.tiles?.[Number(params.tileIndex ?? 0)];
+          if (!template) throw new SdkError('SERVICE_LOAD_FAILED', `TileJSON 未提供 tiles：${url}`);
+          const resolved = new URL(template, new URL(url, typeof location !== 'undefined' ? location.href : 'http://localhost')).toString();
+          const normalized = normalizeUrlTemplate(resolved);
+          const p = new Cesium.UrlTemplateImageryProvider({
+            url: normalized.url,
+            subdomains: (params.subdomains as string[] | undefined) ?? normalized.subdomains,
+            minimumLevel: Number(params.minimumLevel ?? meta.minzoom ?? 0),
+            maximumLevel: Number(params.maximumLevel ?? def.maxZoom ?? meta.maxzoom ?? 18),
+            rectangle: meta.bounds?.length === 4
+              ? Cesium.Rectangle.fromDegrees(meta.bounds[0], meta.bounds[1], meta.bounds[2], meta.bounds[3])
+              : undefined,
+            credit: typeof params.credit === 'string' ? params.credit : meta.attribution,
+          });
+          this.attachImagery(record, p);
+        }).catch((err) => this.fail(record, err));
+        return;
+      }
       case 'xyz':
-      case 'tilejson':
       case 'ogc-api-tiles':
       case 'ogc-api-maps': {
         const normalized = normalizeUrlTemplate(typeof def.source === 'string' ? def.source : url);
@@ -528,7 +570,10 @@ export class CesiumLayerManager {
     return roots;
   }
 
-  /** 贴 WKT 几何的快视图：拉伸自适应到外接矩形 */
+  /**
+   * 贴 WKT 几何的快视图：图片按 WKT 外接框非等比拉伸铺满，
+   * 并可选按 WKT 外环裁切与描边，使斜四边形 / 不规则多边形同样贴合。
+   */
   addWktImage(wkt: string, imgUrl: string, opts: Record<string, unknown> = {}): Cesium.Entity {
     const g = parseWkt(wkt);
     const positions: number[][] = [];
@@ -546,19 +591,64 @@ export class CesiumLayerManager {
     const lats = positions.map((p) => p[1]);
     const bounds: Bounds = [Math.min(...lngs), Math.min(...lats), Math.max(...lngs), Math.max(...lats)];
     const height = Number(opts.height ?? 0);
-    return this.deps.viewer.entities.add({
+    const color = parseColor(opts.color, Cesium.Color.WHITE);
+    const outerRing = (g.type === 'Polygon' ? (g.coordinates as number[][][])[0]
+      : g.type === 'MultiPolygon' ? (g.coordinates as number[][][][])[0]?.[0] : undefined);
+    const material = new Cesium.ImageMaterialProperty({ image: imgUrl, transparent: true, color });
+    const entityOptions: Cesium.Entity.ConstructorOptions = {
       id: String(opts.id ?? `wkt-image-${++this.seq}`),
       name: String(opts.name ?? 'WKT 快视图'),
       rectangle: {
         coordinates: Cesium.Rectangle.fromDegrees(bounds[0], bounds[1], bounds[2], bounds[3]),
         height,
-        material: new Cesium.ImageMaterialProperty({
-          image: imgUrl,
-          transparent: true,
-          color: parseColor(opts.color, Cesium.Color.WHITE),
-        }),
+        material,
       },
-    });
+    };
+    if (opts.outline !== false && outerRing && outerRing.length >= 3) {
+      entityOptions.polyline = {
+        positions: Cesium.Cartesian3.fromDegreesArrayHeights(
+          [...outerRing, outerRing[0]].flatMap((p) => [p[0], p[1], height + 1]),
+        ),
+        width: Number(opts.outlineWidth ?? 2),
+        material: parseColor(opts.outlineColor, Cesium.Color.fromCssColorString('#38bdf8')),
+        clampToGround: false,
+      };
+    }
+    const entity = this.deps.viewer.entities.add(entityOptions);
+
+    // 按 WKT 外环裁切图片并拉伸到外接框，保证非矩形 WKT 也能精确贴合
+    if (opts.clipToWkt !== false && outerRing && outerRing.length >= 3 && typeof document !== 'undefined') {
+      const img = new Image();
+      img.crossOrigin = 'anonymous';
+      img.onload = () => {
+        if (this.deps.viewer.isDestroyed() || this.deps.viewer.entities.getById(String(entity.id)) !== entity) return;
+        const size = 512;
+        const canvas = document.createElement('canvas');
+        canvas.width = size; canvas.height = size;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) return;
+        ctx.save();
+        if (opts.clip !== false) {
+          ctx.beginPath();
+          const w = bounds[2] - bounds[0] || 1;
+          const h = bounds[3] - bounds[1] || 1;
+          outerRing.forEach((p, i) => {
+            const x = ((p[0] - bounds[0]) / w) * size;
+            const y = ((bounds[3] - p[1]) / h) * size;
+            if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+          });
+          ctx.closePath();
+          ctx.clip();
+        }
+        ctx.drawImage(img, 0, 0, size, size);
+        ctx.restore();
+        entity.rectangle!.material = new Cesium.ImageMaterialProperty({
+          image: canvas.toDataURL(), transparent: true, color,
+        });
+      };
+      img.src = imgUrl;
+    }
+    return entity;
   }
 
   /** 按 WKT 几何定位 */

@@ -1,6 +1,7 @@
 /** Cesium 三维引擎专有契约（不影响 OL / core 入口） */
 
 import type { Bounds, LngLat } from './common';
+import type { ElevationSampler } from './terrain';
 
 /** Cesium 引擎初始化选项 */
 export interface CesiumEngineOptions {
@@ -39,6 +40,8 @@ export interface ViewshedOptions {
   addToMap?: boolean;
   /** 可视区域填充色（CSS 颜色），默认 rgba(46, 213, 115, 0.45) */
   color?: string;
+  /** 叠加结果图层标识，便于后续清除 */
+  id?: string;
 }
 
 export interface ViewshedCell {
@@ -71,6 +74,10 @@ export interface CutFillVolumeOptions {
   /** 下限高程（米），低于该值不参与统计 */
   minHeight?: number;
   addToMap?: boolean;
+  /** 高程采样器，缺省使用引擎注入的 DEM 或场景高程 */
+  elevation?: ElevationSampler;
+  /** 叠加结果图层标识，便于后续清除 */
+  id?: string;
 }
 
 export interface CutFillVolumeResult {
@@ -82,6 +89,8 @@ export interface CutFillVolumeResult {
   minTerrainHeight: number;
   maxTerrainHeight: number;
   bounds: Bounds;
+  /** 叠加到地图后的结果标识 */
+  layerId?: string;
 }
 
 /** 3D Tiles 裁剪面选项（法线朝外，裁剪掉正半空间） */

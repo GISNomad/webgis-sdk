@@ -96,6 +96,8 @@ export interface ProfileResult {
   /** 3D 坐标 [lng, lat, elevation] 的 LineString 要素 */
   features: GeoJsonFeatureCollection;
   legend: LegendItem[];
+  /** 叠加到地图后的结果标识 */
+  layerId?: string;
 }
 
 export interface ProfileOptions extends TerrainAnalysisOptions {
@@ -136,6 +138,8 @@ export interface LineOfSightResult {
   samples: LineOfSightSample[];
   features: GeoJsonFeatureCollection;
   legend: LegendItem[];
+  /** 叠加到地图后的结果标识 */
+  layerId?: string;
 }
 
 export interface LineOfSightOptions extends TerrainAnalysisOptions {

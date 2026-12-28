@@ -111,7 +111,7 @@ export function computeViewshed3D(
   const sampler = cachedSampler(createSceneElevationSampler(viewer, fallback));
   const originHeight = Number(sampler.sample(origin[0], origin[1])) + eyeHeight;
   const originPos = toCartesian3(origin, originHeight);
-  const maxAngleCos = Math.cos(toRadians(opts.maxElevationAngle ?? 90));
+  const maxElevRad = toRadians(opts.maxElevationAngle ?? 90);
 
   const cells: ViewshedResult['cells'] = [];
   let visibleCount = 0;
@@ -136,8 +136,10 @@ export function computeViewshed3D(
 
       if (rayLen > 1) {
         const up = Cesium.Cartesian3.normalize(originPos, new Cesium.Cartesian3());
-        const cosElev = Cesium.Cartesian3.dot(Cesium.Cartesian3.normalize(ray, new Cesium.Cartesian3()), up);
-        if (cosElev < maxAngleCos) visible = false;
+        // maxElevationAngle 限制的是最大「仰角」；向下俯视（仰角为负）不应被过滤
+        const elevAngle = Math.asin(Math.max(-1, Math.min(1,
+          Cesium.Cartesian3.dot(Cesium.Cartesian3.normalize(ray, new Cesium.Cartesian3()), up))));
+        if (elevAngle > maxElevRad) visible = false;
       }
 
       if (visible) {
@@ -254,20 +256,18 @@ export function applyClippingPlanes(
   let applied = 0;
   for (const rec of targets) {
     const tileset = rec.tileset!;
-    const center = tileset.boundingSphere?.center ?? toCartesian3([116.4, 39.9], 0);
-    const enu = Cesium.Transforms.eastNorthUpToFixedFrame(center);
-    const planes = opts.planes.map((p) => {
-      const normalWorld = Cesium.Matrix4.multiplyByPointAsVector(
-        enu,
-        Cesium.Cartesian3.normalize(new Cesium.Cartesian3(...p.normal), new Cesium.Cartesian3()),
-        new Cesium.Cartesian3(),
-      );
-      return new Cesium.Plane(Cesium.Cartesian3.normalize(normalWorld, new Cesium.Cartesian3()), p.distance);
-    });
+    // 3D Tiles Model 渲染时会自动乘 root.transform（ENU），因此裁剪面必须使用
+    // 相对 root.transform 原点的局部 ENU 坐标（modelMatrix 保持单位矩阵），
+    // 否则 world ENU 会被再次变换，平面漂移到数万米高空
+    const planes = opts.planes.map((p) => new Cesium.ClippingPlane(
+      Cesium.Cartesian3.normalize(new Cesium.Cartesian3(...p.normal), new Cesium.Cartesian3()),
+      p.distance,
+    ));
+    // Cesium 的 ClippingPlaneCollection.setOwner 会自动销毁旧集合，切勿手动 destroy
     tileset.clippingPlanes = new Cesium.ClippingPlaneCollection({
       planes,
-      modelMatrix: enu,
-      edgeWidth: opts.edgeVisible ? 2 : 0,
+      modelMatrix: Cesium.Matrix4.IDENTITY,
+      edgeWidth: opts.edgeVisible ? 3 : 0,
       edgeColor: color,
       enabled: true,
     });
@@ -281,7 +281,6 @@ export function clearClippingPlanes(records: readonly CesiumLayerRecord[], layer
   for (const rec of records) {
     if (rec.kind !== 'tileset' || !rec.tileset) continue;
     if (layerId && rec.id !== layerId) continue;
-    rec.tileset.clippingPlanes?.destroy();
     rec.tileset.clippingPlanes = new Cesium.ClippingPlaneCollection({ enabled: false });
     cleared++;
   }

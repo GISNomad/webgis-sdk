@@ -4,7 +4,64 @@
  */
 
 import { deflateSync } from 'node:zlib';
+import { createReadStream, existsSync, statSync } from 'node:fs';
+import { extname, resolve, sep } from 'node:path';
+import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { Plugin } from 'vite';
+
+/** 本机开发预览用的真实 3D Tiles 目录，可用 WEBGIS_LOCAL_3DTILES 覆盖；不进入 SDK 构建产物 */
+const LOCAL_3DTILES_DIR = process.env.WEBGIS_LOCAL_3DTILES
+  ?? 'D:/webstromspace/cesium-tilesetEffect-main/3dtiles/zhengzhou';
+const LOCAL_MIME: Record<string, string> = {
+  '.json': 'application/json', '.b3dm': 'application/octet-stream',
+  '.cmpt': 'application/octet-stream', '.i3dm': 'application/octet-stream',
+  '.pnts': 'application/octet-stream', '.glb': 'model/gltf-binary',
+  '.gltf': 'model/gltf+json', '.png': 'image/png', '.jpg': 'image/jpeg',
+};
+
+/** 本地模拟 3D Tiles 1.1：郑州 [113.62, 34.75] 的 600×600×240m 盒体，与本机郑州 tileset 同位，供裁剪/压平/淹没离线验证 */
+const MOCK_TILESET_JSON = JSON.stringify({
+  asset: { version: '1.1' },
+  geometricError: 2000,
+  root: {
+    // 局部 ENU box + transform，避免 region 与世界坐标 transform 混用导致裁剪剔除
+    boundingVolume: { box: [0, 0, 120, 300, 0, 0, 0, 300, 0, 0, 0, 120] },
+    geometricError: 0,
+    refine: 'REPLACE',
+    // eastNorthUpToFixedFrame([113.62, 34.75, 0])
+    transform: [-0.9162229256, -0.4006688791, 0, 0, 0.228379964, -0.5222441014, 0.8216469379, 0,
+      -0.3292083576, 0.7528117613, 0.5699967626, 0, -2102023.1793776797, 4806766.703110931, 3615113.444737039, 1],
+    content: { uri: 'tiledata.gltf' },
+  },
+});
+
+function mockGltfJson(): string {
+  const pos = new Float32Array([
+    -300, -300, 0, 300, -300, 0, 300, 300, 0, -300, 300, 0,
+    -300, -300, 240, 300, -300, 240, 300, 300, 240, -300, 300, 240,
+  ]);
+  const idx = new Uint16Array([
+    0, 1, 2, 0, 2, 3, 4, 6, 5, 4, 7, 6,
+    0, 4, 5, 0, 5, 1, 1, 5, 6, 1, 6, 2,
+    2, 6, 7, 2, 7, 3, 3, 7, 4, 3, 4, 0,
+  ]);
+  const bin = Buffer.concat([Buffer.from(pos.buffer), Buffer.from(idx.buffer)]);
+  return JSON.stringify({
+    asset: { version: '2.0' },
+    scene: 0, scenes: [{ nodes: [0] }], nodes: [{ mesh: 0 }],
+    meshes: [{ primitives: [{ attributes: { POSITION: 0 }, indices: 1, material: 0 }] }],
+    materials: [{ pbrMetallicRoughness: { baseColorFactor: [0.22, 0.62, 1, 1], metallicFactor: 0, roughnessFactor: 0.85 }, doubleSided: true }],
+    buffers: [{ uri: 'data:application/octet-stream;base64,' + bin.toString('base64'), byteLength: bin.length }],
+    bufferViews: [
+      { buffer: 0, byteOffset: 0, byteLength: pos.byteLength, target: 34962 },
+      { buffer: 0, byteOffset: pos.byteLength, byteLength: idx.byteLength, target: 34963 },
+    ],
+    accessors: [
+      { bufferView: 0, componentType: 5126, count: 8, type: 'VEC3', min: [-300, -300, 0], max: [300, 300, 240] },
+      { bufferView: 1, componentType: 5123, count: 36, type: 'SCALAR' },
+    ],
+  });
+}
 
 const WMTS_CAPABILITIES_XML = `<?xml version="1.0" encoding="UTF-8"?>
 <Capabilities xmlns="http://www.opengis.net/wmts/1.0" xmlns:ows="http://www.opengis.net/ows/1.1" xmlns:xlink="http://www.w3.org/1999/xlink" version="1.0.0">
@@ -96,12 +153,23 @@ export function mockOgcPlugin(): Plugin {
   const tileJsonPng = makeTilePng([110, 231, 183], [236, 253, 245]);
   const ogcTilesPng = makeTilePng([196, 181, 253], [245, 243, 255]);
   const ogcMapsPng = makeTilePng([253, 186, 116], [255, 247, 237], 1024, 64);
-  const middleware = (
-    req: { url?: string },
-    res: { setHeader(name: string, value: string): void; end(body?: string | Buffer): void },
-    next: () => void,
-  ) => {
+  const middleware = (req: IncomingMessage, res: ServerResponse, next: () => void) => {
     const rawUrl = req.url ?? '';
+    if (rawUrl.startsWith('/local-3dtiles/')) {
+      const rel = decodeURIComponent(rawUrl.slice('/local-3dtiles/'.length).split('?')[0]);
+      const base = resolve(LOCAL_3DTILES_DIR);
+      const file = resolve(base, rel);
+      if (file !== base && !file.startsWith(base + sep)) {
+        res.statusCode = 403; res.end('Forbidden'); return;
+      }
+      if (!existsSync(file) || !statSync(file).isFile()) {
+        res.statusCode = 404; res.end('Local 3D Tiles not found'); return;
+      }
+      res.setHeader('Content-Type', LOCAL_MIME[extname(file).toLowerCase()] ?? 'application/octet-stream');
+      res.setHeader('Access-Control-Allow-Origin', '*');
+      createReadStream(file).pipe(res);
+      return;
+    }
     if (!rawUrl.startsWith('/mock-ogc')) return next();
     const parsed = new URL(rawUrl, 'http://127.0.0.1');
     const path = parsed.pathname;
@@ -163,6 +231,16 @@ export function mockOgcPlugin(): Plugin {
     if (path === '/mock-ogc/wps') {
       res.setHeader('Content-Type', 'application/xml; charset=utf-8');
       res.end('<wps:ExecuteResponse xmlns:wps="http://www.opengis.net/wps/1.0.0"><wps:ProcessStatus>Succeeded</wps:ProcessStatus></wps:ExecuteResponse>');
+      return;
+    }
+    if (path === '/mock-ogc/3dtiles/tileset.json') {
+      res.setHeader('Content-Type', 'application/json');
+      res.end(MOCK_TILESET_JSON);
+      return;
+    }
+    if (path === '/mock-ogc/3dtiles/tiledata.gltf') {
+      res.setHeader('Content-Type', 'model/gltf+json');
+      res.end(mockGltfJson());
       return;
     }
     if (!path.startsWith('/mock-ogc/wmts')) return next();

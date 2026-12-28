@@ -169,6 +169,8 @@ export interface DrawOptions {
   addToLayerTree?: boolean;
   /** 每次绘制完成回调，返回 EPSG:4326 要素与 WKT */
   onDraw?: (feature: GeoJsonFeature, wkt: string) => void;
+  /** 与 onDraw 等价的语义化别名，便于按「绘制结束」习惯接入 */
+  onDrawEnd?: (feature: GeoJsonFeature, wkt: string) => void;
 }
 
 export interface DrawHandle {

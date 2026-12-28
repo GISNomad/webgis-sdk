@@ -219,6 +219,67 @@ export function createCesiumComposition(engine: CesiumEngine) {
       };
     },
 
+    overviewMap(opts: { enabled?: boolean; collapsed?: boolean; collapsible?: boolean; size?: [number, number] } = {}): HTMLElement | null {
+      if (opts.enabled === false) return null;
+      const el = document.createElement('div');
+      el.className = 'wgs-overview-map';
+      const w = opts.size?.[0] ?? 180;
+      const h = opts.size?.[1] ?? 130;
+      el.style.cssText = `position:absolute;z-index:28;bottom:14px;right:14px;width:${w}px;height:${h}px;border:1px solid #94a3b8;border-radius:8px;overflow:hidden;background:#0b1b2f;`;
+      viewer.container.appendChild(el);
+      const aux = makeAuxViewer(el);
+      // 鹰眼以主图当前中心为焦点，范围略大于主图视野，蓝框方能清晰可见并随拖动联动
+      const safeBounds = (): Bounds => {
+        const b = engine.getBounds();
+        if (b.length < 4 || !b.every(Number.isFinite) || b[2] <= b[0] || b[3] <= b[1]) {
+          return [116.3, 39.8, 116.5, 40.0];
+        }
+        return b;
+      };
+      const overviewExtent = (b: Bounds): Bounds => {
+        const cx = (b[0] + b[2]) / 2;
+        const cy = (b[1] + b[3]) / 2;
+        const span = Math.max(b[2] - b[0], b[3] - b[1] * 1.4, 0.03) * 1.6;
+        return [cx - span, Math.max(-85, cy - span * 0.7), cx + span, Math.min(85, cy + span * 0.7)];
+      };
+      const start = safeBounds();
+      aux.camera.setView({ destination: boundsToRectangle(overviewExtent(start)) });
+      const indicator = aux.entities.add({
+        name: '当前视野',
+        rectangle: {
+          coordinates: boundsToRectangle(start),
+          material: Cesium.Color.fromCssColorString('#38bdf8').withAlpha(0.22),
+          outline: true,
+          outlineColor: Cesium.Color.fromCssColorString('#fbbf24'),
+          outlineWidth: 3,
+          height: 100,
+        },
+      });
+      let focus = overviewExtent(start);
+      const unbind = viewer.camera.changed.addEventListener(() => {
+        if (aux.isDestroyed() || !indicator.rectangle) return;
+        const b = safeBounds();
+        indicator.rectangle.coordinates = new Cesium.ConstantProperty(boundsToRectangle(b));
+        // 主图视野中心移出鹰眼焦点一半以上时，鹰眼视野自动跟随
+        const centerLng = (b[0] + b[2]) / 2;
+        const centerLat = (b[1] + b[3]) / 2;
+        const fx = (focus[0] + focus[2]) / 2;
+        const fy = (focus[1] + focus[3]) / 2;
+        const halfX = (focus[2] - focus[0]) / 2;
+        const halfY = (focus[3] - focus[1]) / 2;
+        if (Math.abs(centerLng - fx) > halfX * 0.12 || Math.abs(centerLat - fy) > halfY * 0.12) {
+          focus = overviewExtent(b);
+          aux.camera.setView({ destination: boundsToRectangle(focus) });
+        }
+      });
+      disposers.push(() => {
+        unbind();
+        if (!aux.isDestroyed()) aux.destroy();
+        el.remove();
+      });
+      return el;
+    },
+
     responsiveLayout(): ResponsiveLayoutHandle {
       const onResize = () => { if (!viewer.isDestroyed()) viewer.resize(); };
       window.addEventListener('resize', onResize);

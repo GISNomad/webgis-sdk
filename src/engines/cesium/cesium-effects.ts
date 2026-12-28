@@ -13,6 +13,8 @@ interface EffectRecord {
   entities: Cesium.Entity[];
   paused: boolean;
   originMs: number;
+  pausedAtMs: number;
+  pausedTotalMs: number;
   effectType: string;
   listeners: Map<string, Set<EventHandler>>;
   destroyed: boolean;
@@ -24,10 +26,14 @@ export class CesiumEffectsController {
 
   constructor(private readonly viewer: Cesium.Viewer) {}
 
-  private makeEffect(prefix: string, entities: Cesium.Entity[], effectType: string): EffectHandle {
+  /** 先建立正式 EffectRecord，再让 CallbackProperty 直接闭包引用该记录，确保 pause/resume 生效 */
+  private makeEffect(prefix: string, effectType: string): { handle: EffectHandle; rec: EffectRecord } {
     const id = `${prefix}-${++this.seq}`;
     const listeners = new Map<string, Set<EventHandler>>();
-    const rec: EffectRecord = { id, entities, paused: false, originMs: performance.now(), effectType, listeners, destroyed: false };
+    const rec: EffectRecord = {
+      id, entities: [], paused: false, originMs: performance.now(),
+      pausedAtMs: 0, pausedTotalMs: 0, effectType, listeners, destroyed: false,
+    };
     this.effects.set(id, rec);
     const handle: EffectHandle = {
       id,
@@ -36,8 +42,8 @@ export class CesiumEffectsController {
       get destroyed() { return rec.destroyed; },
       remove: () => { this.remove(id); },
       stop: () => { this.remove(id); },
-      pause: () => { rec.paused = true; for (const cb of listeners.get('pause') ?? []) cb({}); },
-      resume: () => { rec.paused = false; for (const cb of listeners.get('resume') ?? []) cb({}); },
+      pause: () => { this.setPaused(rec, true); },
+      resume: () => { this.setPaused(rec, false); },
       update: () => {},
       on: (event, cb) => {
         let set = listeners.get(event);
@@ -46,12 +52,25 @@ export class CesiumEffectsController {
       },
       off: (event, cb) => { listeners.get(event)?.delete(cb); },
     };
-    return handle;
+    return { handle, rec };
   }
 
+  private setPaused(rec: EffectRecord, paused: boolean): void {
+    if (rec.destroyed || rec.paused === paused) return;
+    if (paused) {
+      rec.paused = true;
+      rec.pausedAtMs = performance.now();
+    } else {
+      rec.pausedTotalMs += performance.now() - rec.pausedAtMs;
+      rec.paused = false;
+    }
+    for (const cb of rec.listeners.get(paused ? 'pause' : 'resume') ?? []) cb({});
+  }
+
+  /** 暂停时冻结在当前相位，恢复后从该相位继续，不跳回起点 */
   private elapsed(rec: EffectRecord): number {
-    if (rec.paused) return 0;
-    return (performance.now() - rec.originMs) / 1000;
+    const now = rec.paused ? rec.pausedAtMs : performance.now();
+    return Math.max(0, (now - rec.originMs - rec.pausedTotalMs) / 1000);
   }
 
   remove(id: string): boolean {
@@ -66,14 +85,14 @@ export class CesiumEffectsController {
   pauseEffect(id: string): boolean {
     const rec = this.effects.get(id);
     if (!rec || rec.destroyed) return false;
-    rec.paused = true;
+    this.setPaused(rec, true);
     return true;
   }
 
   resumeEffect(id: string): boolean {
     const rec = this.effects.get(id);
     if (!rec || rec.destroyed) return false;
-    rec.paused = false;
+    this.setPaused(rec, false);
     return true;
   }
 
@@ -95,6 +114,7 @@ export class CesiumEffectsController {
       }
       return out;
     };
+    const { handle, rec } = this.makeEffect('flyline', 'flyline');
     const line = this.viewer.entities.add({
       polyline: {
         positions: new Cesium.CallbackProperty(() => arcPositions(), false),
@@ -105,18 +125,13 @@ export class CesiumEffectsController {
     const head = this.viewer.entities.add({
       point: { pixelSize: 10, color: Cesium.Color.WHITE, outlineColor: color, outlineWidth: 2 },
     });
-    const rec: EffectRecord = {
-      id: '', entities: [line, head], paused: false, originMs: performance.now(),
-      effectType: 'flyline', listeners: new Map(), destroyed: false,
-    };
     head.position = new Cesium.CallbackProperty(() => {
       const t = (this.elapsed(rec) % durationSec) / durationSec;
       const lng = from[0] + (to[0] - from[0]) * t;
       const lat = from[1] + (to[1] - from[1]) * t;
       return toCartesian3([lng, lat], Math.sin(Math.PI * t) * height);
     }, false) as unknown as PositionCallback;
-    const handle = this.makeEffect('flyline', [line, head], 'flyline');
-    rec.id = handle.id;
+    rec.entities = [line, head];
     return handle;
   }
 
@@ -126,11 +141,8 @@ export class CesiumEffectsController {
     const radius = Math.max(20, Number(opts.maxRadius ?? 80) * 20);
     const durationSec = Math.max(0.3, Number(opts.duration ?? 2200) / 1000);
     const rings = Math.max(1, Math.min(5, Number(opts.rings ?? 3)));
+    const { handle, rec } = this.makeEffect('pulse', 'pulse');
     const entities: Cesium.Entity[] = [];
-    const rec: EffectRecord = {
-      id: '', entities, paused: false, originMs: performance.now(),
-      effectType: 'pulse', listeners: new Map(), destroyed: false,
-    };
     entities.push(this.viewer.entities.add({
       position: toCartesian3([lng, lat], 0),
       point: {
@@ -166,8 +178,7 @@ export class CesiumEffectsController {
         },
       }));
     }
-    const handle = this.makeEffect('pulse', entities, 'pulse');
-    rec.id = handle.id;
+    rec.entities = entities;
     return handle;
   }
 
@@ -178,10 +189,7 @@ export class CesiumEffectsController {
     const color = parseColor(opts.color, Cesium.Color.fromCssColorString('#22c55e'));
     const rings = Math.max(1, Math.min(6, Number(opts.rings ?? 3)));
     const center = toCartesian3([lng, lat], 0);
-    const rec: EffectRecord = {
-      id: '', entities: [], paused: false, originMs: performance.now(),
-      effectType: 'radar', listeners: new Map(), destroyed: false,
-    };
+    const { handle, rec } = this.makeEffect('radar', 'radar');
     const sector = this.viewer.entities.add({
       polygon: {
         hierarchy: new Cesium.CallbackProperty(() => {
@@ -212,9 +220,7 @@ export class CesiumEffectsController {
         height: 0,
       },
     }));
-    const entities = [sector, ...circles];
-    const handle = this.makeEffect('radar', entities, 'radar');
-    rec.id = handle.id;
+    rec.entities = [sector, ...circles];
     return handle;
   }
 
@@ -228,10 +234,7 @@ export class CesiumEffectsController {
       coords.flatMap((c) => [c[0], c[1], c[2] ?? 10]),
     );
     const speed = Math.max(0.05, Number(opts.speed ?? 80) / 100);
-    const rec: EffectRecord = {
-      id: '', entities: [], paused: false, originMs: performance.now(),
-      effectType: 'flowline', listeners: new Map(), destroyed: false,
-    };
+    const { handle, rec } = this.makeEffect('flowline', 'flowline');
     const line = this.viewer.entities.add({
       polyline: {
         positions: linePositions,
@@ -258,9 +261,7 @@ export class CesiumEffectsController {
         return toCartesian3([a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k], 10);
       }, false) as unknown as PositionCallback;
     });
-    const entities = [line, ...heads];
-    const handle = this.makeEffect('flowline', entities, 'flowline');
-    rec.id = handle.id;
+    rec.entities = [line, ...heads];
     return handle;
   }
 
@@ -271,10 +272,7 @@ export class CesiumEffectsController {
     if (ring.length < 3) throw new Error('水波纹需要面几何');
     const color = parseColor(opts.fillColor ?? opts.color, Cesium.Color.fromCssColorString('#0ea5e9'));
     const speed = toRadians(Number(opts.speed ?? 40) * 3);
-    const rec: EffectRecord = {
-      id: '', entities: [], paused: false, originMs: performance.now(),
-      effectType: 'waterwave', listeners: new Map(), destroyed: false,
-    };
+    const { handle, rec } = this.makeEffect('waterwave', 'waterwave');
     const poly = this.viewer.entities.add({
       polygon: {
         hierarchy: new Cesium.PolygonHierarchy(
@@ -291,8 +289,7 @@ export class CesiumEffectsController {
         height: 5,
       },
     });
-    const handle = this.makeEffect('waterwave', [poly], 'waterwave');
-    rec.id = handle.id;
+    rec.entities = [poly];
     return handle;
   }
 

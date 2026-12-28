@@ -119,17 +119,41 @@ export function createCesiumLocation(engine: CesiumEngine) {
 
     lockView(opts: LockViewOptions = {}): { locked: boolean; unlock(): void } {
       const ctrl = viewer.scene.screenSpaceCameraController;
-      if (opts.enabled === false) ctrl.enableInputs = true;
-      else {
-        ctrl.enableInputs = false;
-        ctrl.enableTranslate = opts.allowPan !== false;
-        ctrl.enableZoom = opts.allowZoom !== false;
-        ctrl.enableRotate = opts.allowRotate !== false;
+      const restore = () => {
+        ctrl.enableInputs = true;
+        ctrl.enableTranslate = true;
+        ctrl.enableZoom = true;
+        ctrl.enableRotate = true;
+        ctrl.enableTilt = true;
+        ctrl.enableLook = true;
+      };
+      if (opts.enabled === false) {
+        restore();
+        opts.onComplete?.();
+        return { locked: false, unlock: restore };
       }
+      // 与 OL 契约一致：默认锁定全部交互，只有显式 allow* 为 true 的操作保留
+      const allowPan = Boolean(opts.allowPan);
+      const allowZoom = Boolean(opts.allowZoom);
+      const allowRotate = Boolean(opts.allowRotate);
+      ctrl.enableInputs = true;
+      ctrl.enableTranslate = allowPan;
+      ctrl.enableZoom = allowZoom;
+      ctrl.enableRotate = allowRotate;
+      ctrl.enableTilt = allowRotate;
+      ctrl.enableLook = allowRotate;
       opts.onComplete?.();
-      return { locked: opts.enabled !== false, unlock: () => { ctrl.enableInputs = true; } };
+      return { locked: true, unlock: restore };
     },
-    unlockView(): void { viewer.scene.screenSpaceCameraController.enableInputs = true; },
+    unlockView(): void {
+      const ctrl = viewer.scene.screenSpaceCameraController;
+      ctrl.enableInputs = true;
+      ctrl.enableTranslate = true;
+      ctrl.enableZoom = true;
+      ctrl.enableRotate = true;
+      ctrl.enableTilt = true;
+      ctrl.enableLook = true;
+    },
 
     animateAlong(path: unknown, opts: { duration?: number; onComplete?: () => void; height?: number; heading?: number } = {}): AnimateAlongHandle {
       const points = parsePath(path);
@@ -142,13 +166,13 @@ export function createCesiumLocation(engine: CesiumEngine) {
       let last = t0;
       const step = (now: number) => {
         if (stopped) return;
-        if (!paused) elapsed += now - last;
+        if (!paused) elapsed = Math.max(0, elapsed + Math.max(0, now - last));
         last = now;
         const t = Math.min(1, elapsed / duration);
         if (points.length >= 2) {
           const f = t * (points.length - 1);
-          const i = Math.min(points.length - 2, Math.floor(f));
-          const k = f - i;
+          const i = Math.max(0, Math.min(points.length - 2, Math.floor(f)));
+          const k = Math.max(0, Math.min(1, f - i));
           const lng = points[i][0] + (points[i + 1][0] - points[i][0]) * k;
           const lat = points[i][1] + (points[i + 1][1] - points[i][1]) * k;
           viewer.camera.setView({

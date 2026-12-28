@@ -107,16 +107,45 @@ function degreesArrayToFlat(ring: number[][]): number[] {
   return out;
 }
 
-function polygonToHierarchy(rings: number[][][]): Cesium.PolygonHierarchy {
-  const outer = new Cesium.PolygonHierarchy(
-    Cesium.Cartesian3.fromDegreesArray(degreesArrayToFlat(rings[0] ?? [])),
+/** 环的有向面积（平面近似），用于区分外环与内洞 */
+function signedRingArea(ring: number[][]): number {
+  let sum = 0;
+  for (let i = 0, n = ring.length; i < n; i++) {
+    const a = ring[i];
+    const b = ring[(i + 1) % n];
+    sum += (a[0] ?? 0) * (b[1] ?? 0) - (b[0] ?? 0) * (a[1] ?? 0);
+  }
+  return sum / 2;
+}
+
+/**
+ * 拆分 Polygon 的多个环：按绕向识别独立外环与内洞。
+ * Shapefile 经 shpjs 解析后，多部件面常被表达为多个同向 ring 的单个 Polygon；
+ * 若简单地把后续环全部当成 hole，会导致「多面变单面」。
+ */
+function splitPolygonParts(rings: number[][][]): Array<{ outer: number[][]; holes: number[][][] }> {
+  const valid = rings.filter((r) => r && r.length >= 3);
+  if (!valid.length) return [];
+  const firstSign = Math.sign(signedRingArea(valid[0])) || 1;
+  const parts: Array<{ outer: number[][]; holes: number[][][] }> = [{ outer: valid[0], holes: [] }];
+  for (const ring of valid.slice(1)) {
+    const sign = Math.sign(signedRingArea(ring)) || 1;
+    if (sign === firstSign) parts.push({ outer: ring, holes: [] });
+    else parts[parts.length - 1].holes.push(ring);
+  }
+  return parts;
+}
+
+function polygonToHierarchy(outer: number[][], holes: number[][][]): Cesium.PolygonHierarchy {
+  const hierarchy = new Cesium.PolygonHierarchy(
+    Cesium.Cartesian3.fromDegreesArray(degreesArrayToFlat(outer)),
   );
-  if (rings.length > 1) {
-    outer.holes = rings.slice(1).map(
+  if (holes.length) {
+    hierarchy.holes = holes.map(
       (hole) => new Cesium.PolygonHierarchy(Cesium.Cartesian3.fromDegreesArray(degreesArrayToFlat(hole))),
     );
   }
-  return outer;
+  return hierarchy;
 }
 
 function entityStyle(feature: GeoJsonFeature | undefined, opts: GeoJsonToEntityOptions): {
@@ -127,9 +156,14 @@ function entityStyle(feature: GeoJsonFeature | undefined, opts: GeoJsonToEntityO
   extrudedHeight?: number;
 } {
   const props = (feature?.properties ?? {}) as Record<string, unknown>;
-  const rawColor = props.color ?? props.stroke ?? props.fill ?? opts.color;
+  const rawColor = props.color ?? props.fill ?? props.stroke ?? opts.color;
   const color = parseColor(rawColor, Cesium.Color.fromCssColorString('#3388ff'));
-  color.alpha = opts.opacity ?? (typeof props['fill-opacity'] === 'number' ? props['fill-opacity'] : 0.75);
+  const featureAlpha = typeof props['fill-opacity'] === 'number'
+    ? Number(props['fill-opacity'])
+    : typeof props.opacity === 'number' ? Number(props.opacity) : undefined;
+  color.alpha = opts.opacity !== undefined
+    ? Math.max(0, Math.min(1, (featureAlpha ?? 1) * opts.opacity))
+    : featureAlpha ?? 0.75;
   const outline = parseColor(props.stroke ?? opts.color ?? '#1d4ed8', Cesium.Color.fromCssColorString('#1d4ed8'));
   const width = Number(props['stroke-width'] ?? opts.width ?? 2);
   const height = Number(props.height ?? opts.height ?? 0) || undefined;
@@ -242,40 +276,31 @@ export function geoJsonToEntities(
         }
         break;
       }
-      case 'Polygon': {
-        const rings = (gc.coordinates ?? []) as number[][][];
-        if (!rings.length || !rings[0]?.length) return;
-        entities.push(new Cesium.Entity({
-          ...base,
-          polygon: {
-            hierarchy: polygonToHierarchy(rings),
-            material: st.color.withAlpha(st.color.alpha),
-            outline: Boolean(props.stroke ?? opts.color),
-            outlineColor: st.outline,
-            outlineWidth: st.width,
-            height: st.height,
-            extrudedHeight: st.extrudedHeight,
-            perPositionHeight: rings[0].some((c) => c.length > 2),
-          },
-        }));
-        break;
-      }
+      case 'Polygon':
       case 'MultiPolygon': {
-        for (const poly of ((gc.coordinates ?? []) as number[][][][])) {
-          if (!poly?.length || !poly[0]?.length) continue;
-          entities.push(new Cesium.Entity({
-            ...base,
-            id: `${baseId}-${entities.length}`,
-            polygon: {
-              hierarchy: polygonToHierarchy(poly),
-              material: st.color.withAlpha(st.color.alpha),
-              outline: true,
-              outlineColor: st.outline,
-              height: st.height,
-              extrudedHeight: st.extrudedHeight,
-            },
-          }));
-        }
+        const polygons: number[][][][] = geometry.type === 'Polygon'
+          ? [(gc.coordinates ?? []) as number[][][]]
+          : ((gc.coordinates ?? []) as number[][][][]);
+        const partsPerPolygon = polygons.map(splitPolygonParts);
+        const multiPart = partsPerPolygon.length > 1 || partsPerPolygon.some((p) => p.length > 1);
+        partsPerPolygon.forEach((parts) => {
+          for (const part of parts) {
+            entities.push(new Cesium.Entity({
+              ...base,
+              id: multiPart ? `${baseId}-${entities.length}` : baseId,
+              polygon: {
+                hierarchy: polygonToHierarchy(part.outer, part.holes),
+                material: st.color.withAlpha(st.color.alpha),
+                outline: true,
+                outlineColor: st.outline,
+                outlineWidth: st.width,
+                height: st.height,
+                extrudedHeight: st.extrudedHeight,
+                perPositionHeight: part.outer.some((c) => c.length > 2),
+              },
+            }));
+          }
+        });
         break;
       }
       case 'GeometryCollection': {

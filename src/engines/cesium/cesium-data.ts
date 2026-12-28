@@ -68,9 +68,18 @@ export async function resolveVectorData(
       url.searchParams.set('service', 'WFS');
       url.searchParams.set('request', 'GetFeature');
       url.searchParams.set('outputFormat', 'application/json');
-      url.searchParams.set('version', String(params.version ?? '2.0.0'));
+      const wfsVersion = String(params.version ?? '2.0.0');
+      url.searchParams.set('version', wfsVersion);
       if (params.typeName ?? params.typename) url.searchParams.set('typeName', String(params.typeName ?? params.typename));
-      if (params.count) url.searchParams.set('count', String(params.count));
+      if (params.count ?? params.maxFeatures) {
+        url.searchParams.set(wfsVersion === '1.1.0' ? 'maxFeatures' : 'count', String(params.count ?? params.maxFeatures));
+      }
+      if (params.bbox) {
+        const bbox = Array.isArray(params.bbox) ? params.bbox.join(',') : String(params.bbox);
+        // WFS 2.0 bbox 可带第 5 段 CRS，例如 116,39,117,40,EPSG:4326
+        url.searchParams.set('bbox', bbox);
+      }
+      if (params.srsName) url.searchParams.set('srsName', String(params.srsName));
       const resp = await fetchImpl(url.toString(), { headers: params.headers as HeadersInit | undefined });
       if (!resp.ok) throw new SdkError('SERVICE_LOAD_FAILED', `WFS 请求失败：${resp.status}`);
       raw = await resp.json();

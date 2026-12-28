@@ -407,9 +407,9 @@ console.log(choro.legend); // [{ label, color, shape: 'fill', range, note }]
 
 | API | 返回 | 说明 |
 |---|---|---|
-| `draw(opts?)` | `DrawHandle` | 开启交互绘制标绘；`opts.type` 支持 `point / line / polygon / circle / rectangle / none`，`opts.layerId` 指定已有矢量图层（缺省自动创建），`opts.style`、`opts.continuous`、`opts.singleFeature`、`opts.name`、`opts.onDraw` |
+| `draw(opts?)` | `DrawHandle` | 开启交互绘制标绘；`opts.type` 支持 `point / line / polygon / circle / rectangle / none`，`opts.layerId` 指定已有矢量图层（缺省自动创建），`opts.style`、`opts.continuous`、`opts.singleFeature`、`opts.name`、`opts.onDraw`、`opts.onDrawEnd`（与 `onDraw` 等价的别名） |
 
-`DrawHandle` 方法：`getType()` / `setType(type)` / `getFeatures()` / `toWkt()` / `undo()` / `clear()` / `destroy()`。每次绘制完成同步触发 `onDraw(geojsonFeature, wkt)` 与 `draw:feature` 事件；自动创建的图层纳入图层树管理，可在右侧图层面板控制显隐与透明度。
+`DrawHandle` 方法：`getType()` / `setType(type)` / `getFeatures()` / `toWkt()` / `undo()` / `clear()` / `destroy()`。每次绘制完成同步触发 `onDraw(geojsonFeature, wkt)`、`onDrawEnd(geojsonFeature, wkt)` 与 `draw:feature` 事件；自动创建的图层纳入图层树管理，可在右侧图层面板控制显隐与透明度。
 
 ```ts
 const sketch = page.map.draw({

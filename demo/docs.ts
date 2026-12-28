@@ -181,7 +181,6 @@ const engineNav = mountEngineNav(document.getElementById('docs-engine-nav')!, {
   title: '文档中心',
   active: activeEngine,
   current: true,
-  links: [{ title: '兼容演示', desc: '旧版页面壳与 OpenLayers 兼容入口', href: '/legacy.html', external: true }],
   onSelect: (id) => void loadEngine(id),
 });
 mountExamplesMenu(document.getElementById('docs-examples-nav')!, activeEngine);

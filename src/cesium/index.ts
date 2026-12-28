@@ -17,10 +17,11 @@ import { mountMapPage, registerTool } from '../shared/create-page';
 import {
   CESIUM_CAPABILITY_MATRIX, createCesiumEngine, CesiumEngine,
 } from '../engines/cesium/cesium-engine';
+import { readTilesetVerticalRange } from '../engines/cesium/cesium-atglobe';
 import type { CesiumEngineOptions } from '../types/cesium';
 
 export * from '../core';
-export { registerTool, CESIUM_CAPABILITY_MATRIX, createCesiumEngine, CesiumEngine };
+export { registerTool, CESIUM_CAPABILITY_MATRIX, createCesiumEngine, CesiumEngine, readTilesetVerticalRange };
 export type { CesiumEngineOptions, CesiumCameraState, CesiumCapabilityMatrix } from '../types/cesium';
 export type { CesiumEngineOptionsInternal } from '../engines/cesium/cesium-engine';
 

@@ -153,7 +153,8 @@ export function createCesiumTimelineFill(engine: CesiumEngine) {
     async exportTimelineFrames(opts: ExportFramesOptions = {}): Promise<Blob[]> {
       const timeline: TimelineController | null = engine.getTimeline();
       const frames = timeline?.getStatus?.().range ?? [0, 0];
-      const count = Math.min(60, Math.max(1, Math.round((frames[1] - frames[0]) / 1000) || 1));
+      const autoCount = Math.round((frames[1] - frames[0]) / 1000) || 1;
+      const count = Math.min(60, Math.max(1, Math.round(opts.count ?? autoCount)));
       const blobs: Blob[] = [];
       for (let i = 0; i < count; i++) {
         timeline?.seek(frames[0] + ((frames[1] - frames[0]) * i) / Math.max(1, count - 1));

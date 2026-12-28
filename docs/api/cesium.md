@@ -69,7 +69,7 @@ page.map.switchBasemap({
 | 专题图 | `addHeatmap`（Canvas 瓦片热力）、`addCluster`、`addChoropleth`、`addGridStat`、`addHexbin`、`addIsoline`，均输出图例并接入 `getLayerLegend` |
 | 纹理动效 | `addPatternFill`、`addWktImageTrack`、`addSpriteAnimation`、`addVideoOverlay`（返回 `EffectHandle`，支持 `pause` / `resume` / `stop`） |
 | 视图与定位 | `viewHistory`、`lockView` / `unlockView`、`animateAlong`、`showLocation`、`setLocateStyle`、`trackLocation` / `stopTracking` / `followLocation`、`getCurrentPosition`、`addressToCoord` / `coordToAddress` |
-| 时间轴与编排 | `createViewportTimeline`（视口大数据量组件）、`setLayerTimeBinding`、`addTimeSeriesService`、`addMovingFeature`、`addTrajectoryPlayback`、`exportTimelineFrames`、`multiPaneLayout`、`syncMaps`、`differenceHighlight`、`insetMap`、`magnifier`、`responsiveLayout` |
+| 时间轴与编排 | `createViewportTimeline`（视口大数据量组件）、`setLayerTimeBinding`、`addTimeSeriesService`、`addMovingFeature`、`addTrajectoryPlayback`、`exportTimelineFrames`、`multiPaneLayout`、`syncMaps`、`differenceHighlight`、`insetMap`、`magnifier`、`overviewMap`、`responsiveLayout` |
 | 对比 | `swipeCompare`（`scene.splitPosition`，仅影像层）、`blinkCompare`、`stopSwipe` / `stopBlink` |
 
 > `swipeCompare` 需两个已加载的影像图层；对 3D Tiles 或矢量实体调用会抛 `CAPABILITY_UNSUPPORTED` 并给出 `blinkCompare` 替代提示。
@@ -117,4 +117,26 @@ import { CESIUM_CAPABILITY_MATRIX } from 'webgis-sdk/cesium';
 console.log(CESIUM_CAPABILITY_MATRIX);
 ```
 
-示例中心顶部选择「Cesium 3D 引擎」查看全部三维独立示例；未覆盖能力经代理抛带提示的 `CAPABILITY_UNSUPPORTED`，不会静默失败。
+### 示例分类与 OL 一一对应
+
+Cesium 示例按与 OpenLayers 相同的 9 个能力分类独立组织，顶部下拉切换引擎后仅展示三维示例：
+
+| OL 分类 | Cesium 分类 | 覆盖要点 |
+|---|---|---|
+| 快速入门 · 页面壳 | 三维场景与页面壳 | 按需分包、标准/blank 预设、工具条、状态栏、主题、自定义工具、底图切换 |
+| 数据解析与上图 | 数据解析与上图 | GeoJSON 样式 Schema、CSV、坐标数组、TopoJSON、KML/GPX/WKT、WKB、Shapefile(.zip)、拾取高亮 |
+| 空间分析与专题图 | 空间分析与专题图 | 缓冲、布尔、空间查询、等值线、热力/聚合/网格/六边形/分级填色、通视/可视域/挖填方、3D Tiles 裁剪压平与淹没 |
+| 图层操作 | 三维图层与图层操作 | 样式规则、过滤、锁定、图例、图层组、排序、LOD/范围限制、3D Tiles / I3S / Terrain / WKT 快视图 |
+| 地图编排 | 地图编排 | 影像卷帘、闪烁对比、多窗格联动、差异高亮、画中画、放大镜、鹰眼 |
+| 时序 · 视图 · 导出 | 时序 · 视图 · 导出 | 时间轴与图层绑定、视口大数据时间轴、轨迹回放、移动要素、视图历史/锁定、逐帧导出、状态序列化、PDF/KML/WKT |
+| OGC 与公开服务 | OGC 与公开服务 | WMTS Capabilities、WFS-T、TMS、WCS、WPS、CSW、OGC API、批量服务、公开 WFS |
+| 纹理与动效 | 纹理与动效 | 流动线、脉冲、飞线、雷达、水波、图案填充、沿线图片、精灵动画、视频贴合 |
+| 交互与扩展 | 交互与三维扩展 | 悬停、右键、绘制、量测、不支持项边界说明 |
+
+`draw` 与量测交互支持鼠标移动实时预览（橡皮筋线/面）、双击结束并保留结果上图；引擎已关闭 Cesium Viewer 默认双击缩放，避免结束绘制时相机意外下钻。完成回调同时支持 `onDraw` 与 `onDrawEnd`。
+
+量测效果参考 Mars3D：`measureArea` 采用青色半透明面 + 黄色描边 + 质心面积标签（球面面积公式）；`measureAngle` 默认测两点方位角（箭头线 + 正北红色虚线 + 角度/距离标签），传 `{ mode: 'interior' }` 可切回 OL 同构的三点夹角；量测结果可持续共存，调用 `map.clearMeasurements()` 统一清除。引擎默认关闭 `globe.depthTestAgainstTerrain`，避免贴地 height=0 点/线/面与椭球深度缓冲冲突导致的「显示不全」；量测标签始终禁用深度测试，不被地形或模型遮挡。
+
+示例中的 `/mock-ogc/3dtiles/tileset.json` 与 `/mock-ogc/*` 均由 Demo 本地模拟服务提供，离线即可验证 3D Tiles 裁剪、压平、淹没与 OGC 服务；业务中替换为真实服务地址即可。
+
+未覆盖能力经代理抛带提示的 `CAPABILITY_UNSUPPORTED`，不会静默失败。

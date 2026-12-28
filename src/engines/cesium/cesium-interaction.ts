@@ -44,16 +44,49 @@ function pointInBounds(p: LngLat, b: Bounds): boolean {
   return p[0] >= b[0] && p[0] <= b[2] && p[1] >= b[1] && p[1] <= b[3];
 }
 
+/** 恒向线方位角（0–360°，与 Mars3D measureUtil.getAngle / turf.rhumbBearing 一致） */
+function rhumbBearing(a: LngLat, b: LngLat): number {
+  const rad = Math.PI / 180;
+  const lat1 = a[1] * rad;
+  const lat2 = b[1] * rad;
+  const dLng = (b[0] - a[0]) * rad;
+  const y = Math.sin(dLng) * Math.cos(lat2);
+  const x = Math.cos(lat1) * Math.sin(lat2) - Math.sin(lat1) * Math.cos(lat2) * Math.cos(dLng);
+  return ((Math.atan2(y, x) / rad) + 360) % 360;
+}
+
+/** 从起点沿正北方向推进 distance 米的点，用于方位角参考虚线 */
+function northPoint(a: LngLat, distance: number): LngLat {
+  return [a[0], a[1] + (distance / EARTH_RADIUS) * (180 / Math.PI)];
+}
+
+/** 多边形标签定位点（顶点均值；小范围球面足够准确） */
+function polygonCenter(ring: LngLat[]): LngLat {
+  if (!ring.length) return [0, 0];
+  let x = 0;
+  let y = 0;
+  for (const p of ring) { x += p[0]; y += p[1]; }
+  return [x / ring.length, y / ring.length];
+}
+
 export class CesiumInteractionController {
+  /** 当前绘制/量测过程中的临时实体（结束时清除） */
   private activeEntities: Cesium.Entity[] = [];
+  /** 已完成量测的持久实体（点/线/面/标签），由 clearMeasurements 统一清除 */
+  private measureEntities: Cesium.Entity[] = [];
   private activeHandler: Cesium.ScreenSpaceEventHandler | null = null;
+  /** 交互过程中创建的浮层，与绘制状态互不干扰 */
   private popups = new Map<string, HTMLDivElement>();
   private tooltips = new Map<string, HTMLDivElement>();
   private menus = new Map<string, HTMLDivElement>();
   private highlights = new Map<string, HighlightHandle>();
   private seq = 0;
 
-  constructor(private readonly deps: CesiumInteractionDeps) {}
+  constructor(private readonly deps: CesiumInteractionDeps) {
+    // Viewer 默认双击会缩放到选中要素，导致绘制/量测双击结束时相机突然「下钻」；
+    // 移除该默认动作后，由当前激活的绘制/量测 handler 自行接管 LEFT_DOUBLE_CLICK。
+    this.deps.viewer.screenSpaceEventHandler.removeInputAction(Cesium.ScreenSpaceEventType.LEFT_DOUBLE_CLICK);
+  }
 
   /** 屏幕坐标 → 地表经纬度（优先 pickPosition 支持 3D Tiles/地形） */
   pickLngLat(position: Cesium.Cartesian2): LngLat | null {
@@ -88,17 +121,126 @@ export class CesiumInteractionController {
     } as unknown as PickedFeature;
   }
 
-  private clearActive(): void {
+  /** 结束当前交互监听，但保留已绘制的临时/结果实体（用于量测完成） */
+  private finishActive(): void {
     this.activeHandler?.destroy();
     this.activeHandler = null;
-    for (const e of this.activeEntities) this.deps.viewer.entities.remove(e);
+  }
+
+  /** 交互产生的实体统一标记，避免被要素点选弹窗误当成业务数据 */
+  private addInternal(options: Cesium.Entity.ConstructorOptions): Cesium.Entity {
+    const e = this.deps.viewer.entities.add(options);
+    (e as Cesium.Entity & { _wgsInternal?: boolean })._wgsInternal = true;
+    return e;
+  }
+
+  isInternalEntity(entity: Cesium.Entity): boolean {
+    return Boolean((entity as Cesium.Entity & { _wgsInternal?: boolean })._wgsInternal);
+  }
+
+  /** 仿 Mars3D 量测标签：白字黑描边、半透明底、不随地形遮挡、随距离缩放 */
+  private createMeasureLabel(
+    text: string | Cesium.CallbackProperty,
+    position: Cesium.Cartesian3 | Cesium.CallbackPositionProperty,
+  ): Cesium.Entity {
+    return this.addInternal({
+      position,
+      label: {
+        text,
+        font: 'bold 13px "Microsoft YaHei", "PingFang SC", sans-serif',
+        fillColor: Cesium.Color.WHITE,
+        outlineColor: Cesium.Color.fromCssColorString('#000000'),
+        outlineWidth: 3,
+        showBackground: true,
+        backgroundColor: Cesium.Color.fromCssColorString('#0f172acc'),
+        backgroundPadding: new Cesium.Cartesian2(7, 5),
+        horizontalOrigin: Cesium.HorizontalOrigin.CENTER,
+        verticalOrigin: Cesium.VerticalOrigin.BOTTOM,
+        pixelOffset: new Cesium.Cartesian2(0, -12),
+        disableDepthTestDistance: Number.POSITIVE_INFINITY,
+        scaleByDistance: new Cesium.NearFarScalar(1000, 1.0, 800000, 0.6),
+      },
+    });
+  }
+
+  /** 将本次量测实体从临时集合转入持久结果集合 */
+  private persistMeasurement(entities: Cesium.Entity[]): void {
+    for (const e of entities) {
+      const idx = this.activeEntities.indexOf(e);
+      if (idx >= 0) this.activeEntities.splice(idx, 1);
+      this.measureEntities.push(e);
+    }
+  }
+
+  /** 清除全部持久量测结果（点/线/面/标签） */
+  clearMeasurements(): void {
+    const { viewer } = this.deps;
+    if (!viewer.isDestroyed()) {
+      for (const e of this.measureEntities) viewer.entities.remove(e);
+    }
+    this.measureEntities = [];
+  }
+
+  private clearActive(): void {
+    this.finishActive();
+    const { viewer } = this.deps;
+    if (!viewer.isDestroyed()) {
+      for (const e of this.activeEntities) viewer.entities.remove(e);
+    }
     this.activeEntities = [];
   }
 
-  private addMeasurePoint(p: LngLat): Cesium.Entity {
-    const e = this.deps.viewer.entities.add({
-      position: toCartesian3(p, 0),
-      point: { pixelSize: 8, color: Cesium.Color.WHITE, outlineColor: Cesium.Color.fromCssColorString('#2468f2'), outlineWidth: 2 },
+  /** 将绘制完成的要素作为持久实体上图（不受绘制结束清理影响） */
+  private addResultEntity(feature: GeoJsonFeature, style?: unknown): Cesium.Entity {
+    const spec = (typeof style === 'function'
+      ? (style as (f: GeoJsonFeature) => Record<string, unknown>)(feature)
+      : style) as Record<string, unknown> | undefined;
+    const stroke = parseColor(
+      spec?.lineColor ?? spec?.fillOutlineColor ?? spec?.circleStrokeColor,
+      Cesium.Color.fromCssColorString('#ea580c'),
+    );
+    const fill = parseColor(
+      spec?.fillColor ?? spec?.circleColor,
+      Cesium.Color.fromCssColorString('#ea580c').withAlpha(0.28),
+    );
+    const width = Number(spec?.lineWidth ?? spec?.circleStrokeWidth ?? 2.5);
+    const g = feature.geometry;
+    if (g?.type === 'Point') {
+      return this.addInternal({
+        position: toCartesian3(g.coordinates as LngLat, 1),
+        point: {
+          pixelSize: Math.max(6, Number(spec?.circleRadius ?? 7) * 2),
+          color: fill, outlineColor: Cesium.Color.WHITE, outlineWidth: 2,
+        },
+      });
+    }
+    if (g?.type === 'LineString') {
+      return this.addInternal({
+        polyline: {
+          positions: Cesium.Cartesian3.fromDegreesArrayHeights(
+            (g.coordinates as LngLat[]).flatMap((p) => [p[0], p[1], 1])),
+          width, material: stroke,
+        },
+      });
+    }
+    if (g?.type === 'Polygon') {
+      const outer = (g.coordinates as LngLat[][])[0] ?? [];
+      return this.addInternal({
+        polygon: {
+          hierarchy: new Cesium.PolygonHierarchy(
+            Cesium.Cartesian3.fromDegreesArrayHeights(outer.flatMap((p) => [p[0], p[1], 1]))),
+          material: fill, outline: true, outlineColor: stroke,
+          perPositionHeight: true,
+        },
+      });
+    }
+    return this.addInternal({});
+  }
+
+  private addMeasurePoint(p: LngLat, border = '#2468f2'): Cesium.Entity {
+    const e = this.addInternal({
+      position: toCartesian3(p, 1),
+      point: { pixelSize: 8, color: Cesium.Color.WHITE, outlineColor: Cesium.Color.fromCssColorString(border), outlineWidth: 2 },
     });
     this.activeEntities.push(e);
     return e;
@@ -115,37 +257,43 @@ export class CesiumInteractionController {
   measureDistance(opts: Record<string, unknown> = {}): { destroy(): void } {
     this.clearActive();
     const points: LngLat[] = [];
-    const line = this.deps.viewer.entities.add({
+    const vertexEntities: Cesium.Entity[] = [];
+    let cursor: LngLat | null = null;
+    const line = this.addInternal({
       polyline: {
-        positions: new Cesium.CallbackProperty(() =>
-          Cesium.Cartesian3.fromDegreesArrayHeights(points.flatMap((p) => [p[0], p[1], 0])), false),
-        width: 3,
-        material: Cesium.Color.fromCssColorString('#2468f2'),
-      },
-    });
-    const label = this.deps.viewer.entities.add({
-      position: new Cesium.CallbackProperty(() => points.length ? toCartesian3(points[points.length - 1], 0) : undefined, false) as unknown as Cesium.CallbackPositionProperty,
-      label: {
-        text: new Cesium.CallbackProperty(() => {
-          let total = 0;
-          for (let i = 1; i < points.length; i++) total += geodesicDistance(points[i - 1], points[i]);
-          return this.formatDistance(total);
+        positions: new Cesium.CallbackProperty(() => {
+          const pts = cursor && points.length ? [...points, cursor] : points;
+          return pts.length >= 2
+            ? Cesium.Cartesian3.fromDegreesArrayHeights(pts.flatMap((p) => [p[0], p[1], 1]))
+            : undefined;
         }, false),
-        font: '13px sans-serif',
-        showBackground: true,
-        backgroundColor: Cesium.Color.fromCssColorString('#0f172acc'),
-        fillColor: Cesium.Color.WHITE,
-        pixelOffset: new Cesium.Cartesian2(0, -18),
+        width: 3,
+        material: Cesium.Color.fromCssColorString('#2563eb'),
       },
     });
+    const label = this.createMeasureLabel(
+      new Cesium.CallbackProperty(() => {
+        const pts = cursor && points.length ? [...points, cursor] : points;
+        let total = 0;
+        for (let i = 1; i < pts.length; i++) total += geodesicDistance(pts[i - 1], pts[i]);
+        return this.formatDistance(total);
+      }, false),
+      new Cesium.CallbackProperty(() => {
+        const last = cursor ?? points[points.length - 1];
+        return last ? toCartesian3(last, 1) : undefined;
+      }, false) as unknown as Cesium.CallbackPositionProperty,
+    );
     this.activeEntities.push(line, label);
     const handler = new Cesium.ScreenSpaceEventHandler(this.deps.viewer.scene.canvas);
     this.activeHandler = handler;
+    handler.setInputAction((movement: { endPosition: Cesium.Cartesian2 }) => {
+      cursor = this.pickLngLat(movement.endPosition);
+    }, Cesium.ScreenSpaceEventType.MOUSE_MOVE);
     handler.setInputAction((movement: { position: Cesium.Cartesian2 }) => {
       const ll = this.pickLngLat(movement.position);
       if (!ll) return;
       points.push(ll);
-      this.addMeasurePoint(ll);
+      vertexEntities.push(this.addMeasurePoint(ll));
       let total = 0;
       for (let i = 1; i < points.length; i++) total += geodesicDistance(points[i - 1], points[i]);
       const text = this.formatDistance(total);
@@ -153,142 +301,391 @@ export class CesiumInteractionController {
       this.deps.onEvent('measure', { type: 'distance', text, points: [...points] });
     }, Cesium.ScreenSpaceEventType.LEFT_CLICK);
     handler.setInputAction(() => {
-      if (points.length >= 2) handler.destroy();
+      if (points.length < 2) return;
+      // 冻结为常量属性，避免 points 清空后 CallbackProperty 使结果消失
+      const finalPts = [...points];
+      line.polyline!.positions = new Cesium.ConstantProperty(Cesium.Cartesian3.fromDegreesArrayHeights(
+        finalPts.flatMap((p) => [p[0], p[1], 1]))) as unknown as Cesium.PositionProperty;
+      let total = 0;
+      for (let i = 1; i < finalPts.length; i++) total += geodesicDistance(finalPts[i - 1], finalPts[i]);
+      label.label!.text = new Cesium.ConstantProperty(this.formatDistance(total));
+      label.position = new Cesium.ConstantPositionProperty(toCartesian3(finalPts[finalPts.length - 1], 1));
+      this.persistMeasurement([line, label, ...vertexEntities]);
+      points.length = 0;
+      cursor = null;
+      this.finishActive();
     }, Cesium.ScreenSpaceEventType.LEFT_DOUBLE_CLICK);
-    return { destroy: () => this.clearActive() };
+    return { destroy: () => this.clearMeasurements() };
   }
 
   measureArea(opts: Record<string, unknown> = {}): { destroy(): void } {
     this.clearActive();
     const points: LngLat[] = [];
-    const polygon = this.deps.viewer.entities.add({
+    const vertexEntities: Cesium.Entity[] = [];
+    let cursor: LngLat | null = null;
+    // 与 Mars3D 水平面积一致的青色半透明填充 + 黄色描边
+    const polygon = this.addInternal({
       polygon: {
-        hierarchy: new Cesium.CallbackProperty(() =>
-          points.length >= 3
-            ? new Cesium.PolygonHierarchy(Cesium.Cartesian3.fromDegreesArray(points.flatMap((p) => [p[0], p[1]])))
-            : undefined, false),
-        material: Cesium.Color.fromCssColorString('#2468f2').withAlpha(0.25),
+        hierarchy: new Cesium.CallbackProperty(() => {
+          const pts = cursor && points.length >= 2 ? [...points, cursor] : points;
+          return pts.length >= 3
+            ? new Cesium.PolygonHierarchy(
+              Cesium.Cartesian3.fromDegreesArrayHeights(pts.flatMap((p) => [p[0], p[1], 1])))
+            : undefined;
+        }, false),
+        material: Cesium.Color.fromCssColorString('#00fff2').withAlpha(0.4),
         outline: true,
-        outlineColor: Cesium.Color.fromCssColorString('#2468f2'),
-        height: 0,
+        outlineColor: Cesium.Color.fromCssColorString('#fafa5a'),
+        outlineWidth: 2,
+        perPositionHeight: true,
       },
     });
-    const label = this.deps.viewer.entities.add({
-      position: new Cesium.CallbackProperty(() => points.length ? toCartesian3(points[points.length - 1], 0) : undefined, false) as unknown as Cesium.CallbackPositionProperty,
-      label: {
-        text: new Cesium.CallbackProperty(() => this.formatArea(sphericalPolygonArea(points)), false),
-        font: '13px sans-serif', showBackground: true, pixelOffset: new Cesium.Cartesian2(0, -18),
-      },
-    });
+    const label = this.createMeasureLabel(
+      new Cesium.CallbackProperty(() => {
+        const pts = cursor && points.length >= 2 ? [...points, cursor] : points;
+        return pts.length >= 3 ? '面积: ' + this.formatArea(sphericalPolygonArea(pts)) : '';
+      }, false),
+      new Cesium.CallbackProperty(() => {
+        const pts = cursor && points.length >= 2 ? [...points, cursor] : points;
+        return pts.length >= 3 ? toCartesian3(polygonCenter(pts), 1) : undefined;
+      }, false) as unknown as Cesium.CallbackPositionProperty,
+    );
     this.activeEntities.push(polygon, label);
     const handler = new Cesium.ScreenSpaceEventHandler(this.deps.viewer.scene.canvas);
     this.activeHandler = handler;
+    handler.setInputAction((movement: { endPosition: Cesium.Cartesian2 }) => {
+      cursor = this.pickLngLat(movement.endPosition);
+    }, Cesium.ScreenSpaceEventType.MOUSE_MOVE);
     handler.setInputAction((movement: { position: Cesium.Cartesian2 }) => {
       const ll = this.pickLngLat(movement.position);
       if (!ll) return;
       points.push(ll);
-      this.addMeasurePoint(ll);
+      vertexEntities.push(this.addMeasurePoint(ll, '#fafa5a'));
       const text = this.formatArea(sphericalPolygonArea(points));
       (opts.onSuccess as ((s: string) => void) | undefined)?.(text);
       this.deps.onEvent('measure', { type: 'area', text, points: [...points] });
     }, Cesium.ScreenSpaceEventType.LEFT_CLICK);
     handler.setInputAction(() => {
-      if (points.length >= 3) handler.destroy();
+      if (points.length < 3) return;
+      const text = this.formatArea(sphericalPolygonArea(points));
+      (opts.onSuccess as ((s: string) => void) | undefined)?.(text);
+      // 冻结为常量属性，避免 points 清空后 CallbackProperty 使面积面/标签消失
+      const finalPts = [...points];
+      polygon.polygon!.hierarchy = new Cesium.ConstantProperty(new Cesium.PolygonHierarchy(
+        Cesium.Cartesian3.fromDegreesArrayHeights(finalPts.flatMap((p) => [p[0], p[1], 1]))));
+      label.label!.text = new Cesium.ConstantProperty('面积: ' + text);
+      label.position = new Cesium.ConstantPositionProperty(toCartesian3(polygonCenter(finalPts), 1));
+      this.persistMeasurement([polygon, label, ...vertexEntities]);
+      points.length = 0;
+      cursor = null;
+      this.finishActive();
     }, Cesium.ScreenSpaceEventType.LEFT_DOUBLE_CLICK);
-    return { destroy: () => this.clearActive() };
+    return { destroy: () => this.clearMeasurements() };
   }
 
+  /**
+   * 方位角测量（参考 Mars3D MeasureAngle）：起点→终点箭头线 + 正北红色虚线 +
+   * 「角度 / 距离」标签，两点即完成；传 opts.mode = 'interior' 可切回三点夹角模式。
+   */
   measureAngle(opts: Record<string, unknown> = {}): void {
     this.clearActive();
-    const points: LngLat[] = [];
+    if (opts.mode === 'interior') {
+      this.measureInteriorAngle(opts);
+      return;
+    }
+    const start: LngLat[] = [];
+    const vertexEntities: Cesium.Entity[] = [];
+    let end: LngLat | null = null;
+    const vecLine = this.addInternal({
+      polyline: {
+        positions: new Cesium.CallbackProperty(() =>
+          end && start.length
+            ? Cesium.Cartesian3.fromDegreesArrayHeights([start[0][0], start[0][1], 1, end[0], end[1], 1])
+            : undefined, false),
+        width: 5,
+        material: new Cesium.PolylineArrowMaterialProperty(Cesium.Color.fromCssColorString('#ebe967')),
+      },
+    });
+    const northLine = this.addInternal({
+      polyline: {
+        positions: new Cesium.CallbackProperty(() => {
+          if (!end || !start.length) return undefined;
+          const np = northPoint(start[0], geodesicDistance(start[0], end));
+          return Cesium.Cartesian3.fromDegreesArrayHeights([start[0][0], start[0][1], 1, np[0], np[1], 1]);
+        }, false),
+        width: 2,
+        material: new Cesium.PolylineDashMaterialProperty({
+          color: Cesium.Color.fromCssColorString('#ef4444'), dashLength: 10,
+        }),
+      },
+    });
+    const label = this.createMeasureLabel(
+      new Cesium.CallbackProperty(() => {
+        if (!end || !start.length) return '';
+        const bearing = rhumbBearing(start[0], end);
+        return `角度: ${bearing.toFixed(1)}°\n距离: ${this.formatDistance(geodesicDistance(start[0], end))}`;
+      }, false),
+      new Cesium.CallbackProperty(() =>
+        end ? toCartesian3(end, 1) : undefined, false) as unknown as Cesium.CallbackPositionProperty,
+    );
+    this.activeEntities.push(vecLine, northLine, label);
     const handler = new Cesium.ScreenSpaceEventHandler(this.deps.viewer.scene.canvas);
     this.activeHandler = handler;
+    handler.setInputAction((movement: { endPosition: Cesium.Cartesian2 }) => {
+      if (start.length) end = this.pickLngLat(movement.endPosition);
+    }, Cesium.ScreenSpaceEventType.MOUSE_MOVE);
+    handler.setInputAction((movement: { position: Cesium.Cartesian2 }) => {
+      const ll = this.pickLngLat(movement.position);
+      if (!ll) return;
+      if (!start.length) {
+        start.push(ll);
+        vertexEntities.push(this.addMeasurePoint(ll, '#ebe967'));
+        return;
+      }
+      end = ll;
+      vertexEntities.push(this.addMeasurePoint(ll, '#ebe967'));
+      const bearing = rhumbBearing(start[0], end);
+      const text = `${bearing.toFixed(1)}°`;
+      (opts.onSuccess as ((s: string) => void) | undefined)?.(text);
+      this.deps.onEvent('measure', { type: 'angle', text, bearing, points: [start[0], end] });
+      this.persistMeasurement([vecLine, northLine, label, ...vertexEntities]);
+      this.clearActive();
+      this.measureAngle(opts); // 连续测下一组方位角
+    }, Cesium.ScreenSpaceEventType.LEFT_CLICK);
+    handler.setInputAction(() => { this.clearActive(); }, Cesium.ScreenSpaceEventType.LEFT_DOUBLE_CLICK);
+  }
+
+  /** 三点夹角模式（兼容 OL 同构语义），在 ENU 切平面内计算精确夹角并保留图形 */
+  private measureInteriorAngle(opts: Record<string, unknown>): void {
+    const points: LngLat[] = [];
+    const vertexEntities: Cesium.Entity[] = [];
+    let cursor: LngLat | null = null;
+    const angleOf = (pts: LngLat[]): number => {
+      if (pts.length < 3) return 0;
+      const [a, v, c] = pts;
+      const enu = Cesium.Transforms.eastNorthUpToFixedFrame(toCartesian3(v, 0));
+      const inv = Cesium.Matrix4.inverseTransformation(enu, new Cesium.Matrix4());
+      const local = (p: LngLat) => Cesium.Matrix4.multiplyByPoint(inv, toCartesian3(p, 0), new Cesium.Cartesian3());
+      const o = local(v);
+      const v1 = Cesium.Cartesian3.subtract(local(a), o, new Cesium.Cartesian3());
+      const v2 = Cesium.Cartesian3.subtract(local(c), o, new Cesium.Cartesian3());
+      return Cesium.Math.toDegrees(Cesium.Cartesian3.angleBetween(v1, v2));
+    };
+    const line = this.addInternal({
+      polyline: {
+        positions: new Cesium.CallbackProperty(() => {
+          const pts = cursor && points.length ? [...points, cursor] : points;
+          return pts.length >= 2
+            ? Cesium.Cartesian3.fromDegreesArrayHeights(pts.flatMap((p) => [p[0], p[1], 1]))
+            : undefined;
+        }, false),
+        width: 3,
+        material: Cesium.Color.fromCssColorString('#f59e0b'),
+      },
+    });
+    const label = this.createMeasureLabel(
+      new Cesium.CallbackProperty(() => {
+        const pts = cursor && points.length ? [...points, cursor] : points;
+        return pts.length >= 3 ? `夹角: ${angleOf(pts).toFixed(2)}°` : '';
+      }, false),
+      new Cesium.CallbackProperty(() =>
+        points.length >= 2 ? toCartesian3(points[1], 1) : undefined, false) as unknown as Cesium.CallbackPositionProperty,
+    );
+    this.activeEntities.push(line, label);
+    const handler = new Cesium.ScreenSpaceEventHandler(this.deps.viewer.scene.canvas);
+    this.activeHandler = handler;
+    handler.setInputAction((movement: { endPosition: Cesium.Cartesian2 }) => {
+      cursor = this.pickLngLat(movement.endPosition);
+    }, Cesium.ScreenSpaceEventType.MOUSE_MOVE);
     handler.setInputAction((movement: { position: Cesium.Cartesian2 }) => {
       const ll = this.pickLngLat(movement.position);
       if (!ll) return;
       points.push(ll);
-      this.addMeasurePoint(ll);
+      vertexEntities.push(this.addMeasurePoint(ll, '#f59e0b'));
       if (points.length === 3) {
-        const v1 = [points[0][0] - points[1][0], points[0][1] - points[1][1]];
-        const v2 = [points[2][0] - points[1][0], points[2][1] - points[1][1]];
-        const dot = v1[0] * v2[0] + v1[1] * v2[1];
-        const len = Math.hypot(...v1) * Math.hypot(...v2);
-        const deg = len > 0 ? (Math.acos(Math.max(-1, Math.min(1, dot / len))) * 180) / Math.PI : 0;
-        const text = `${deg.toFixed(2)}°`;
+        const text = `${angleOf(points).toFixed(2)}°`;
         (opts.onSuccess as ((s: string) => void) | undefined)?.(text);
         this.deps.onEvent('measure', { type: 'angle', text, points: [...points] });
+        this.persistMeasurement([line, label, ...vertexEntities]);
         this.clearActive();
+        this.measureInteriorAngle(opts);
       }
     }, Cesium.ScreenSpaceEventType.LEFT_CLICK);
+    handler.setInputAction(() => { this.clearActive(); }, Cesium.ScreenSpaceEventType.LEFT_DOUBLE_CLICK);
   }
 
-  /** 交互式绘制点/线/面 */
+  /** 交互式绘制点/线/面/圆/矩形，带实时橡皮筋预览与持久结果上图 */
   draw(opts: DrawOptions = {}): DrawHandle {
     this.clearActive();
     const features: GeoJsonFeature[] = [];
+    const resultEntities: Cesium.Entity[] = [];
     let type: DrawType = opts.type ?? 'polygon';
-    const handler = new Cesium.ScreenSpaceEventHandler(this.deps.viewer.scene.canvas);
-    this.activeHandler = handler;
     const points: LngLat[] = [];
-    const flush = (): void => {
-      if (!points.length) return;
-      let geometry: GeoJsonFeature['geometry'] = null;
-      if ((type === 'point' || type === 'circle') && points.length >= 1) {
-        geometry = { type: 'Point', coordinates: points[0] };
-      } else if (type === 'line' && points.length >= 2) {
-        geometry = { type: 'LineString', coordinates: points.map((p) => [p[0], p[1]]) };
-      } else if ((type === 'polygon' || type === 'rectangle') && points.length >= 3) {
-        geometry = { type: 'Polygon', coordinates: [[...points.map((p) => [p[0], p[1]]), [points[0][0], points[0][1]]]] };
+    let cursor: LngLat | null = null;
+
+    const circleRing = (center: LngLat, edge: LngLat): LngLat[] => {
+      const radius = geodesicDistance(center, edge);
+      const latRad = (center[1] * Math.PI) / 180;
+      const dLat = (radius / EARTH_RADIUS) * (180 / Math.PI);
+      const dLng = dLat / Math.max(0.01, Math.cos(latRad));
+      const ring: LngLat[] = [];
+      for (let i = 0; i <= 64; i++) {
+        const a = (i / 64) * Math.PI * 2;
+        ring.push([center[0] + dLng * Math.cos(a), center[1] + dLat * Math.sin(a)]);
       }
+      return ring;
+    };
+
+    const previewRing = (): LngLat[] | null => {
+      if (type === 'circle' && points.length >= 1 && cursor) return circleRing(points[0], cursor);
+      if (type === 'rectangle' && points.length >= 1 && cursor) {
+        const a = points[0], b = cursor;
+        return [[a[0], a[1]], [b[0], a[1]], [b[0], b[1]], [a[0], b[1]], [a[0], a[1]]];
+      }
+      if ((type === 'polygon' || type === 'line') && points.length >= 1 && cursor) return [...points, cursor];
+      return null;
+    };
+
+    const buildGeometry = (): GeoJsonFeature['geometry'] => {
+      if (type === 'point' && points.length >= 1) return { type: 'Point', coordinates: points[0] };
+      if (type === 'circle' && points.length >= 2) {
+        return { type: 'Polygon', coordinates: [circleRing(points[0], points[1])] };
+      }
+      if (type === 'rectangle' && points.length >= 2) {
+        const a = points[0], b = points[1];
+        return { type: 'Polygon', coordinates: [[[a[0], a[1]], [b[0], a[1]], [b[0], b[1]], [a[0], b[1]], [a[0], a[1]]]] };
+      }
+      if (type === 'line' && points.length >= 2) {
+        return { type: 'LineString', coordinates: points.map((p) => [p[0], p[1]]) };
+      }
+      if (type === 'polygon' && points.length >= 3) {
+        return { type: 'Polygon', coordinates: [[...points.map((p) => [p[0], p[1]]), [points[0][0], points[0][1]]]] };
+      }
+      return null;
+    };
+
+    const startSession = (): void => {
+      this.clearActive();
+      if (type === 'none') return;
+      const previewLine = this.addInternal({
+        polyline: {
+          positions: new Cesium.CallbackProperty(() => {
+            const ring = previewRing();
+            const pts = ring ?? points;
+            return pts.length >= 2
+              ? Cesium.Cartesian3.fromDegreesArrayHeights(pts.flatMap((p) => [p[0], p[1], 1]))
+              : undefined;
+          }, false),
+          width: 2.5,
+          material: Cesium.Color.fromCssColorString('#22c55e'),
+        },
+      });
+      const previewPoly = this.addInternal({
+        polygon: {
+          hierarchy: new Cesium.CallbackProperty(() => {
+            const ring = previewRing();
+            const pts = ring ?? points;
+            if (type === 'line' || type === 'point') return undefined;
+            return pts.length >= 3
+              ? new Cesium.PolygonHierarchy(
+                Cesium.Cartesian3.fromDegreesArrayHeights(pts.flatMap((p) => [p[0], p[1], 1])))
+              : undefined;
+          }, false),
+          material: Cesium.Color.fromCssColorString('#22c55e').withAlpha(0.2),
+          outline: true,
+          outlineColor: Cesium.Color.fromCssColorString('#22c55e'),
+          perPositionHeight: true,
+        },
+      });
+      this.activeEntities.push(previewLine, previewPoly);
+
+      const handler = new Cesium.ScreenSpaceEventHandler(this.deps.viewer.scene.canvas);
+      this.activeHandler = handler;
+      handler.setInputAction((movement: { endPosition: Cesium.Cartesian2 }) => {
+        cursor = this.pickLngLat(movement.endPosition);
+      }, Cesium.ScreenSpaceEventType.MOUSE_MOVE);
+      handler.setInputAction((movement: { position: Cesium.Cartesian2 }) => {
+        const ll = this.pickLngLat(movement.position);
+        if (!ll) return;
+        if (type === 'point') {
+          points.push(ll);
+          finish();
+          return;
+        }
+        if ((type === 'circle' || type === 'rectangle') && points.length >= 1) {
+          points.push(ll);
+          finish();
+          return;
+        }
+        points.push(ll);
+        const e = this.addInternal({
+          position: toCartesian3(ll, 1),
+          point: { pixelSize: 7, color: Cesium.Color.fromCssColorString('#22c55e') },
+        });
+        this.activeEntities.push(e);
+      }, Cesium.ScreenSpaceEventType.LEFT_CLICK);
+      handler.setInputAction(() => { if (points.length) finish(); }, Cesium.ScreenSpaceEventType.LEFT_DOUBLE_CLICK);
+    };
+
+    const finish = (): void => {
+      if (!points.length) return;
+      const geometry = buildGeometry();
       if (geometry) {
         const feature: GeoJsonFeature = { type: 'Feature', properties: {}, geometry };
         features.push(feature);
+        const entity = this.addResultEntity(feature, opts.style);
+        resultEntities.push(entity);
+        const wkt = stringifyWkt(geometry);
         this.deps.onEvent('draw', feature);
-        (opts.onDraw as ((f: GeoJsonFeature, wkt: string) => void) | undefined)?.(feature, stringifyWkt(feature.geometry));
+        opts.onDraw?.(feature, wkt);
+        opts.onDrawEnd?.(feature, wkt);
       }
       points.length = 0;
-      this.clearActive();
+      cursor = null;
+      if (opts.continuous === false) this.clearActive();
+      else startSession();
     };
-    handler.setInputAction((movement: { position: Cesium.Cartesian2 }) => {
-      const ll = this.pickLngLat(movement.position);
-      if (!ll) return;
-      if (type === 'point' || type === 'circle') {
-        points.push(ll);
-        flush();
-        return;
-      }
-      points.push(ll);
-      const e = this.deps.viewer.entities.add({
-        position: toCartesian3(ll, 0),
-        point: { pixelSize: 7, color: Cesium.Color.fromCssColorString('#22c55e') },
-      });
-      this.activeEntities.push(e);
-      if (points.length >= 2) {
-        const line = this.deps.viewer.entities.add({
-          polyline: {
-            positions: Cesium.Cartesian3.fromDegreesArray(points.flatMap((p) => [p[0], p[1], 0])),
-            width: 2,
-            material: Cesium.Color.fromCssColorString('#22c55e'),
-          },
-        });
-        this.activeEntities.push(line);
-      }
-    }, Cesium.ScreenSpaceEventType.LEFT_CLICK);
-    handler.setInputAction(() => { if (points.length) flush(); }, Cesium.ScreenSpaceEventType.LEFT_DOUBLE_CLICK);
 
+    const removeResults = (): void => {
+      const { viewer } = this.deps;
+      for (const e of resultEntities) {
+        if (!viewer.isDestroyed()) viewer.entities.remove(e);
+      }
+      resultEntities.length = 0;
+    };
+
+    startSession();
     return {
       id: `draw-${++this.seq}`,
       type,
       getType: () => type,
-      setType: (t: DrawType) => { type = t; points.length = 0; },
+      setType: (t: DrawType) => {
+        type = t;
+        points.length = 0;
+        cursor = null;
+        startSession();
+      },
       getFeatures: () => [...features],
       toWkt: () => features.map((f) => stringifyWkt(f.geometry)).filter(Boolean),
       undo: () => {
         const removed = features.pop();
+        const entity = resultEntities.pop();
+        if (entity && !this.deps.viewer.isDestroyed()) {
+          this.deps.viewer.entities.remove(entity);
+        }
         if (removed) this.deps.onEvent('draw:undo', removed);
       },
-      clear: () => { features.length = 0; points.length = 0; this.clearActive(); },
-      destroy: () => { this.clearActive(); },
+      clear: () => {
+        removeResults();
+        features.length = 0;
+        points.length = 0;
+        cursor = null;
+        this.clearActive();
+      },
+      destroy: () => {
+        removeResults();
+        this.clearActive();
+      },
     };
   }
 
@@ -347,7 +744,10 @@ export class CesiumInteractionController {
     const handler = new Cesium.ScreenSpaceEventHandler(this.deps.viewer.scene.canvas);
     handler.setInputAction((movement: { endPosition: Cesium.Cartesian2 }) => {
       const picked = this.deps.viewer.scene.pick(movement.endPosition);
-      if (!(picked?.id instanceof Cesium.Entity)) { el.style.display = 'none'; return; }
+      if (!(picked?.id instanceof Cesium.Entity) || this.isInternalEntity(picked.id)) {
+        el.style.display = 'none';
+        return;
+      }
       const entity = picked.id;
       const props = entity.properties instanceof Cesium.PropertyBag
         ? ((entity.properties.getValue(Cesium.JulianDate.now()) as Record<string, unknown>) ?? {})
@@ -406,7 +806,6 @@ export class CesiumInteractionController {
     };
     render();
     const handler = new Cesium.ScreenSpaceEventHandler(this.deps.viewer.scene.canvas);
-    this.activeHandler = handler;
     handler.setInputAction((movement: { position: Cesium.Cartesian2 }) => {
       const ll = this.pickLngLat(movement.position);
       el.dataset.lng = ll ? `${ll[0]},${ll[1]}` : '0,0';
@@ -432,7 +831,8 @@ export class CesiumInteractionController {
     return handle;
   }
 
-  addPopup(lngLat: LngLat, html: string, opts: PopupOptions = {}): PopupHandle {
+  addPopup(lngLatInput: LngLat, html: string, opts: PopupOptions = {}): PopupHandle {
+    let lngLat = lngLatInput;
     const id = `popup-${++this.seq}`;
     const el = document.createElement('div');
     el.className = 'wgs-cesium-popup';
@@ -455,16 +855,18 @@ export class CesiumInteractionController {
       }
     };
     position(lngLat);
-    this.deps.viewer.scene.postRender.addEventListener(position);
+    // postRender 会把 Cesium 事件对象作为参数传入，不能直接复用 setPosition(ll) 的签名
+    const follow = (): void => position(lngLat);
+    this.deps.viewer.scene.postRender.addEventListener(follow);
     return {
       id,
       remove: () => {
-        this.deps.viewer.scene.postRender.removeEventListener(position);
+        this.deps.viewer.scene.postRender.removeEventListener(follow);
         el.remove();
         this.popups.delete(id);
       },
       update: (nextHtml: string) => { el.innerHTML = nextHtml; },
-      setPosition: position,
+      setPosition: (next: LngLat) => { lngLat = next; position(next); },
     };
   }
 
@@ -509,6 +911,7 @@ export class CesiumInteractionController {
 
   destroy(): void {
     this.clearActive();
+    this.clearMeasurements();
     for (const el of this.popups.values()) el.remove();
     for (const el of this.tooltips.values()) el.remove();
     for (const el of this.menus.values()) el.remove();

@@ -24,14 +24,19 @@ async function fetchText(url: string, opts: ServiceFetchOptions = {}): Promise<s
   return resp.text();
 }
 
+function descendants(el: Element | undefined, tag: string): Element[] {
+  if (!el) return [];
+  return Array.from(el.getElementsByTagName('*')).filter((e) => e.localName.toLowerCase() === tag.toLowerCase());
+}
+
 function xmlNodes(xml: string, tag: string): Element[] {
   if (typeof DOMParser === 'undefined') return [];
   const doc = new DOMParser().parseFromString(xml, 'application/xml');
-  return Array.from(doc.getElementsByTagName('*')).filter((e) => e.localName.toLowerCase() === tag.toLowerCase());
+  return descendants(doc.documentElement, tag);
 }
 
 function xmlText(el: Element | undefined, tag: string): string {
-  return el?.getElementsByTagName(tag)[0]?.textContent?.trim() ?? '';
+  return descendants(el, tag)[0]?.textContent?.trim() ?? '';
 }
 
 function handleFromLayer(engine: CesiumEngine, id: string): ServiceLayerHandle {
@@ -58,21 +63,21 @@ export function createCesiumServices(engine: CesiumEngine) {
     const root = xmlNodes(xml, 'Capabilities')[0];
     const layers: WmtsLayerInfo[] = xmlNodes(xml, 'Layer').map((el) => {
       const id = xmlText(el, 'Identifier');
-      const formats = Array.from(el.getElementsByTagName('Format')).map((n) => n.textContent?.trim() ?? '').filter(Boolean);
-      const styles = Array.from(el.getElementsByTagName('Style')).map((s) => ({
+      const formats = descendants(el, 'Format').map((n) => n.textContent?.trim() ?? '').filter(Boolean);
+      const styles = descendants(el, 'Style').map((s) => ({
         identifier: xmlText(s, 'Identifier'),
         title: xmlText(s, 'Title') || undefined,
         isDefault: s.getAttribute('isDefault') === 'true',
       }));
-      const matrixSets = Array.from(el.getElementsByTagName('TileMatrixSetLink'))
+      const matrixSets = descendants(el, 'TileMatrixSetLink')
         .map((m) => xmlText(m, 'TileMatrixSet')).filter(Boolean);
       const dims: WmtsLayerInfo['dimensions'] = {};
-      for (const d of Array.from(el.getElementsByTagName('Dimension'))) {
+      for (const d of descendants(el, 'Dimension')) {
         const key = d.getAttribute('identifier') ?? xmlText(d, 'Identifier');
         if (!key) continue;
         dims[key] = { default: d.getAttribute('default') ?? undefined, values: (d.textContent ?? '').split(',').map((v) => v.trim()).filter(Boolean) };
       }
-      const bboxEl = el.getElementsByTagName('WGS84BoundingBox')[0];
+      const bboxEl = descendants(el, 'WGS84BoundingBox')[0];
       const lower = bboxEl ? xmlText(bboxEl, 'LowerCorner').split(/\s+/).map(Number) : [];
       const upper = bboxEl ? xmlText(bboxEl, 'UpperCorner').split(/\s+/).map(Number) : [];
       return {

@@ -131,6 +131,7 @@ export class OlDrawController {
           const gj = olFeatureToGeoJson(feature);
           const wkt = wktOf(feature);
           opts.onDraw?.(gj, wkt);
+          opts.onDrawEnd?.(gj, wkt);
           this.host.emit('draw:feature', { id, layerId, feature: gj, wkt });
           if (opts.continuous === false) interaction?.setActive(false);
         });

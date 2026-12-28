@@ -472,9 +472,9 @@ export class PageShell {
         onError: (e: Error) => this.notify(e.message),
       }); this.notify('在地图上点击绘制多边形，双击结束'); break;
       case 'measure-angle': cap.measureAngle({
-        onSuccess: (text: string) => this.notify(`夹角：${text}`),
+        onSuccess: (text: string) => this.notify(`角度：${text}`),
         onError: (e: Error) => this.notify(e.message),
-      }); this.notify('在地图上依次点击三个点测量夹角'); break;
+      }); this.notify('在地图上点击测量角度（Cesium 两点方位角 / OL 三点夹角，双击结束）'); break;
       case 'query-box': {
         this.toolHandles.get('select')?.destroy();
         const handle = cap.selectMode('box', {

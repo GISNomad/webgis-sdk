@@ -28,7 +28,6 @@ export default defineConfig(({ command }) => ({
       input: {
         main: resolve(__dirname, 'index.html'),
         example: resolve(__dirname, 'example.html'),
-        legacy: resolve(__dirname, 'legacy.html'),
         docs: resolve(__dirname, 'docs.html'),
       },
     },

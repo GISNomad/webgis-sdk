@@ -26,7 +26,6 @@ mountEngineNav(document.getElementById('g-engine-nav')!, {
   active: activeEngine,
   current: true,
   meta: (id) => `${EXAMPLES.filter((e) => e.engine === id).length} 个示例`,
-  links: [{ title: '兼容演示', desc: '旧版页面壳与 OpenLayers 兼容入口', href: '/legacy.html', external: true }],
   onSelect: (id) => {
     activeEngine = id;
     activeCategory = 'all';
@@ -67,9 +66,14 @@ const CARD_SVG: Record<string, string> = {
   extensions: '<svg viewBox="0 0 80 80" fill="none"><rect x="16" y="16" width="30" height="30" rx="5" fill="#DBEAFE" stroke="#4F46E5" stroke-width="2"/><path d="M44 44 64 64" stroke="#4F46E5" stroke-width="3" stroke-linecap="round"/><circle cx="58" cy="24" r="8" fill="#E0E7FF" stroke="#4F46E5" stroke-width="2"/><path d="M26 46h14" stroke="#4F46E5" stroke-width="2"/></svg>',
 };
 CARD_SVG['cesium-start'] = CARD_SVG.start;
+CARD_SVG['cesium-data'] = CARD_SVG.data;
 CARD_SVG['cesium-layers'] = CARD_SVG.layers;
 CARD_SVG['cesium-analysis'] = CARD_SVG.analysis;
+CARD_SVG['cesium-composition'] = CARD_SVG.composition;
+CARD_SVG['cesium-time-view'] = CARD_SVG['time-view'];
+CARD_SVG['cesium-services'] = CARD_SVG.services;
 CARD_SVG['cesium-effects'] = CARD_SVG.effects;
+CARD_SVG['cesium-extensions'] = CARD_SVG.extensions;
 
 function renderCategories(): void {
   const box = document.getElementById('g-cats')!;

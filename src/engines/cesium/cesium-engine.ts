@@ -50,6 +50,7 @@ import { createCesiumTimelineFill } from './cesium-timeline-fill';
 import { createCesiumTexture } from './cesium-texture';
 import { createCesiumAtglobe } from './cesium-atglobe';
 import { createCesiumSwipe, type CesiumSwipeState } from './cesium-swipe';
+import { createCutFillMesh, createTerrainMesh, createViewshedMesh, type TerrainMeshHandle } from './cesium-terrain-mesh';
 
 /** Cesium 引擎已实现能力矩阵，供文档与宿主探测 */
 export const CESIUM_CAPABILITY_MATRIX: CesiumCapabilityMatrix = {
@@ -87,6 +88,10 @@ export const CESIUM_CAPABILITY_MATRIX: CesiumCapabilityMatrix = {
   'timeline:viewport': { supported: true, note: '视口时间轴 / 时序服务 / 运动要素 / 轨迹回放 / 逐帧导出' },
   'compare:swipe': { supported: true, note: '单场景影像卷帘（scene.splitPosition），仅对影像层生效' },
   'composition:multiPane': { supported: true, note: '多窗格 / 联动 / 画中画 / 放大镜，受 WebGL 上下文数量限制' },
+  'composition:overviewMap': { supported: true, note: '独立辅助 Viewer 全局鹰眼，蓝框实时指示当前视野' },
+  'composition:differenceHighlight': { supported: true, note: '复用核心几何分析算法，差集结果上图' },
+  'interaction:draw': { supported: true, note: 'draw / hoverTooltip / addContextMenu / 空间量测' },
+  'view:geocode': { supported: true, note: 'addressToCoord / coordToAddress 可注入业务地理编码服务' },
   'interaction:edit': { supported: false, note: '矢量节点编辑与吸附需要 2D 平面交互，Cesium 未等价实现' },
   'layer:mvt': { supported: false, note: 'Cesium 无 MVT Provider 与 Mapbox Style 样式引擎' },
   'layer:pmtiles': { supported: false, note: '需 Range 解包与 tile 索引适配，Cesium 无原生 Provider' },
@@ -201,6 +206,8 @@ export class CesiumEngine {
   declare terrainExaggeration: (factor: number) => void;
   declare add4490Imagery: (url: string, opts?: Record<string, unknown>) => { id: string; remove(): void };
   declare tilesetFlood: (layerId: string, height: number, bounds?: Bounds) => number;
+  declare resetTilesetGeometry: (layerId?: string) => void;
+  declare clearFlood: (layerId?: string) => number;
   declare destroyExtras: () => void;
 
   readonly viewer: Cesium.Viewer;
@@ -218,6 +225,8 @@ export class CesiumEngine {
   private resizeObserver?: ResizeObserver;
   private destroyed = false;
   private creditEl: HTMLDivElement;
+  /** 地形分析结果（彩色地形面 / 挖填方体 / 可视域网格），可按 id 清除 */
+  private analysisMeshes = new Map<string, TerrainMeshHandle>();
 
   constructor(private readonly mapHost: HTMLElement, private readonly opts: CesiumEngineOptionsInternal = {}) {
     if (typeof window !== 'undefined' && opts.cesiumBaseUrl) {
@@ -259,7 +268,10 @@ export class CesiumEngine {
 
     this.viewer.scene.globe.baseColor = Cesium.Color.fromCssColorString('#0b1b2f');
     this.viewer.scene.backgroundColor = Cesium.Color.fromCssColorString('#07111f');
-    this.viewer.scene.globe.depthTestAgainstTerrain = true;
+    // 贴地矢量默认不参与地形深度测试：开启时 height=0 的点/线/面会与椭球深度缓冲
+    // 产生 z-fighting，表现为「显示不全」（面被裁成碎片、线消失、点成月牙）。
+    // 与 Cesium/Mars3D 默认一致保持关闭；需要地形遮挡的高级场景可在具体分析中按需开启。
+    this.viewer.scene.globe.depthTestAgainstTerrain = false;
     this.viewer.scene.screenSpaceCameraController.minimumZoomDistance = 50;
     this.viewer.scene.screenSpaceCameraController.maximumZoomDistance = 50_000_000;
 
@@ -287,9 +299,14 @@ export class CesiumEngine {
       createCesiumAtglobe(this),
     );
     this.destroyExtras = () => {
-      const extras = this as unknown as { _disposeLocation?: () => void; _disposeComposition?: () => void };
+      const extras = this as unknown as {
+        _disposeLocation?: () => void;
+        _disposeComposition?: () => void;
+        _disposeAtglobe?: () => void;
+      };
       extras._disposeLocation?.();
       extras._disposeComposition?.();
+      extras._disposeAtglobe?.();
     };
 
     this.initCamera();
@@ -338,7 +355,7 @@ export class CesiumEngine {
     handler.setInputAction((click: { position: Cesium.Cartesian2 }) => {
       const ll = this.interaction.pickLngLat(click.position);
       const picked = this.viewer.scene.pick(click.position);
-      if (picked?.id instanceof Cesium.Entity) {
+      if (picked?.id instanceof Cesium.Entity && !this.interaction.isInternalEntity(picked.id)) {
         const entity = picked.id as Cesium.Entity;
         const properties = entity.properties instanceof Cesium.PropertyBag
           ? ((entity.properties.getValue(Cesium.JulianDate.now()) as Record<string, unknown>) ?? {})
@@ -439,11 +456,20 @@ export class CesiumEngine {
     }
     if (!isLngLat(target)) return Promise.resolve(false);
     const height = Number(opts.height ?? (opts.zoom !== undefined ? zoomToHeight(Number(opts.zoom)) : this.viewer.camera.positionCartographic.height));
+    const heading = opts.heading !== undefined ? Cesium.Math.toRadians(Number(opts.heading)) : this.viewer.camera.heading;
+    const pitch = opts.pitch !== undefined ? Cesium.Math.toRadians(Number(opts.pitch)) : Cesium.Math.toRadians(-90);
+    // destination 是相机位置而非注视点：带俯角时须沿 heading 反方向后移，
+    // 否则目标会落到屏幕下缘甚至视野之外（3D Tiles / 地形分析因此「看不到效果」）。
+    const absPitch = Math.min(Math.abs(pitch), Math.PI / 2 - 0.01);
+    const horiz = Math.abs(pitch) < 0.01 ? 0 : height / Math.tan(absPitch);
+    const latRad = (target[1] * Math.PI) / 180;
+    const dLat = -(Math.cos(heading) * horiz) / 111320;
+    const dLng = -(Math.sin(heading) * horiz) / (111320 * Math.max(0.05, Math.cos(latRad)));
     this.viewer.camera.flyTo({
-      destination: toCartesian3(target, height),
+      destination: toCartesian3([target[0] + dLng, target[1] + dLat], height),
       orientation: {
-        heading: opts.heading !== undefined ? Cesium.Math.toRadians(Number(opts.heading)) : this.viewer.camera.heading,
-        pitch: opts.pitch !== undefined ? Cesium.Math.toRadians(Number(opts.pitch)) : Cesium.Math.toRadians(-90),
+        heading,
+        pitch,
         roll: opts.roll !== undefined ? Cesium.Math.toRadians(Number(opts.roll)) : 0,
       },
       duration,
@@ -505,7 +531,7 @@ export class CesiumEngine {
     this.viewer.scene.screenSpaceCameraController.maximumZoomDistance = Math.max(100, zoomToHeight(min));
   }
 
-  overviewMap(): HTMLElement | null { return null; }
+  declare overviewMap: MapEngineApi['overviewMap'];
 
   rotateView(angle: number, opts: { duration?: number; onComplete?: () => void } = {}): void {
     const center = this.getCenterFromView();
@@ -552,6 +578,8 @@ export class CesiumEngine {
   measureDistance = (opts?: Record<string, unknown>) => this.interaction.measureDistance(opts);
   measureArea = (opts?: Record<string, unknown>) => this.interaction.measureArea(opts);
   measureAngle = (opts?: Record<string, unknown>) => this.interaction.measureAngle(opts);
+  /** 清除全部已完成的量测图形与标签 */
+  clearMeasurements = () => this.interaction.clearMeasurements();
   queryByPoint = (lng: number, lat: number, opts?: Record<string, unknown>) => this.interaction.queryByPoint(lng, lat, opts);
   queryByBox = (bounds: Bounds, opts?: Record<string, unknown>) => this.interaction.queryByBox(bounds, opts);
   hoverTooltip = (opts?: Parameters<CesiumInteractionController['hoverTooltip']>[0]) => this.interaction.hoverTooltip(opts);
@@ -579,7 +607,11 @@ export class CesiumEngine {
   }
 
   addLayer(def: LayerDef): CesiumLayerRecord { return this.layers.add(def); }
-  removeLayer(id: string): boolean { return this.layers.remove(id); }
+  removeLayer(id: string): boolean {
+    const ok = this.layers.remove(id);
+    if (ok) this.clearFlood?.(id);
+    return ok;
+  }
   getLayer(id: string): CesiumLayerRecord | undefined { return this.layers.get(id); }
   getAllLayers(): CesiumLayerRecord[] { return this.layers.getAll(); }
   getLayerTree(): LayerTreeNode[] { return this.layers.getTree(); }
@@ -660,7 +692,21 @@ export class CesiumEngine {
     return this.addLayer({ ...(opts as unknown as LayerDef), type: 'xyz', url });
   }
   addWfs(url: string, typeName: string, opts: Record<string, unknown> = {}): unknown {
-    return this.addLayer({ ...(opts as unknown as LayerDef), type: 'wfs', url, params: { ...((opts.params ?? {}) as object), typeName } });
+    const { count, bbox, version, srsName, headers, ...rest } = opts;
+    return this.addLayer({
+      ...(rest as unknown as LayerDef),
+      type: 'wfs',
+      url,
+      params: {
+        ...((opts.params ?? {}) as object),
+        typeName,
+        ...(count !== undefined ? { count } : {}),
+        ...(bbox !== undefined ? { bbox } : {}),
+        ...(version !== undefined ? { version } : {}),
+        ...(srsName !== undefined ? { srsName } : {}),
+        ...(headers !== undefined ? { headers } : {}),
+      },
+    });
   }
   addArcgisRest(url: string, opts: Record<string, unknown> = {}): unknown {
     return this.addLayer({ ...(opts as unknown as LayerDef), type: 'arcgis-rest', url });
@@ -1052,13 +1098,74 @@ export class CesiumEngine {
 
   async lineOfSight(from: LngLat, to: LngLat, opts: LineOfSightOptions = {}): Promise<LineOfSightResult> {
     const result = await lineOfSight3D(this.viewer, from, to, opts, this.elevation);
-    if (opts.addToMap) this.addGeoJSON(result.features, { id: opts.id ?? 'cesium-los', name: opts.name ?? '通视分析' });
+    if (opts.addToMap) {
+      const id = String(opts.id ?? `cesium-los-${Date.now()}`);
+      const color = Cesium.Color.fromCssColorString(result.visible ? '#22c55e' : '#ef4444');
+      const sight = Cesium.Cartesian3.fromDegreesArrayHeights(
+        result.samples.flatMap((s) => [s.lng, s.lat, s.los + 2]),
+      );
+      const ground = Cesium.Cartesian3.fromDegreesArrayHeights(
+        result.samples.flatMap((s) => [s.lng, s.lat, s.terrain + 2]),
+      );
+      this.viewer.entities.add({
+        id: `${id}-sight`, name: '通视视线',
+        polyline: { positions: sight, width: 5, material: new Cesium.PolylineGlowMaterialProperty({ glowPower: 0.2, color }) },
+      });
+      this.viewer.entities.add({
+        id: `${id}-ground`, name: '地形起伏线',
+        polyline: { positions: ground, width: 3, material: Cesium.Color.fromCssColorString('#fbbf24') },
+      });
+      for (const [p, label, c] of [
+        [from, '观测点', '#38bdf8'],
+        [to, '目标点', '#a855f7'],
+        ...(result.blockedAt ? [[[result.blockedAt.lng, result.blockedAt.lat], '遮挡点', '#ef4444']] : []),
+      ] as Array<[LngLat, string, string]>) {
+        this.viewer.entities.add({
+          id: `${id}-${label}`, name: label,
+          position: toCartesian3(p, 4),
+          point: { pixelSize: 12, color: Cesium.Color.fromCssColorString(c), outlineColor: Cesium.Color.WHITE, outlineWidth: 2 },
+          label: { text: label, font: '12px sans-serif', fillColor: Cesium.Color.WHITE, showBackground: true, pixelOffset: new Cesium.Cartesian2(0, -16) },
+        });
+      }
+      return { ...result, layerId: id };
+    }
     return result;
   }
   async profile(wkt: GeoJsonInput, opts: ProfileOptions = {}): Promise<ProfileResult> {
     const sampler = opts.elevation ?? this.elevation ?? createSceneElevationSampler(this.viewer);
     const result = await computeProfile(normalizeGeometryInput(wkt), sampler, opts);
-    if (opts.addToMap) this.addGeoJSON(result.features, { id: opts.id ?? 'cesium-profile', name: opts.name ?? '剖面分析' });
+    if (opts.addToMap) {
+      const id = String(opts.id ?? `cesium-profile-${Date.now()}`);
+      this.viewer.entities.add({
+        id: `${id}-line`, name: '地形剖面线',
+        polyline: {
+          positions: Cesium.Cartesian3.fromDegreesArrayHeights(
+            result.points.flatMap((p) => [p.lng, p.lat, p.elevation + 3]),
+          ),
+          width: 6,
+          material: new Cesium.PolylineGlowMaterialProperty({
+            glowPower: 0.25, color: Cesium.Color.fromCssColorString('#22d3ee'),
+          }),
+        },
+      });
+      const first = result.points[0];
+      const last = result.points[result.points.length - 1];
+      if (first) {
+        this.viewer.entities.add({
+          id: `${id}-start`, name: '剖面起点', position: toCartesian3([first.lng, first.lat], first.elevation + 3),
+          point: { pixelSize: 10, color: Cesium.Color.fromCssColorString('#22c55e'), outlineColor: Cesium.Color.WHITE, outlineWidth: 2 },
+          label: { text: `起点 ${first.elevation.toFixed(0)}m`, font: '12px sans-serif', showBackground: true, fillColor: Cesium.Color.WHITE, pixelOffset: new Cesium.Cartesian2(0, -16) },
+        });
+      }
+      if (last) {
+        this.viewer.entities.add({
+          id: `${id}-end`, name: '剖面终点', position: toCartesian3([last.lng, last.lat], last.elevation + 3),
+          point: { pixelSize: 10, color: Cesium.Color.fromCssColorString('#f97316'), outlineColor: Cesium.Color.WHITE, outlineWidth: 2 },
+          label: { text: `终点 ${last.elevation.toFixed(0)}m`, font: '12px sans-serif', showBackground: true, fillColor: Cesium.Color.WHITE, pixelOffset: new Cesium.Cartesian2(0, -16) },
+        });
+      }
+      return { ...result, layerId: id };
+    }
     return result;
   }
   async floodSimulate(wkt: GeoJsonInput, height: number, opts: FloodOptions = {}): Promise<FloodResult> {
@@ -1081,36 +1188,78 @@ export class CesiumEngine {
   }
 
   // ---------- 三维特色能力 ----------
+  /** 渲染 DEM 高程分带地形面，便于在椭球地球上直观看到地形起伏 */
+  addTerrainMesh(
+    sampler: ElevationSampler,
+    bounds: Bounds,
+    opts: { id?: string; cols?: number; rows?: number; opacity?: number; minHeight?: number; maxHeight?: number } = {},
+  ): { id: string; remove(): void } {
+    const id = String(opts.id ?? `terrain-mesh-${Date.now()}`);
+    this.analysisMeshes.get(id)?.remove();
+    const handle = createTerrainMesh(this.viewer, sampler, bounds, opts);
+    this.analysisMeshes.set(id, handle);
+    return { id, remove: () => this.removeAnalysisMesh(id) };
+  }
+
+  removeAnalysisMesh(id: string): boolean {
+    const handle = this.analysisMeshes.get(id);
+    if (!handle) return false;
+    handle.remove();
+    this.analysisMeshes.delete(id);
+    return true;
+  }
+
   viewshed(origin: LngLat, opts: ViewshedOptions = {}): ViewshedResult {
     const result = computeViewshed3D(this.viewer, origin, opts, this.elevation);
-    if (opts.addToMap !== false && result.visibleHull.length >= 3) {
-      const ring = [...result.visibleHull, result.visibleHull[0]].map((p) => [p[0], p[1]]);
-      const id = `cesium-viewshed-${Date.now()}`;
-      this.viewer.entities.add({
-        id,
-        name: '可视域',
-        polygon: {
-          hierarchy: new Cesium.PolygonHierarchy(Cesium.Cartesian3.fromDegreesArray(ring.flat())),
-          material: Cesium.Color.fromCssColorString(opts.color ?? '#2ed573').withAlpha(0.4),
-          outline: true,
-          outlineColor: Cesium.Color.fromCssColorString('#2ed573'),
-          height: 0,
-        },
-      });
+    if (opts.addToMap !== false) {
+      const id = String(opts.id ?? `cesium-viewshed-${Date.now()}`);
+      const color = opts.color ?? '#2ed573';
+      this.analysisMeshes.get(id)?.remove();
+      this.analysisMeshes.set(id, createViewshedMesh(this.viewer, result.cells, result.cellSize, color));
+      const oldHull = this.viewer.entities.getById(`${id}-hull`);
+      if (oldHull) this.viewer.entities.remove(oldHull);
+      if (result.visibleHull.length >= 3) {
+        const ring = [...result.visibleHull, result.visibleHull[0]].map((p) => [p[0], p[1]]);
+        this.viewer.entities.add({
+          id: `${id}-hull`,
+          name: '可视域边界',
+          polyline: {
+            positions: Cesium.Cartesian3.fromDegreesArray(ring.flat()),
+            width: 2,
+            material: Cesium.Color.fromCssColorString(color).withAlpha(0.9),
+          },
+        });
+      }
       return { ...result, layerId: id };
     }
     return result;
   }
 
   cutFillVolume(bounds: Bounds, opts: CutFillVolumeOptions): CutFillVolumeResult {
-    return computeCutFillVolume3D(this.viewer, bounds, opts, this.elevation);
+    const result = computeCutFillVolume3D(this.viewer, bounds, opts, this.elevation);
+    if (opts.addToMap) {
+      const id = String(opts.id ?? `cesium-cutfill-${Date.now()}`);
+      const sampler = opts.elevation ?? this.elevation ?? createSceneElevationSampler(this.viewer);
+      const designOpt = opts.designHeight;
+      const design = typeof designOpt === 'number'
+        ? designOpt
+        : (r: number) => designOpt.start + (designOpt.end - designOpt.start) * r;
+      this.analysisMeshes.get(id)?.remove();
+      this.analysisMeshes.set(id, createCutFillMesh(this.viewer, bounds, design, sampler, {
+        opacity: 0.65,
+      }));
+      return { ...result, layerId: id };
+    }
+    return result;
   }
 
   setClippingPlanes(opts: CesiumClippingPlanesOptions): number {
+    this.clearFlood?.(opts.layerId);
     return applyClippingPlanes(this.layers.getAll(), opts);
   }
 
   clearClippingPlanes(layerId?: string): number {
+    this.clearFlood?.(layerId);
     return clearClippingPlanes(this.layers.getAll(), layerId);
   }
 
@@ -1129,6 +1278,8 @@ export class CesiumEngine {
     if (this.moveEndTimer) clearTimeout(this.moveEndTimer);
     this.timeline?.remove();
     this.destroyExtras();
+    for (const handle of this.analysisMeshes.values()) handle.remove();
+    this.analysisMeshes.clear();
     this.effects.destroy();
     this.interaction.destroy();
     this.bus.clear();

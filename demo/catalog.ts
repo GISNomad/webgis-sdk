@@ -3,10 +3,8 @@
  * 说明：source 为唯一事实来源——默认运行与「运行代码」均直接执行它；每段源码自包含，可独立编辑与复制
  */
 
-import MOCK_VIEWPORT_SRC from './mock-viewport-timeline.js?raw';
-
-/** 去掉模块导出关键字，使演示数据源可内联进自包含示例源码 */
-const MOCK_VIEWPORT_BODY = MOCK_VIEWPORT_SRC.replace(/^export /gm, '');
+import { MOCK_VIEWPORT_BODY } from './mock-viewport-body';
+import { CESIUM_EXTRA_CATEGORIES, CESIUM_EXTRA_EXAMPLES } from './cesium-extra';
 
 export interface ExampleCategory {
   id: string;
@@ -28,6 +26,9 @@ export interface ExampleItem {
   source: string;
 }
 
+const CESIUM_EXTRA_CATEGORY_MAP = new Map(CESIUM_EXTRA_CATEGORIES.map((c) => [c.id, c]));
+const extraCat = (id: string): ExampleCategory => CESIUM_EXTRA_CATEGORY_MAP.get(id)!;
+
 export const CATEGORIES: ExampleCategory[] = [
   // OpenLayers 2D 引擎
   { id: 'start', engine: 'ol', name: '快速入门 · 页面壳', icon: '壳', desc: 'createMapPage 配置化创建页面，无需手写 DOM/样式/事件' },
@@ -40,10 +41,15 @@ export const CATEGORIES: ExampleCategory[] = [
   { id: 'effects', engine: 'ol', name: '纹理与动效', icon: '效', desc: '图案填充、沿线图片、流动线、脉冲点、飞线、雷达与水波' },
   { id: 'extensions', engine: 'ol', name: '交互与扩展', icon: '拓', desc: '悬停提示、右键菜单、选择编辑吸附、Three.js 三维、deck.gl 大数据' },
   // Cesium 3D 引擎
-  { id: 'cesium-start', engine: 'cesium', name: '三维场景与底图', icon: '三', desc: '按需引入 Cesium 引擎、天地图底图切换、三维视图与相机控制' },
-  { id: 'cesium-layers', engine: 'cesium', name: '三维图层与服务', icon: '层', desc: '3D Tiles / I3S / Terrain / 影像 / 矢量 / WKT 快视图与裁剪压平' },
-  { id: 'cesium-analysis', engine: 'cesium', name: '三维分析', icon: '析', desc: '通视、可视域、挖填方、地形剖面与三维量测' },
-  { id: 'cesium-effects', engine: 'cesium', name: '三维动效与编排', icon: '效', desc: '飞线、脉冲、雷达、流动线、水波、时间轴与导出' },
+  { id: 'cesium-start', engine: 'cesium', name: '三维场景与页面壳', icon: '壳', desc: '按需引入 Cesium 引擎、配置化页面壳、天地图底图切换与相机控制' },
+  extraCat('cesium-data'),
+  { id: 'cesium-analysis', engine: 'cesium', name: '空间分析与专题图', icon: '析', desc: '缓冲、布尔、空间查询、通视、可视域、挖填方与专题图' },
+  { id: 'cesium-layers', engine: 'cesium', name: '三维图层与图层操作', icon: '层', desc: '3D Tiles / I3S / Terrain / 专题图 / 图层样式规则与服务' },
+  extraCat('cesium-composition'),
+  extraCat('cesium-time-view'),
+  extraCat('cesium-services'),
+  { id: 'cesium-effects', engine: 'cesium', name: '纹理与动效', icon: '效', desc: '飞线、脉冲、雷达、流动线、水波、图案填充与精灵动画' },
+  extraCat('cesium-extensions'),
 ];
 
 export const CATEGORIES_BY_ENGINE: Record<string, ExampleCategory[]> = {
@@ -103,7 +109,7 @@ const DEMO_OVERLAY_SRC = `const overlay = {
   }],
 };`;
 
-export const EXAMPLES: ExampleItem[] = [
+const OL_EXAMPLES: ExampleItem[] = [
   // ---------- 快速入门 ----------
   C('page-standard', 'start', '标准配置页面',
     '一行 createMapPage 生成完整地图页：工具条、状态栏、图层树、弹窗与坐标显示全部配置化。',
@@ -1583,35 +1589,59 @@ const page = createCesiumMapPage('#map-root', {
 setPage(page);
 const map = page.map;
 // 底图由页面壳默认加载在线天地图，左上角下拉可切换
-map.setElevationProvider(createSyntheticElevation({
-  baseElevation: 120, amplitude: 420, center: [116.39, 39.90], peakRadius: 0.045,
-}));
+const dem = createSyntheticElevation({ baseElevation: 120, amplitude: 420, center: [116.39, 39.90], peakRadius: 0.045 });
+map.setElevationProvider(dem);
+// 把 DEM 渲染为高程分带三维地形面，山体起伏在地球上直接可见
+map.addTerrainMesh(dem, [116.34, 39.86, 116.46, 39.96], { id: 'synthetic-dem', cols: 44, rows: 32 });
+map.flyTo([116.395, 39.90], { height: 13000, pitch: -45 });
 const bar = document.getElementById('r-controls');
 const info = document.createElement('div');
 info.style.cssText = 'padding:4px 8px;background:#0f172add;color:#fff;font-size:12px;margin-bottom:4px;'; bar.appendChild(info);
+const chart = document.createElement('canvas');
+chart.width = 300; chart.height = 110;
+chart.style.cssText = 'background:#0f172add;border:1px solid #334155;border-radius:6px;margin-bottom:4px;display:none;';
+bar.appendChild(chart);
 const btn = (text, fn) => { const b = document.createElement('button'); b.className = 'g-btn'; b.textContent = text; b.onclick = fn; bar.appendChild(b); };
 btn('三维通视', async () => {
-  const r = await map.lineOfSight([116.36, 39.89], [116.43, 39.92], { observerHeight: 20, targetHeight: 10 });
+  const r = await map.lineOfSight([116.36, 39.89], [116.43, 39.92], { observerHeight: 20, targetHeight: 10, addToMap: true });
   info.textContent = '通视：' + (r.visible ? '可见' : '遮挡 ' + r.maxBlockage.toFixed(1) + ' m') + '，距离 ' + (r.distanceMeters / 1000).toFixed(2) + ' km';
   log('通视结果', r.visible, r.maxBlockage);
 });
 btn('可视域', () => {
-  const r = map.viewshed([116.39, 39.90], { radius: 3200, cellSize: 80, addToMap: true });
+  const r = map.viewshed([116.39, 39.90], { radius: 3200, cellSize: 60, eyeHeight: 60, addToMap: true });
   info.textContent = '可视域：' + r.visibleCount + '/' + r.totalCount + ' 网格可见，最远 ' + r.maxRange.toFixed(0) + ' m';
   log('可视域', r.visibleCount, r.totalCount);
 });
 btn('挖填方量', () => {
-  const r = map.cutFillVolume([116.37, 39.88, 116.42, 39.92], { designHeight: 320, sampleSpacing: 40 });
-  info.textContent = '挖方 ' + r.cutVolume.toFixed(0) + ' m³ / 填方 ' + r.fillVolume.toFixed(0) + ' m³';
+  const r = map.cutFillVolume([116.37, 39.88, 116.42, 39.92], { designHeight: 650, sampleSpacing: 40, addToMap: true });
+  info.textContent = '红=挖方 ' + r.cutVolume.toFixed(0) + ' m³ / 绿=填方 ' + r.fillVolume.toFixed(0) + ' m³';
   log('方量结果', r);
 });
 btn('地形剖面', async () => {
-  const r = await map.profile('LINESTRING(116.35 39.90, 116.44 39.90)');
+  const r = await map.profile('LINESTRING(116.35 39.90, 116.44 39.90)', { addToMap: true });
   info.textContent = '剖面：最高 ' + r.maxElevation.toFixed(0) + ' m，最低 ' + r.minElevation.toFixed(0) + ' m';
+  const ctx = chart.getContext('2d');
+  if (ctx) {
+    const w = chart.width, h = chart.height, pad = 18;
+    const lo = r.minElevation - 20, hi = r.maxElevation + 20;
+    ctx.clearRect(0, 0, w, h);
+    ctx.strokeStyle = '#334155'; ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.moveTo(pad, h - pad); ctx.lineTo(w - pad, h - pad); ctx.stroke();
+    ctx.fillStyle = '#94a3b8'; ctx.font = '10px sans-serif';
+    ctx.fillText('剖面高程 ' + r.minElevation.toFixed(0) + '–' + r.maxElevation.toFixed(0) + ' m', pad, 12);
+    ctx.strokeStyle = '#22d3ee'; ctx.lineWidth = 2; ctx.beginPath();
+    r.points.forEach((p, i) => {
+      const x = pad + (i / Math.max(1, r.points.length - 1)) * (w - 2 * pad);
+      const y = h - pad - ((p.elevation - lo) / (hi - lo)) * (h - 2 * pad - 14);
+      if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+    });
+    ctx.stroke();
+    chart.style.display = 'block';
+  }
   log('剖面结果', r.lengthMeters, r.maxElevation);
 });
 btn('雷达扫描', () => { map.addRadarScan(116.39, 39.90, { radius: 70, color: '#22c55e' }); info.textContent = '雷达扫描已启动'; });
-console.log('三维分析就绪，已注入合成 DEM');`,
+console.log('三维分析就绪，已注入合成 DEM 并渲染高程地形面');`,
     '内置合成 DEM 可直接跑通三维通视、可视域、挖填方与剖面；业务中通过 setElevationProvider 注入真实地形或 3D Tiles 场景高程。'),
 
   C('cesium-thematic', 'cesium-layers', 'Cesium 专题图与图层控制',
@@ -1633,10 +1663,10 @@ for (let i = 0; i < 120; i++) {
   const r = 0.006 + (i % 20) * 0.0016;
   pts.push([116.397 + Math.cos(a) * r, 39.908 + Math.sin(a) * r * 0.75, 10 + (i % 10) * 9]);
 }
-const heat = map.addHeatmap(pts, { name: '热力密度', radius: 14, blur: 8 });
+const heat = map.addHeatmap(pts, { name: '热力密度', radius: 28, blur: 16, intensity: 1.15 });
 const cluster = map.addCluster(pts, { name: '点聚合', distance: 45, radius: 7 });
-const grid = map.addGridStat([116.36, 39.88, 116.44, 39.94], 0.012, pts, { name: '网格统计' });
-const hex = map.addHexbin(pts, { name: '六边形聚合', radius: 700 });
+const grid = map.addGridStat([116.33, 39.85, 116.47, 39.96], 1600, pts, { name: '网格统计' });
+const hex = map.addHexbin(pts, { name: '六边形聚合', radius: 900 });
 const regions = { type: 'FeatureCollection', features: [
   { type: 'Feature', properties: { value: 82 }, geometry: { type: 'Polygon', coordinates: [[[116.37, 39.89], [116.40, 39.89], [116.40, 39.92], [116.37, 39.92], [116.37, 39.89]]] } },
   { type: 'Feature', properties: { value: 35 }, geometry: { type: 'Polygon', coordinates: [[[116.40, 39.89], [116.43, 39.89], [116.43, 39.92], [116.40, 39.92], [116.40, 39.89]]] } },
@@ -1647,10 +1677,16 @@ const bar = document.getElementById('r-controls');
 const info = document.createElement('div');
 info.style.cssText = 'padding:4px 8px;background:#0f172add;color:#fff;font-size:12px;margin-bottom:4px;'; bar.appendChild(info);
 const btn = (text, fn) => { const b = document.createElement('button'); b.className = 'g-btn'; b.textContent = text; b.onclick = fn; bar.appendChild(b); };
-for (const [label, h] of [['热力图', heat], ['点聚合', cluster], ['网格统计', grid], ['六边形', hex], ['分级填色', choro]]) {
-  btn(label + ' 图例', () => { info.textContent = label + '：' + h.legend.map((x) => x.label).join(' / '); log(label + ' 图例', h.legend); });
+// 多个专题同屏会互相遮挡，默认单选切换，点「全部叠加」再看组合效果
+const themes = { 热力图: heat, 点聚合: cluster, 网格统计: grid, 六边形: hex, 分级填色: choro };
+function showTheme(key) {
+  for (const [label, h] of Object.entries(themes)) map.setLayerVisible(String(h.id), key === 'all' || label === key);
+  info.textContent = key === 'all' ? '全部专题已叠加' : (key + '：' + themes[key].legend.map((x) => x.label).join(' / '));
 }
-btn('过滤聚合图层', () => { map.setLayerFilter(String(cluster.id), (props) => Number(props.value ?? 1) > 40); info.textContent = '已按高值过滤点聚合'; });
+for (const label of Object.keys(themes)) btn(label, () => showTheme(label));
+btn('全部叠加', () => showTheme('all'));
+showTheme('热力图');
+btn('过滤聚合图层', () => { map.setLayerFilter(String(cluster.id), (props) => Number(props.value ?? 1) > 40); showTheme('点聚合'); info.textContent = '已按高值过滤点聚合：' + info.textContent; });
 btn('锁定热力层', () => { map.lockLayer(String(heat.id)); info.textContent = '热力层已锁定，图层面板不可删除'; });
 console.log('专题图就绪，图例项：', [heat, cluster, grid, hex, choro].map((h) => h.legend.length).join(','));`,
     '全部数据为内置模拟点集，不依赖外部服务；每个专题图返回 legend 并写入图层记录，右侧图层面板可直接控制显隐。'),
@@ -1732,9 +1768,31 @@ btn('暂停 / 恢复纹理', () => { pattern.paused ? pattern.resume() : pattern
 let viewLocked = false;
 btn('锁定 / 解锁视图', () => { viewLocked = !viewLocked; if (viewLocked) map.lockView(); else map.unlockView(); info.textContent = viewLocked ? '视图已锁定' : '视图已解锁'; });
 btn('视图回退', () => { if (history.canBack()) { history.back(); info.textContent = '已回退到上一视图'; } else info.textContent = '暂无可回退视图'; });
-btn('导出当前帧', async () => { const blob = await map.exportImage({ format: 'image/png', autoDownload: false }); info.textContent = '当前帧 ' + (blob.size / 1024).toFixed(1) + ' KB'; });
+const out = document.createElement('div');
+out.style.cssText = 'background:#0f172add;color:#fff;font-size:11px;padding:6px;max-height:150px;overflow:auto;width:132px;';
+bar.appendChild(out);
+btn('导出当前帧', async () => {
+  const blob = await map.exportImage({ format: 'image/png', autoDownload: false });
+  const url = URL.createObjectURL(blob);
+  out.innerHTML = '';
+  const img = document.createElement('img');
+  img.src = url;
+  img.style.cssText = 'width:120px;height:80px;object-fit:cover;border:1px solid #38bdf8;display:block;';
+  const a = document.createElement('a');
+  a.href = url; a.download = 'cesium-current-frame.png'; a.textContent = '当前帧 ' + (blob.size / 1024).toFixed(1) + ' KB，点击下载';
+  a.style.cssText = 'display:block;color:#7dd3fc;margin-top:4px;';
+  out.appendChild(img); out.appendChild(a);
+  info.textContent = '当前帧已导出，左侧可见缩略图';
+});
 console.log('纹理动效与时间轴就绪');`,
     '动效句柄统一实现 pause / resume / stop；移动要素通过时间轴插值更新 Entity 位置，导出当前帧不触发自动下载。'),
+];
+
+const CATEGORY_ORDER = new Map(CATEGORIES.map((c, i) => [c.id, i]));
+export const EXAMPLES: ExampleItem[] = [
+  ...OL_EXAMPLES.filter((e) => e.engine === 'ol'),
+  ...[...OL_EXAMPLES.filter((e) => e.engine === 'cesium'), ...CESIUM_EXTRA_EXAMPLES]
+    .sort((a, b) => (CATEGORY_ORDER.get(a.category) ?? 0) - (CATEGORY_ORDER.get(b.category) ?? 0)),
 ];
 
 export const EXAMPLE_MAP = new Map(EXAMPLES.map((e) => [e.id, e]));

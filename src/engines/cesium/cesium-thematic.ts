@@ -13,7 +13,8 @@ import { SdkError } from '../../types/common';
 import type { CesiumEngine } from './cesium-engine';
 
 const DEFAULT_CHORO_COLORS = ['#eff3ff', '#bdd7e7', '#6baed6', '#3182bd', '#08519c'];
-const DEFAULT_HEAT_COLORS = ['rgba(0,0,255,0)', '#38bdf8', '#facc15', '#f97316', '#ef4444'];
+const DEFAULT_STAT_COLORS = ['#38bdf8', '#22c55e', '#facc15', '#f97316', '#ef4444'];
+const DEFAULT_HEAT_COLORS = ['#1d4ed8', '#06b6d4', '#22c55e', '#facc15', '#ef4444'];
 
 type ThematicHandle = ReturnType<CesiumEngine['addGeoJSON']> & { legend: LegendItem[] };
 
@@ -21,16 +22,30 @@ function toGeoJson(features: GeoJsonFeature[]): GeoJsonFeatureCollection {
   return { type: 'FeatureCollection', features };
 }
 
+/** 同时支持 #rgb / #rrggbb / rgb(...) / rgba(...) 色标解析 */
+function parseColorStop(s: string): [number, number, number, number] {
+  const text = s.trim();
+  if (text.startsWith('#')) {
+    const hex = text.slice(1);
+    if (hex.length === 3 || hex.length === 4) {
+      const n = [0, 1, 2, 3].map((i) => parseInt((hex[i] ?? 'f').repeat(2), 16));
+      return [n[0], n[1], n[2], (n[3] ?? 255) / 255];
+    }
+    if (hex.length === 6 || hex.length === 8) {
+      const n = [0, 2, 4, 6].map((i) => (i < hex.length ? parseInt(hex.slice(i, i + 2), 16) : 255));
+      return [n[0], n[1], n[2], n[3] / 255];
+    }
+  }
+  const m = text.match(/[\d.]+/g)?.map(Number) ?? [0, 0, 0, 1];
+  return [m[0] ?? 0, m[1] ?? 0, m[2] ?? 0, m[3] ?? 1];
+}
+
 function paletteColor(t: number, stops: readonly string[]): [number, number, number, number] {
   const x = Math.max(0, Math.min(1, t)) * (stops.length - 1);
   const i = Math.min(stops.length - 2, Math.floor(x));
   const f = x - i;
-  const parse = (s: string): [number, number, number, number] => {
-    const m = s.match(/[\d.]+/g)?.map(Number) ?? [0, 0, 0, 1];
-    return [m[0] ?? 0, m[1] ?? 0, m[2] ?? 0, m[3] ?? 1];
-  };
-  const a = parse(stops[i]);
-  const b = parse(stops[i + 1]);
+  const a = parseColorStop(stops[i]);
+  const b = parseColorStop(stops[i + 1]);
   return [
     Math.round(a[0] + (b[0] - a[0]) * f),
     Math.round(a[1] + (b[1] - a[1]) * f),
@@ -46,8 +61,9 @@ function createHeatmapImageryProvider(
 ): Cesium.ImageryProvider {
   const scheme = new Cesium.WebMercatorTilingScheme();
   const size = 256;
-  const radius = Math.max(6, opts.radius ?? 14);
-  const blur = Math.max(2, opts.blur ?? 10);
+  const radius = Math.max(8, opts.radius ?? 26);
+  const blur = Math.max(4, opts.blur ?? 16);
+  const intensity = Math.max(0.1, opts.intensity ?? 1);
   const gradient = opts.gradient?.length ? [...opts.gradient] : DEFAULT_HEAT_COLORS;
   const maxWeight = Math.max(1, ...points.map((p) => p.weight));
   const canvasForTile = (x: number, y: number, level: number): HTMLCanvasElement => {
@@ -73,8 +89,9 @@ function createHeatmapImageryProvider(
       const py = ((north - p.lat) / (north - south)) * size;
       const r = radius + blur;
       const g = actx.createRadialGradient(px, py, 0, px, py, r);
-      const intensity = Math.max(0.05, Math.min(1, p.weight / maxWeight));
-      g.addColorStop(0, `rgba(0,0,0,${intensity})`);
+      const peak = Math.max(0.05, Math.min(0.75, (0.28 + 0.42 * (p.weight / maxWeight)) * intensity));
+      g.addColorStop(0, `rgba(0,0,0,${peak})`);
+      g.addColorStop(0.55, `rgba(0,0,0,${peak * 0.35})`);
       g.addColorStop(1, 'rgba(0,0,0,0)');
       actx.fillStyle = g;
       actx.beginPath();
@@ -87,7 +104,9 @@ function createHeatmapImageryProvider(
       const a = data[i + 3] / 255;
       if (a <= 0.01) continue;
       const [r, g, b, oa] = paletteColor(a, gradient);
-      data[i] = r; data[i + 1] = g; data[i + 2] = b; data[i + 3] = Math.round(oa * a * 255);
+      const boost = Math.min(1, Math.pow(a, 0.85));
+      data[i] = r; data[i + 1] = g; data[i + 2] = b;
+      data[i + 3] = Math.round(Math.min(1, boost * oa) * 255);
     }
     ctx.putImageData(img, 0, 0);
     return canvas;
@@ -206,15 +225,16 @@ export function createCesiumThematic(engine: CesiumEngine) {
     addGridStat(bounds: Bounds, cellSize: number, data: ThematicPointInput, opts: GridStatOptions = {}): ThematicHandle {
       const id = String(opts.id ?? `gridstat-${Date.now()}`);
       const result = computeGridStat(bounds, cellSize, parseThematicPoints(data), opts);
-      const colors = opts.colors?.length ? [...opts.colors] : DEFAULT_CHORO_COLORS;
+      const colors = opts.colors?.length ? [...opts.colors] : DEFAULT_STAT_COLORS;
       const features: GeoJsonFeature[] = result.cells
         .filter((c) => c.count > 0)
         .map((c, i) => ({
           type: 'Feature', id: `${id}-${i}`,
           properties: {
             value: c.value, count: c.count, level: c.level,
-            fill: c.level < 0 ? '#e5e7eb' : colors[Math.min(c.level, colors.length - 1)],
-            stroke: opts.outlineColor ?? '#94a3b8', 'fill-opacity': opts.fillOpacity ?? 0.75,
+            fill: c.level < 0 ? '#94a3b8' : colors[Math.min(c.level, colors.length - 1)],
+            stroke: opts.outlineColor ?? '#0f172a', 'stroke-width': 1.5,
+            'fill-opacity': opts.fillOpacity ?? 0.85,
           },
           geometry: { type: 'Polygon', coordinates: [c.polygon] },
         }));
@@ -228,15 +248,16 @@ export function createCesiumThematic(engine: CesiumEngine) {
     addHexbin(data: ThematicPointInput, opts: HexbinOptions = {}): ThematicHandle {
       const id = String(opts.id ?? `hexbin-${Date.now()}`);
       const result = computeHexbin(parseThematicPoints(data), opts);
-      const colors = opts.colors?.length ? [...opts.colors] : DEFAULT_CHORO_COLORS;
+      const colors = opts.colors?.length ? [...opts.colors] : DEFAULT_STAT_COLORS;
       const features: GeoJsonFeature[] = result.cells
         .filter((c) => c.count > 0)
         .map((c, i) => ({
           type: 'Feature', id: `${id}-${i}`,
           properties: {
             value: c.value, count: c.count, level: c.level,
-            fill: c.level < 0 ? '#e5e7eb' : colors[Math.min(c.level, colors.length - 1)],
-            stroke: opts.outlineColor ?? '#94a3b8', 'fill-opacity': opts.fillOpacity ?? 0.8,
+            fill: c.level < 0 ? '#94a3b8' : colors[Math.min(c.level, colors.length - 1)],
+            stroke: opts.outlineColor ?? '#0f172a', 'stroke-width': 1.5,
+            'fill-opacity': opts.fillOpacity ?? 0.85,
           },
           geometry: { type: 'Polygon', coordinates: [c.polygon] },
         }));

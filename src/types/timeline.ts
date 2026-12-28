@@ -155,5 +155,7 @@ export interface MovingFeatureHandle {
 export interface ExportFramesOptions {
   format?: 'image/png' | 'image/jpeg';
   quality?: number;
+  /** 导出帧数；不传则按时间轴帧列表或时间跨度自动决定 */
+  count?: number;
   onProgress?: (done: number, total: number) => void;
 }
