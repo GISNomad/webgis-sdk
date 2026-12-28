@@ -29,7 +29,8 @@ function inline(value: string): string {
     .replace(/`([^`]+)`/g, '<code>$1</code>')
     .replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, (_all, label: string, href: string) => `<a href="${href}" target="_blank" rel="noreferrer">${label}</a>`)
     .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
-    .replace(/__([^_]+)__/g, '<strong>$1</strong>');
+    .replace(/__([^_]+)__/g, '<strong>$1</strong>')
+    .replace(/\\\|/g, '|');
 }
 
 function slug(value: string): string {
@@ -40,7 +41,7 @@ function slug(value: string): string {
 }
 
 function cells(line: string): string[] {
-  return line.trim().replace(/^\|/, '').replace(/\|$/, '').split('|').map(cell => cell.trim());
+  return line.trim().replace(/^\|/, '').replace(/\|$/, '').split(/(?<!\\)\|/).map(cell => cell.trim());
 }
 
 function renderMarkdown(markdown: string): string {

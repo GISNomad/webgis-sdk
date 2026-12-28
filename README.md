@@ -3,7 +3,7 @@
 WebGIS 前端 SDK 能力 API（规格 + TypeScript 契约 + OpenLayers 样例实现）
 
 - 能力规格：[`webgis-sdk-api-spec-v3.md`](./webgis-sdk-api-spec-v3.md)（196 项，去重合并版）
-- 已落地 API 文档：[`docs/sdk-api.md`](./docs/sdk-api.md)（页面壳、样式 Schema 与全量 196 项 API，OL 引擎实际落地）
+- API 文档：[`docs/sdk-api.md`](./docs/sdk-api.md)（OpenLayers 2D 引擎）与 [`docs/api/cesium.md`](./docs/api/cesium.md)（Cesium 3D 引擎，独立完整，可直接查阅）
 - 旧版 OL2 SDK（`ATGis.RSP`）迁移：[`docs/migration-from-ol2.md`](./docs/migration-from-ol2.md)（静态 WKT 工具、Map 方法、事件总线、控件与插件逐项对照，含 WKT 快视图贴图与绘制标绘迁移示例）
 - 视口驱动大数据量时间轴设计：[`docs/viewport-timeline-plan.md`](./docs/viewport-timeline-plan.md)（`createViewportTimeline` 契约、注册式过滤、两阶段加载与业务接入方式）
 - 在线制图出图：`createMapComposer`（参考 ol-ext PrintDialog 的幅面/比例尺/图例/指北针/经纬网/水印，实时预览与 PNG/JPEG/PDF 导出，示例 `example.html?demo=map-composer`）
@@ -70,7 +70,7 @@ const png: Blob = await map.exportImage({ autoDownload: false });
 | `webgis-sdk/three` | `ThreeGeoExtension` / `DeckLayerExtension` 与点云解析；导入即自动注册到引擎 | `npm i three @deck.gl/core @deck.gl/layers @deck.gl/geo-layers @deck.gl/aggregation-layers` |
 | `webgis-sdk/cesium` | Cesium 三维引擎，返回与 `createMapPage` 同构的 `MapPage`，复用页面壳/工具条/图层树；含三维通视、可视域、挖填方、3D Tiles 裁剪面与三维动效 | `npm i cesium` |
 
-`three`、`@deck.gl/*`、`cesium`、`echarts` 均声明为 **optional peerDependency**，仅装 `webgis-sdk` 时不会进入宿主 `node_modules`；使用三维扩展时先 `import 'webgis-sdk/three'` 注册，再调用 `page.map.initThreeScene` 等 API。ECharts 联动安装 `npm i echarts` 后调用 `await page.map.addEchartsLayer(option)` 即可（OL / Cesium 同契约，详见 `docs/sdk-api.md` 第 15.8 节与 `docs/api/cesium.md`）。
+`three`、`@deck.gl/*`、`cesium`、`echarts` 均声明为 **optional peerDependency**，仅装 `webgis-sdk` 时不会进入宿主 `node_modules`；使用三维扩展时先 `import 'webgis-sdk/three'` 注册，再调用 `page.map.initThreeScene` 等 API。ECharts 联动安装 `npm i echarts` 后调用 `await page.map.addEchartsLayer(option)` 即可（2D 用法见 `docs/sdk-api.md` 第 15.8 节，三维用法见 `docs/api/cesium.md` 第 15.6 节）。
 
 Cesium 三维引擎按需用法（静态资源由宿主配置 `CESIUM_BASE_URL`）：
 

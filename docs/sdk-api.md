@@ -1,28 +1,27 @@
-# WebGIS 前端 SDK API 文档（v3 · OpenLayers 样例实现）
+# WebGIS 前端 SDK API 文档（OpenLayers 2D 引擎）
 
-> 对应规格：`webgis-sdk-api-spec-v3.md`；类型定义：`src/types/*.ts`；实现引擎：OpenLayers 10.x。
-> 本文描述**已落地可运行**的接口。v3 规格中的 196 项为全量能力清单，本实现优先打通「页面壳 + 样式契约 + 服务加载 + 对比编排」核心闭环，未实现项在文末实现矩阵中明确标注。
+入口 `webgis-sdk/ol`（也是 `webgis-sdk` 默认入口），实现依赖 OpenLayers 10.x，类型定义见 `src/types/*.ts`。下面按配置、样式、接口分类和专题细节的顺序说明，可直接查用。
 
 ---
 
 ## 1. 架构与边界
 
 ```
-┌─────────────────────────────────────────────────────────────┐
-│ 业务代码  createMapPage(container, config)                   │
-├──────────────────────────┬──────────────────────────────────┤
-│ shell/*  纯 DOM 应用壳    │ MapPage.map  完整命令式引擎 API    │
-│ 工具条/状态栏/面板/主题   │ ↑ 继承 ShellCapabilityContract    │
-├──────────────────────────┴──────────────────────────────────┤
-│ shared/*  StyleResolver / coord-transform（零引擎依赖）      │
-├─────────────────────────────────────────────────────────────┤
-│ engines/ol  OlEngine + ol-style（唯一已落地引擎）             │
-└─────────────────────────────────────────────────────────────┘
+┌────────────────────────────────────────────────────────────────────┐
+│ 业务代码  createMapPage(container, config)                        │
+├──────────────────────────────┬──────────────────────────────────────┤
+│ shell/*  纯 DOM 应用壳       │ MapPage.map  完整命令式引擎 API     │
+│ 工具条/状态栏/面板/主题      │ ↑ 继承 ShellCapabilityContract      │
+├──────────────────────────────┴──────────────────────────────────────┤
+│ shared/*  StyleResolver / coord-transform（零引擎依赖）           │
+├────────────────────────────────────────────────────────────────────┤
+│ engines/ol  OlEngine + ol-style（OpenLayers 引擎）                │
+└────────────────────────────────────────────────────────────────────┘
 ```
 
-- **不做跨引擎统一抽象层**：`ShellCapabilityContract` 只是 `shell/*` 使用的最小能力签名，不封装 OL 对象；业务需要深度定制时直接用 `page.map.xxx` 降级到命令式 API。
-- **依赖铁律**：`shared/*`、`shell/*`、`types/*` 零引擎依赖；`engines/ol` 依赖 `shared/*` 与 `types/*`，不依赖 `shell/*`。
-- **契约适用范围**：本页仅描述 `engine: 'ol'`（OpenLayers 2D 引擎）；Cesium 3D 引擎 API 独立见 `docs/api/cesium.md` 并通过文档页顶部引擎下拉切换。`leaflet / maplibre` 尚未实现，传入时抛 `CAPABILITY_UNSUPPORTED`。
+- 没有跨引擎抽象层：`ShellCapabilityContract` 只是 `shell/*` 用到的一组最小方法签名，不包装 OL 对象；需要深度定制时直接用 `page.map.xxx` 调底层 API。
+- 依赖方向：`shared/*`、`shell/*`、`types/*` 不依赖具体地图引擎；`engines/ol` 依赖 `shared/*` 和 `types/*`，不依赖 `shell/*`。
+- 本页只讲 `engine: 'ol'`。三维引擎单独成册，见 `docs/api/cesium.md`，两份文档各自完整。`leaflet / maplibre` 尚未实现，传入时抛 `CAPABILITY_UNSUPPORTED`。
 
 ---
 
@@ -101,7 +100,7 @@ registerTool({
 
 | 字段 | 类型 | 默认 | 说明 |
 |---|---|---|---|
-| `engine` | `'ol' \| 'cesium' \| 'leaflet' \| 'maplibre'` | 必填 | 显式选择引擎；本页仅覆盖 `'ol'`，`'cesium'` 见独立 Cesium API 文档 |
+| `engine` | `'ol' \| 'cesium' \| 'leaflet' \| 'maplibre'` | 必填 | 本页使用 `'ol'`；`'cesium'` 见 `docs/api/cesium.md` |
 | `preset` | `'blank' \| 'standard' \| 'analysis' \| 'dashboard'` | `'standard'` | 预设工具条/状态栏/面板 |
 | `view` | `ViewConfig` | 北京 `[116.397, 39.908]` / zoom 10 | `center / zoom / bounds / minZoom / maxZoom / projection` |
 | `basemap` | `BasemapConfig` | — | 底图选项与切换器；`options[].def` 为 `LayerDef` |
@@ -615,7 +614,7 @@ createMapPage('#map-root', {
 
 `SdkError` 携带 `code / message / cause / context`，便于埋点与自动降级。
 
-### 9.2 OL 样例实现矩阵
+### 9.2 OL 引擎实现矩阵
 
 | 类别 | 已实现 | 预留/未实现 |
 |---|---|---|
@@ -636,7 +635,7 @@ createMapPage('#map-root', {
 | WKT 工具 | `transformWkt`、`getWktBounds`、`getWktPoints`、`getWktArea`、`getWktLength` | — |
 | 导出 | `exportImage`、`exportPdf`、`printMap`、`toGeoJSON`、`toWkt`、`toKml`、`getFeaturesInExtent`、`serializeState`、`restoreState` | — |
 | 样式 | `SimpleStyleSpec`、`LayerStyleSpec` 子集、表达式求值、OL 样式映射、命名图标精灵（`sprite://`）、线性/径向渐变填充、程序化与图片图案填充 | — |
-| 引擎划分 | 本页仅覆盖 `webgis-sdk/ol`（默认入口）与 OL 上的 `webgis-sdk/three` 扩展；Cesium 3D 引擎独立见 `docs/api/cesium.md` | Leaflet / MapLibre 引擎按契约后续接入 |
+| 引擎划分 | 本页覆盖 `webgis-sdk/ol`（默认入口）与 OL 上的 `webgis-sdk/three` 扩展；三维 API 见 `docs/api/cesium.md` | Leaflet / MapLibre 尚未实现 |
 
 ---
 
@@ -772,27 +771,27 @@ page.map.restoreState(snapshot);               // 恢复视图与图层显隐/�
 | `tests/interaction-and-shell.test.ts` | 悬停提示、右键菜单、选择模式、顶点编辑、捕捉吸附、绘制工具与图层树拖拽排序 |
 | `tests/viewport-timeline.test.ts` | 视口时间轴纯逻辑 20 项（归一化、粒度自适应、桶聚合、显著变化、虚拟窗口、LRU、缓存键、播放序列与高密度自适应布局） |
 
-测试不仅防止回归，也是 v3「通过测试才允许宣称支持」的契约锁：第二引擎接入时复用 `contracts.test.ts` 的能力矩阵即可验证一致性。
+测试同时用于回归和接口约束：改动 `MapEngineApi` 时先跑 `contracts.test.ts` 里的能力矩阵。
 
 ---
 
 ## 13. 数据解析、空间分析与图层能力
 
-按「数据进得来 → 点得中标得出 → 可查询可分析可着色」的依赖顺序推进：
+相关代码分布：
 
-- **数据解析与上图**：见 §5.7，新增 `src/types/data.ts`、`src/shared/data-parsers.ts`、`src/engines/ol/ol-data.ts`、`src/engines/ol/xml-fallback.ts`。
+- **数据解析与上图**：见 §5.7，代码在 `src/types/data.ts`、`src/shared/data-parsers.ts`、`src/engines/ol/ol-data.ts`、`src/engines/ol/xml-fallback.ts`。
 - **空间分析、专题图与图层操作**：
- - 纯逻辑：`src/shared/geometry-analysis.ts`（基于 `@turf/*` 按需包的缓冲、布尔运算、相交判定、最近要素）；
- - 引擎桥接：`src/engines/ol/ol-analysis.ts`（WKT/GeoJSON/EPSG:4326↔3857 转换）；
- - 类型契约：`src/types/analysis.ts`；
- - OL 引擎：`src/engines/ol/ol-engine.ts` 新增 28 个方法，并修补 OL `VectorSource.forEachFeature` 回调返回 truthy 会提前中断遍历的隐患。
-- **Demo 入口**：`index.html` / `demo/main.ts` 新增「D 几何分析 / E 专题图 / J 图层操作」按钮行，一键查看缓冲上图、空间查询、热力/聚合/分级填色、单要素样式/过滤/锁定/图层组效果。
+ - 纯逻辑：`src/shared/geometry-analysis.ts`（缓冲、布尔运算、相交判定、最近要素，按需依赖 `@turf/*`）；
+ - 引擎桥接：`src/engines/ol/ol-analysis.ts`（WKT/GeoJSON、EPSG:4326↔3857 转换）；
+ - 类型定义：`src/types/analysis.ts`；
+ - OL 实现：`src/engines/ol/ol-engine.ts` 的 28 个分析方法；另外修掉了 OL `VectorSource.forEachFeature` 回调返回 truthy 会提前终止遍历的坑。
+- **Demo 入口**：`index.html` / `demo/main.ts` 的「D 几何分析 / E 专题图 / J 图层操作」按钮行，可看缓冲上图、空间查询、热力/聚合/分级填色、单要素样式、过滤、锁定和图层组。
 
 ---
 
 ## 14. 导出、时间轴、编排与视图能力
 
-按「时间维 → 多视图编排 → 导出闭环与定位视图」推进，完成后相关能力全部落地。
+导出、时间轴、编排和视图相关的代码位置如下。
 
 ### 14.1 导出与反导
 
@@ -977,13 +976,13 @@ await composer.exportBlob('pdf'); // 'png' | 'jpeg' | 'pdf'
 
 ### 15.6 引擎 API 分离说明
 
-本页仅描述 **OpenLayers 2D 引擎**（`engine: 'ol'`）。Cesium 3D 引擎的独立 API 见 [`docs/api/cesium.md`](api/cesium.md)，示例中心与 API 文档页顶部横向标头均提供引擎下拉切换，其它引擎后续按同一模式独立成册。
+本页只讲 **OpenLayers 2D 引擎**（`engine: 'ol'`）。三维引擎的完整 API 见 [`docs/api/cesium.md`](api/cesium.md)，示例中心和文档页顶部可以切换引擎。
 
 ### 15.7 Demo 与验证
 
-- 示例页与本地模拟 OGC 扩展（`demo/vite-mock-ogc.ts` 提供 TileJSON / OGC API / CSW / WPS 离线端点；`demo/vite-cesium-assets.ts` 提供 Cesium 静态资源），OL 示例可一键查看纹理动效、批量服务、Three.js 场景与 deck.gl 图层；Cesium 示例见顶部引擎下拉切换
-- `npm test`：**398 / 398 通过**（含 WKT 解析、Cesium 补齐能力、三维算法与 OL 全量测试）
-- `npm run build`：通过；Three.js、deck.gl 与 Cesium 均按需拆包，主包不含 WebGL 扩展代码
+- `demo/vite-mock-ogc.ts` 提供 TileJSON / OGC API / CSW / WPS 离线端点，`demo/vite-cesium-assets.ts` 提供 Cesium 静态资源；OL 示例覆盖纹理动效、批量服务、Three.js 场景与 deck.gl 图层。
+- `npm test`：398 项测试通过，含 WKT 解析、Cesium 能力、三维算法和 OL 全量测试。
+- `npm run build`：通过；Three.js、deck.gl 与 Cesium 按需拆包，主包不含这些扩展代码。
 
 ### 15.8 ECharts 联动（OL / Cesium 共用契约）
 
@@ -1005,9 +1004,9 @@ await composer.exportBlob('pdf'); // 'png' | 'jpeg' | 'pdf'
 
 ---
 
-## 16. 交互闭环与页面壳工具打通
+## 16. 交互接口与页面壳工具
 
-> 以下交互 API 与页面壳的内置工具入口均已打通，v3 的 **196 项 API 与 20 个内置工具全部有真实实现**。
+下面列出交互 API，以及它们和工具条内置按钮的对应关系。
 
 ### 16.1 交互 API
 
@@ -1021,7 +1020,7 @@ await composer.exportBlob('pdf'); // 'png' | 'jpeg' | 'pdf'
 
 实现位于 `src/engines/ol/ol-interaction.ts`，类型契约位于 `src/types/interaction.ts`。
 
-### 16.2 页面壳工具闭环与图层树拖拽排序
+### 16.2 页面壳工具与图层树拖拽排序
 
 - `query-box` / `query-point` → 激活 `selectMode('box' | 'single')`，结果通过 `selectchange` 与状态栏提示输出
 - `draw` → 调用 `drawTool('Polygon')` 在独立「绘制图层」交互绘制并触发 `drawend`
