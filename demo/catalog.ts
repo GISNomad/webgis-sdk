@@ -40,6 +40,7 @@ export const CATEGORIES: ExampleCategory[] = [
   { id: 'services', engine: 'ol', name: 'OGC 与公开服务', icon: '服', desc: 'WFS / WMTS / WMS / MVT / OGC API / TMS / CSW / WPS 实测' },
   { id: 'effects', engine: 'ol', name: '纹理与动效', icon: '效', desc: '图案填充、沿线图片、流动线、脉冲点、飞线、雷达与水波' },
   { id: 'extensions', engine: 'ol', name: '交互与扩展', icon: '拓', desc: '悬停提示、右键菜单、选择编辑吸附、Three.js 三维、deck.gl 大数据' },
+  { id: 'echarts', engine: 'ol', name: 'ECharts 联动', icon: '图', desc: '自定义地理坐标系：涟漪散点、迁徙流向线与柱状图随地图实时联动' },
   // Cesium 3D 引擎
   { id: 'cesium-start', engine: 'cesium', name: '三维场景与页面壳', icon: '壳', desc: '按需引入 Cesium 引擎、配置化页面壳、天地图底图切换与相机控制' },
   extraCat('cesium-data'),
@@ -50,6 +51,7 @@ export const CATEGORIES: ExampleCategory[] = [
   extraCat('cesium-services'),
   { id: 'cesium-effects', engine: 'cesium', name: '纹理与动效', icon: '效', desc: '飞线、脉冲、雷达、流动线、水波、图案填充与精灵动画' },
   extraCat('cesium-extensions'),
+  { id: 'cesium-echarts', engine: 'cesium', name: 'ECharts 三维联动', icon: '图', desc: '经纬度实时投影到三维地球画布：涟漪散点、流向线与三维柱图随相机同步' },
 ];
 
 export const CATEGORIES_BY_ENGINE: Record<string, ExampleCategory[]> = {
@@ -1530,6 +1532,185 @@ const outlineBtn = addBtn('轮廓：开', () => { outline = !outline; handle.upd
 render();
 console.log('WKT 快视图贴图已加载：', wkts[wi].label, imgs[ii].label);`,
     '左上角切换四至矩形 / 旋转斜四边形 / 不规则多边形，图片非等比拉伸自适应到 WKT 范围；可切换裁切、轮廓与不同宽高比快视图，支持右侧图层面板控制。'),
+
+  C('ol-echarts-scatter', 'echarts', 'ECharts · 涟漪散点（清洁能源装机）',
+    '通过 SDK 的 addEchartsLayer 注册 wgsGeo 自定义地理坐标系，ECharts effectScatter 随 OL 平移缩放实时重投影。',
+    ['ECharts', 'effectScatter', 'wgsGeo'],
+`const page = createMapPage('#map-root', { engine: 'ol', view: { center: [103.8, 30.0], zoom: 6.6 } });
+const map = page.map;
+const echarts = await loadEcharts();
+const SITES = [
+  ['成都',104.0665,30.5723,860],['宜宾',104.6306,28.7519,690],['乐山',103.7658,29.5522,735],
+  ['西昌',102.2581,27.8863,710],['康定',101.9637,30.0507,620],['攀枝花',101.7181,26.5823,580],
+  ['绵阳',104.6793,31.4674,520],['马尔康',102.2244,31.9028,495],['广元',105.8434,32.4359,410],
+  ['达州',107.4993,31.2095,365],['泸州',105.4392,28.8728,310],['南充',106.0826,30.8378,260],
+];
+const sum = SITES.reduce((s, c) => s + c[3], 0);
+const bar = document.getElementById('r-controls');
+const info = document.createElement('div');
+info.style.cssText = 'padding:4px 8px;background:#0f172add;color:#fff;font-size:12px;margin-bottom:4px;';
+bar.appendChild(info);
+const btn = (text, fn) => { const b = document.createElement('button'); b.className = 'g-btn'; b.textContent = text; b.onclick = fn; bar.appendChild(b); return b; };
+let color = '#facc15', shown = true;
+const makeOption = (c) => ({
+  title: { text: '川西清洁能源装机 · ECharts 联动（演示数据）', left: 'center', top: 10,
+    backgroundColor: 'rgba(15,23,42,0.82)', padding: [6, 12], borderRadius: 4,
+    textStyle: { color: '#ffffff', fontSize: 13, fontWeight: 600 } },
+  tooltip: { trigger: 'item', formatter: (p) => p.name + '<br/>装机：' + p.value[2] + ' 万千瓦' +
+    '<br/>坐标：' + p.value[0].toFixed(3) + ', ' + p.value[1].toFixed(3) },
+  series: [{
+    type: 'effectScatter',
+    coordinateSystem: 'wgsGeo',
+    data: SITES.map(([name, lon, lat, value]) => ({ name, value: [lon, lat, value] })),
+    symbolSize: (val) => Math.max(10, Math.min(46, (val[2] / sum) * 280)),
+    showEffectOn: 'render',
+    rippleEffect: { brushType: 'stroke', scale: 2.6 },
+    itemStyle: { color: c, shadowBlur: 10, shadowColor: c },
+    label: { show: true, formatter: '{b}', position: 'right', color: '#ffffff',
+      fontSize: 12, fontWeight: 600, backgroundColor: 'rgba(15,23,42,0.86)',
+      padding: [2, 5], borderRadius: 3 },
+    zlevel: 2,
+  }],
+});
+const chart = await map.addEchartsLayer(makeOption(color), { id: 'ol-echarts-scatter', echarts });
+const renderInfo = () => { info.textContent = '涟漪散点：' + SITES.length + ' 个站点 · 颜色 ' + color + ' · ' + (shown ? '显示中' : '已隐藏'); };
+btn('切换配色', () => {
+  color = color === '#facc15' ? '#0ea5e9' : color === '#0ea5e9' ? '#f43f5e' : '#facc15';
+  chart.setOption(makeOption(color)); renderInfo();
+});
+btn('显隐图层', () => { shown = !shown; chart.setVisible(shown); renderInfo(); });
+btn('移除图层', () => { map.removeEchartsLayer(chart.id); shown = false; renderInfo(); });
+btn('重建图层', async () => {
+  const h = await map.addEchartsLayer(makeOption(color), { id: 'ol-echarts-scatter', echarts });
+  shown = true; renderInfo(); return h;
+});
+renderInfo();
+console.log('OL + ECharts 坐标系：' + chart.coordinateSystem);`,
+    '拖动或缩放地图时，ECharts 通过 wgsGeo 自定义坐标系实时重投影；点击「切换配色」调用 setOption 增量更新，无需重建地图图层。'),
+
+  C('ol-echarts-lines', 'echarts', 'ECharts · 绿电外送与陆海通道',
+    'ECharts lines 系列绑定 wgsGeo 坐标系，带动态箭头轨迹与枢纽涟漪，随 OL 视图同步。',
+    ['ECharts', 'lines', '动态流向'],
+`const page = createMapPage('#map-root', { engine: 'ol', view: { center: [110, 29], zoom: 5 } });
+const map = page.map;
+const echarts = await loadEcharts();
+const HUBS = {
+  成都:[104.0665,30.5723], 宜宾:[104.6306,28.7519], 西昌:[102.2581,27.8863],
+  重庆:[106.5516,29.5630], 昆明:[102.8329,24.8801], 武汉:[114.3054,30.5928],
+  杭州:[120.1551,30.2741], 上海:[121.4737,31.2304], 广州:[113.2644,23.1291],
+};
+const FLOWS = [
+  ['power', '成都', '上海', 86], ['power', '宜宾', '广州', 74],
+  ['power', '西昌', '武汉', 58], ['power', '成都', '杭州', 62],
+  ['power', '宜宾', '重庆', 45], ['power', '西昌', '上海', 52],
+  ['freight', '成都', '昆明', 95], ['freight', '重庆', '广州', 120],
+  ['freight', '宜宾', '重庆', 68], ['freight', '西昌', '昆明', 54],
+  ['freight', '成都', '武汉', 82],
+];
+const bar = document.getElementById('r-controls');
+const info = document.createElement('div');
+info.style.cssText = 'padding:4px 8px;background:#0f172add;color:#fff;font-size:12px;margin-bottom:4px;';
+bar.appendChild(info);
+const btn = (text, fn) => { const b = document.createElement('button'); b.className = 'g-btn'; b.textContent = text; b.onclick = fn; bar.appendChild(b); return b; };
+let mode = 'power';
+const makeOption = (kind) => {
+  const rows = FLOWS.filter((f) => f[0] === kind);
+  const lineColor = kind === 'power' ? '#38bdf8' : '#f59e0b';
+  const arrowColor = kind === 'power' ? '#f43f5e' : '#22c55e';
+  const ends = [...new Set(rows.map((r) => r[1]).concat(rows.map((r) => r[2])))];
+  return {
+    title: { text: kind === 'power' ? '西南绿电外送通道（ECharts）' : '西部陆海新通道货运（ECharts）',
+      left: 'center', top: 10, backgroundColor: 'rgba(15,23,42,0.82)', padding: [6, 12], borderRadius: 4,
+      textStyle: { color: '#ffffff', fontSize: 13, fontWeight: 600 } },
+    tooltip: { trigger: 'item' },
+    series: [
+      { type: 'lines', coordinateSystem: 'wgsGeo', polyline: false,
+        data: rows.map(([, a, b, v]) => ({ name: a + ' → ' + b, value: v, coords: [HUBS[a], HUBS[b]] })),
+        lineStyle: { color: lineColor, width: 2, opacity: 0.7, curveness: 0.24 },
+        effect: { show: true, period: 4.5, trailLength: 0.3, symbol: 'arrow', symbolSize: 9, color: arrowColor } },
+      { type: 'effectScatter', coordinateSystem: 'wgsGeo',
+        data: ends.map((n) => ({ name: n, value: [...HUBS[n], 1] })),
+        symbolSize: 9, rippleEffect: { scale: 3 }, itemStyle: { color: arrowColor },
+        label: { show: true, formatter: '{b}', position: 'right', color: '#ffffff',
+          fontSize: 12, fontWeight: 600, backgroundColor: 'rgba(15,23,42,0.86)',
+          padding: [2, 5], borderRadius: 3 } },
+    ],
+  };
+};
+const chart = await map.addEchartsLayer(makeOption(mode), { id: 'ol-echarts-lines', echarts });
+const renderInfo = () => {
+  const n = FLOWS.filter((f) => f[0] === mode).length;
+  info.textContent = (mode === 'power' ? '绿电外送' : '陆海货运') + '：' + n + ' 条流向线 · 动态箭头开启';
+};
+btn('切换绿电 / 货运', () => { mode = mode === 'power' ? 'freight' : 'power'; chart.setOption(makeOption(mode)); renderInfo(); });
+btn('显隐图层', () => { chart.setVisible(chart.element.style.display === 'none'); renderInfo(); });
+renderInfo();
+console.log('ECharts lines + wgsGeo 已就绪');`,
+    'lines 与 effectScatter 共用自定义地理坐标系；箭头沿两点球面投影后的屏幕轨迹运动，拖动地图时自动跟随。'),
+
+  C('ol-echarts-custom', 'echarts', 'ECharts · 自定义立体柱图叠加',
+    '用 ECharts custom 系列在地理坐标系上绘制柱形与高对比度标注，与地图缩放实时联动。',
+    ['ECharts', 'custom', '柱状图'],
+`const page = createMapPage('#map-root', { engine: 'ol', view: { center: [103.8, 30.0], zoom: 6.6 } });
+const map = page.map;
+const echarts = await loadEcharts();
+const DATA = [
+  ['成都',104.0665,30.5723,860,310],['广元',105.8434,32.4359,410,158],
+  ['达州',107.4993,31.2095,365,142],['宜宾',104.6306,28.7519,690,268],
+  ['乐山',103.7658,29.5522,735,292],['攀枝花',101.7181,26.5823,580,236],
+  ['康定',101.9637,30.0507,620,248],['西昌',102.2581,27.8863,710,285],
+  ['马尔康',102.2244,31.9028,495,190],
+];
+const bar = document.getElementById('r-controls');
+const info = document.createElement('div');
+info.style.cssText = 'padding:4px 8px;background:#0f172add;color:#fff;font-size:12px;margin-bottom:4px;';
+bar.appendChild(info);
+const btn = (text, fn) => { const b = document.createElement('button'); b.className = 'g-btn'; b.textContent = text; b.onclick = fn; bar.appendChild(b); return b; };
+let field = 3, factor = 0.16;
+const tag = (x, y, text, bold) => ({
+  type: 'text',
+  style: {
+    x, y, text, textAlign: 'center', textVerticalAlign: 'middle',
+    fill: '#ffffff', font: (bold ? 'bold ' : '') + '12px sans-serif',
+    padding: [2, 6], backgroundColor: 'rgba(15, 23, 42, 0.9)', borderRadius: 3,
+  },
+});
+const makeOption = () => ({
+  title: { text: (field === 3 ? '清洁能源装机（万千瓦）' : '年发电量（亿千瓦时）') + ' · ECharts custom',
+    left: 'center', top: 10, backgroundColor: 'rgba(15,23,42,0.82)', padding: [6, 12], borderRadius: 4,
+    textStyle: { color: '#ffffff', fontSize: 13, fontWeight: 600 } },
+  tooltip: { trigger: 'item', formatter: (p) => p.name + '：' + p.value[2] + (field === 3 ? ' 万千瓦' : ' 亿千瓦时') },
+  series: [{
+    type: 'custom', coordinateSystem: 'wgsGeo',
+    data: DATA.map(([name, lon, lat, cap, gen]) => ({ name, value: [lon, lat, field === 3 ? cap : gen] })),
+    encode: { x: 0, y: 1 },
+    renderItem: (params, api) => {
+      const pt = api.coord([api.value(0), api.value(1)]);
+      if (!pt || !isFinite(pt[0])) return;
+      const h = Math.max(14, api.value(2) * factor);
+      const w = 16;
+      return { type: 'group', children: [
+        { type: 'ellipse', shape: { cx: pt[0], cy: pt[1], rx: w * 0.9, ry: 5 },
+          style: { fill: 'rgba(15, 23, 42, 0.28)' } },
+        { type: 'rect', shape: { x: pt[0] - w / 2, y: pt[1] - h, width: w, height: h },
+          style: { fill: api.visual('color'), opacity: 0.95, stroke: '#0f172a', lineWidth: 1,
+            shadowBlur: 6, shadowColor: 'rgba(15,23,42,0.45)' } },
+        tag(pt[0], pt[1] - h - 12, api.value(2), true),
+        tag(pt[0], pt[1] + 15, DATA[params.dataIndex][0], false),
+      ] };
+    },
+    itemStyle: { color: '#2563eb' },
+    zlevel: 3,
+  }],
+});
+const chart = await map.addEchartsLayer(makeOption(), { id: 'ol-echarts-custom', echarts });
+const renderInfo = () => { info.textContent = (field === 3 ? '装机' : '发电量') + ' · ' + DATA.length + ' 根柱 · 柱高系数 ' + factor; };
+btn('切换装机 / 发电量', () => { field = field === 3 ? 4 : 3; chart.setOption(makeOption()); renderInfo(); });
+btn('柱高 ×1.6', () => { factor = factor === 0.16 ? 0.26 : 0.16; chart.setOption(makeOption()); renderInfo(); });
+btn('显隐图层', () => { chart.setVisible(chart.element.style.display === 'none'); });
+renderInfo();
+console.log('ECharts custom 柱图已叠加到 OL');`,
+    'renderItem 通过 api.coord 将经纬度转换到屏幕位置；柱高按指标值映射，数值与地名均带深色底标，缩放地图时随坐标系自动重算。'),
 
   C('cesium-basic', 'cesium-start', 'Cesium 三维场景与图层',
     '按需加载 webgis-sdk/cesium，创建可复用页面壳的三维地球，叠加影像、矢量、WKT 快视图、标注与三维动效。',

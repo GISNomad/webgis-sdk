@@ -131,7 +131,8 @@ describe('Cesium 入口契约', () => {
     expect(CESIUM_CAPABILITY_MATRIX['service:ogc'].supported).toBe(true);
     expect(CESIUM_CAPABILITY_MATRIX['timeline:viewport'].supported).toBe(true);
     expect(CESIUM_CAPABILITY_MATRIX['interaction:edit'].supported).toBe(false);
-    expect(CESIUM_CAPABILITY_MATRIX['layer:mvt'].supported).toBe(false);
+    expect(CESIUM_CAPABILITY_MATRIX['layer:mvt'].supported).toBe(true);
+    expect(CESIUM_CAPABILITY_MATRIX['layer:pmtiles'].supported).toBe(true);
   });
 
   it('拒绝非 cesium 引擎配置', () => {

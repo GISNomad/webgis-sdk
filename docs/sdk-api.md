@@ -985,6 +985,24 @@ await composer.exportBlob('pdf'); // 'png' | 'jpeg' | 'pdf'
 - `npm test`：**398 / 398 通过**（含 WKT 解析、Cesium 补齐能力、三维算法与 OL 全量测试）
 - `npm run build`：通过；Three.js、deck.gl 与 Cesium 均按需拆包，主包不含 WebGL 扩展代码
 
+### 15.8 ECharts 联动（OL / Cesium 共用契约）
+
+`echarts` 为 **optional peerDependency**，不计入 OL / Cesium 包体；仅在调用 `addEchartsLayer` 时按需动态导入，也可通过 `opts.echarts` 注入 tree-shaken 的 `echarts/core` 实例。
+
+| API | 说明 |
+|---|---|
+| `await map.addEchartsLayer(option, opts?)` | 在地图视口上叠加透明 ECharts 画布，自动注册地理坐标系 `wgsGeo`（serie 使用 `coordinateSystem: 'wgsGeo'`，`data` 用 `[lon, lat, value]`），返回 `EchartsGeoOverlay` 句柄 |
+| `map.removeEchartsLayer(id)` | 移除指定图表画布并解绑视图监听 |
+| `map.clearEchartsLayers()` | 销毁当前引擎实例上的全部 ECharts 叠加层 |
+
+`EchartsGeoOverlay` 句柄：`id`、`coordinateSystem`、`element`、`chart`、`setOption(option, opts?)`、`redraw()`、`setVisible(visible)`、`getDataURL(opts?)`、`destroy()`。
+
+`EchartsLayerOptions`：`id`、`echarts`、`container`、`zIndex`（默认 10）、`interactive`（默认 false，保留地图拖动）、`followMap`（默认 true）、`height`（Cesium 抬升米数）、`clampToGround`（Cesium 默认 true）、`coordinateSystem`、`onReady`。
+
+实现位于 `src/shared/echarts-bridge.ts`（引擎无关的自定义坐标系桥接）+ `src/engines/ol/ol-echarts.ts` + `src/engines/cesium/cesium-echarts.ts`。地理坐标系声明 `dimensions = ['lng', 'lat']` 并实现 `update` / `prepareCustoms`，因此 `scatter`、`effectScatter`、`lines`、`custom`、`heatmap` 等系列均可直接使用。示例：`example.html?demo=ol-echarts-scatter`、`ol-echarts-lines`、`ol-echarts-custom`，以及 Cesium 对应 `cesium-echarts-*`。
+
+> 该方案为屏幕像素叠加：地图平移/缩放/旋转时按当前投影实时重绘；默认 `pointer-events: none` 不拦截地图操作，如需 ECharts tooltip / 图元点击可设 `interactive: true`。Cesium 侧为二维叠加层，不参与 3D Tiles 的深度遮挡。
+
 ---
 
 ## 16. 交互闭环与页面壳工具打通

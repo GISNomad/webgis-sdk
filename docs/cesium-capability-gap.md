@@ -17,8 +17,6 @@
 
 | 能力 | 原因 | 替代方案 |
 |---|---|---|
-| `addMvt`（Mapbox 矢量瓦片） | Cesium 无内置 MVT 图层 Provider 与 Mapbox Style 样式引擎；矢量瓦片解码及符号体系属于独立渲染管线 | 后端转 XYZ / 3D Tiles，或接入社区 MVT Provider 后以自定义 `ImageryProvider` 适配 |
-| `addPmtiles` | PMTiles 需要 Range 请求解包与 tile 索引，Cesium 未提供原生 `ImageryProvider`/`3DTileset` 适配 | 服务端转 XYZ / 3D Tiles，或外挂 PMTiles 适配库 |
 | `initThreeScene` / `addThreeModel` / `addDeckLayer` / `initDeckLayer` 等 Three.js、deck.gl 扩展 | Cesium 与 Three.js、deck.gl 各自独占 WebGL 上下文与场景图；叠加需同步相机矩阵与深度缓冲，成本高且易产生渲染冲突 | Cesium 原生 `Model`/`Cesium3DTileset`/`CustomDataSource`/`PostProcessStage` 已覆盖 glTF 模型、海量三维、实体与后期处理 |
 | `createMapComposer`（OL 离屏高 DPI 重渲染制图） | OL 可在离屏 Map 按幅面/比例尺重渲染后合成图例；Cesium 全局场景为单 WebGL 上下文，瓦片/3D Tiles/地形异步加载，离屏重渲染须新建 Viewer 并等待全部资源就绪，难以保证与屏幕视图一致 | 使用 `exportImage` / `exportPdf`（屏幕帧 + 标题图例合成）；需要高 DPI 出图时单独配置 `viewer.resolutionScale` 后导出 |
 | `layerBlend`（CSS `mix-blend-mode`） | Cesium 影像与实体在 WebGL 管线中合成，不经过 DOM CSS 混合模式 | 使用 `ImageryLayer` 的 `brightness` / `contrast` / `hue` / `saturation` / `gamma` 或自定义 `PostProcessStage` 近似 |
@@ -37,10 +35,11 @@
 | `setLayerMinMaxZoom` | Cesium 使用相机高度与 LOD 近似，与 OL 的整数字号非严格一一对应 |
 | `setLayerStyle` / `setFeatureStyle` / `setStyleByRule` | Cesium Entity 样式字段（fill/outline/material/pointSize 等）与 OL Canvas 样式不完全等价；表达式以 `StyleResolver` 求值后映射 |
 | `createViewportTimeline` | 视口时间轴核心引擎无关，可同步；但「视口范围」取 Cesium `getBounds()` 相机视锥与地表的交区域，精度与 OL 平面矩形不同 |
+| `addMvt` / `addPmtiles` | 以 PBF 解码 + Canvas 栅格化 `ImageryProvider` 等价显示底图，支持 Mapbox/MapLibre 表达式、旧式 `stops` 与 `layers` 白名单；PMTiles 中的 MVT 与 `addMvt(url, style)` 共用同一栅格化管道（可按 `.pmtiles` 直连）；但为像素语义，不支持要素拾取、独立要素样式更新与 3D 建筑拉伸，复杂 icon/sprite 排版简化 |
 
 ## 四、按 OL 基准同步补齐（本轮）
 
-- **数据解析**：`addWkb`、`addShapefile`、`addCustomSource`、`removeFeature`、`clearData`
+- **数据解析**：`addWkb`、`addShapefile`、`addCustomSource`、`removeFeature`、`clearData`、`addMvt`、`addPmtiles`
 - **服务**：`getWmtsCapabilities`、`addWmtsFromCapabilities`、`wfsTransaction`、`addWcs`、`addWps`、`addCsw`、`addTms`、`addOgcApiMaps`、`addOgcApiCoverages`、`addServiceBatch`
 - **图层管理**：`setLayerVisible`/`setLayerOpacity`（已同步）、`setFeatureStyle`、`setStyleByRule`、`setLayerFilter`、`setLayerMinMaxZoom`、`setLayerExtent`（受限）、`lockLayer`/`unlockLayer`、`layerBlend`（不支持）、`moveLayerUp`/`moveLayerDown`/`moveLayerToTop`/`moveLayerToBottom`
 - **交互与绘制**：`measureDistance`/`measureArea`/`measureAngle`、`queryByPoint`/`queryByBox`、`hoverTooltip`、`addContextMenu`、`highlight`、`pickFeature`、`draw`
@@ -49,6 +48,7 @@
 - **纹理与动效**：`addPatternFill`、`addWktImageTrack`、`addSpriteAnimation`、`addVideoOverlay`、`pauseEffect`/`resumeEffect`、`addWktImage`/`addImageOverlay`/`addMarkerIcon`（已同步）
 - **时间轴与时空**：`createViewportTimeline`、`addTimeSeriesService`、`addMovingFeature`、`addTrajectoryPlayback`、`exportTimelineFrames`、`createTimeline`（已同步）、`setLayerTimeBinding`
 - **视图与编排**：`viewHistory`、`lockView`/`unlockView`、`animateAlong`、`showLocation`、`setLocateStyle`、`trackLocation`/`stopTracking`/`followLocation`、`addressToCoord`/`coordToAddress`、`blinkCompare`/`swipeCompare`、`overviewMap`/`insetMap`/`magnifier`、`multiPaneLayout`/`syncMaps`、`responsiveLayout`、`differenceHighlight`
+- **图表联动**：`addEchartsLayer`、`removeEchartsLayer`、`clearEchartsLayers`（与 OL 共用 `wgsGeo` 地理坐标系桥接，ECharts 为可选 peer 依赖；屏幕像素叠加，不参与 3D Tiles 深度遮挡）
 - **导出与反导**：`exportImage`/`exportPdf`/`printMap`/`toGeoJSON`/`toWkt`/`toKml`/`getFeaturesInExtent`/`serializeState`/`restoreState`（已同步）
 - **底图切换**：OL / Cesium 统一左上角 `basemapSwitch` 控件与引擎级 `switchBasemap`，默认优先在线天地图（矢量 + 中文注记 / 影像 + 注记 / 地形 / 无注记影像），未注入 key 时自动降级离线经纬网；key 由 `config.basemap.key`、`window.__WEBGIS_TIANDITU_KEY__`、URL `?tk=` 或页面输入框注入，源码与构建产物不内嵌密钥
 

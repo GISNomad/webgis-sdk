@@ -8,8 +8,10 @@ const CESIUM_EXAMPLES = [
   'cesium-compare', 'cesium-layout',
   'cesium-timeline', 'cesium-trajectory', 'cesium-view-export',
   'cesium-services', 'cesium-service-ogc', 'cesium-service-public',
+  'cesium-service-wms', 'cesium-service-xyz', 'cesium-service-mvt',
   'cesium-effects', 'cesium-effects-anim',
   'cesium-interaction',
+  'cesium-echarts-scatter', 'cesium-echarts-lines', 'cesium-echarts-custom',
 ];
 
 test('示例中心与 API 文档按引擎下拉子导航分开切换', async ({ page }) => {
@@ -36,7 +38,7 @@ test('示例中心与 API 文档按引擎下拉子导航分开切换', async ({ 
   await expect(page.locator('.g-card')).toHaveCount(olCount);
   await page.locator('#g-docs-nav .wgs-nav-trigger').click();
   await expect(page.locator('#g-docs-nav .wgs-nav-item')).toHaveCount(2);
-  await expect(page.locator('.g-cat-btn')).toHaveCount(10); // 全部示例 + 9 个 Cesium 分类
+  await expect(page.locator('.g-cat-btn')).toHaveCount(11); // 全部示例 + 10 个 Cesium 分类
 
   await page.goto('/docs.html');
   await expect(page.locator('#docs-engine-nav .wgs-nav-trigger')).toBeVisible();
@@ -141,5 +143,117 @@ test('Cesium 量测：贴地矢量无深度冲突、面积与方位角持久上�
   await page.getByRole('button', { name: '清除量测' }).click();
   await page.waitForTimeout(250);
   expect((await read()).count).toBeLessThan(withMeasurements.count);
+  expect(pageErrors).toEqual([]);
+});
+
+test('Cesium WMS / XYZ：公开 GetMap 与 XYZ 瓦片成功上图', async ({ page }) => {
+  const pageErrors: string[] = [];
+  const imageHits: string[] = [];
+  page.on('pageerror', (err) => pageErrors.push(err.message));
+  page.on('response', (r) => {
+    const url = r.url();
+    if (r.status() === 200 && /image\//.test(r.headers()['content-type'] ?? '')
+      && /WMSServer|server\.arcgisonline\.com|openstreetmap\.fr/.test(url)) {
+      imageHits.push(url);
+    }
+  });
+
+  await page.goto('/example.html?engine=cesium&demo=cesium-service-wms');
+  await expect(page.locator('#map-root canvas').first()).toBeVisible();
+  await page.getByRole('button', { name: 'WMS · 全球城市 (Cities)' }).click();
+  await expect(page.locator('#r-controls')).toContainText('WMS GetMap 已加载');
+  await expect.poll(() => imageHits.filter((u) => u.includes('WMSServer')).length).toBeGreaterThan(0);
+  await page.getByRole('button', { name: 'WMS · 全球与洲界 (World/Continent)' }).click();
+  await expect(page.locator('#r-controls')).toContainText('LAYERS=0,1');
+
+  await page.goto('/example.html?engine=cesium&demo=cesium-service-xyz');
+  await expect(page.locator('#map-root canvas').first()).toBeVisible();
+  await page.getByRole('button', { name: 'XYZ · Esri World Street Map' }).click();
+  await expect(page.locator('#r-controls')).toContainText('Esri World Street Map');
+  await page.getByRole('button', { name: 'XYZ · ArcGIS World Imagery' }).click();
+  await expect(page.locator('#r-controls')).toContainText('{z}/{y}/{x} 编号');
+  await page.getByRole('button', { name: 'XYZ · OSM HOT' }).click();
+  await expect(page.locator('#r-controls')).toContainText('OSM HOT');
+  await expect.poll(() => imageHits.filter((u) => !u.includes('WMSServer')).length).toBeGreaterThan(3);
+  expect(pageErrors).toEqual([]);
+});
+
+test('Cesium MVT / PMTiles：Canvas 栅格化输出真实要素像素', async ({ page }) => {
+  const pageErrors: string[] = [];
+  page.on('pageerror', (err) => pageErrors.push(err.message));
+  await page.goto('/example.html?engine=cesium&demo=cesium-service-mvt');
+  await expect(page.locator('#map-root canvas').first()).toBeVisible();
+  await page.waitForTimeout(2000);
+
+  const pixelStats = async (): Promise<{ unique: number; nonEmpty: number }> => page.evaluate(async () => {
+    const viewer = (window as unknown as { map?: { viewer?: {
+      imageryLayers: { get(i: number): { imageryProvider?: {
+        requestImage?: (x: number, y: number, z: number) => Promise<HTMLCanvasElement | undefined>;
+      } }; length: number };
+    } } }).map?.viewer;
+    const provider = viewer?.imageryLayers.get(viewer.imageryLayers.length - 1)?.imageryProvider;
+    const canvas = await provider?.requestImage?.(1, 1, 2);
+    if (!canvas) return { unique: 0, nonEmpty: 0 };
+    const data = canvas.getContext('2d')!.getImageData(0, 0, canvas.width, canvas.height).data;
+    const colors = new Set<string>();
+    let nonEmpty = 0;
+    for (let i = 0; i < data.length; i += 4) {
+      const key = `${data[i]},${data[i + 1]},${data[i + 2]},${data[i + 3]}`;
+      colors.add(key);
+      if (data[i + 3] > 0) nonEmpty++;
+    }
+    return { unique: colors.size, nonEmpty };
+  });
+
+  await page.getByRole('button', { name: 'MapLibre demotiles (MVT)' }).click();
+  await expect(page.locator('#r-controls')).toContainText('MapLibre MVT 已加载');
+  const mvtStats = await pixelStats();
+  expect(mvtStats.unique).toBeGreaterThan(100);
+
+  await page.getByRole('button', { name: '仅渲染国界线' }).click();
+  await expect(page.locator('#r-controls')).toContainText('coastline 与 countries-boundary');
+  const lineStats = await pixelStats();
+  expect(lineStats.unique).toBeGreaterThan(10);
+  expect(lineStats.unique).toBeLessThan(mvtStats.unique);
+
+  await page.getByRole('button', { name: 'PMTiles 矢量归档' }).click();
+  await expect(page.locator('#r-controls')).toContainText('PMTiles Range 解包');
+  const pmStats = await page.evaluate(async () => {
+    const viewer = (window as unknown as { map?: { viewer?: {
+      imageryLayers: { get(i: number): { imageryProvider?: {
+        requestImage?: (x: number, y: number, z: number) => Promise<HTMLCanvasElement | undefined>;
+      } }; length: number };
+    } } }).map?.viewer;
+    const provider = viewer?.imageryLayers.get(viewer.imageryLayers.length - 1)?.imageryProvider;
+    const canvas = await provider?.requestImage?.(3, 1, 2);
+    if (!canvas) return { unique: 0 };
+    const data = canvas.getContext('2d')!.getImageData(0, 0, canvas.width, canvas.height).data;
+    const colors = new Set<string>();
+    for (let i = 0; i < data.length; i += 4) colors.add(`${data[i]},${data[i + 1]},${data[i + 2]},${data[i + 3]}`);
+    return { unique: colors.size };
+  });
+  expect(pmStats.unique).toBeGreaterThan(5);
+
+  await page.getByRole('button', { name: 'PMTiles + Style (addMvt)' }).click();
+  await expect(page.locator('#r-controls')).toContainText('addMvt 直连 PMTiles 归档');
+  const pmStyleStats = await page.evaluate(async () => {
+    const viewer = (window as unknown as { map?: { viewer?: {
+      imageryLayers: { get(i: number): { imageryProvider?: {
+        requestImage?: (x: number, y: number, z: number) => Promise<HTMLCanvasElement | undefined>;
+      } }; length: number };
+    } } }).map?.viewer;
+    const provider = viewer?.imageryLayers.get(viewer.imageryLayers.length - 1)?.imageryProvider;
+    const canvas = await provider?.requestImage?.(3, 1, 2);
+    if (!canvas) return { green: 0, purple: 0 };
+    const data = canvas.getContext('2d')!.getImageData(0, 0, canvas.width, canvas.height).data;
+    let green = 0, purple = 0;
+    for (let i = 0; i < data.length; i += 4) {
+      if (data[i] === 34 && data[i + 1] === 197 && data[i + 2] === 94 && data[i + 3] === 128) green++;
+      if (data[i] === 124 && data[i + 1] === 58 && data[i + 2] === 237 && data[i + 3] === 255) purple++;
+    }
+    return { green, purple };
+  });
+  expect(pmStyleStats.green).toBeGreaterThan(1000);
+  expect(pmStyleStats.purple).toBeGreaterThan(100);
   expect(pageErrors).toEqual([]);
 });

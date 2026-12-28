@@ -174,6 +174,8 @@ const helpers = {
   },
   /** 按需加载 Cesium 入口（仅运行三维示例时下载 Cesium 分包） */
   loadCesium: () => import('../src/cesium'),
+  /** 按需加载 ECharts（可选 peer 依赖，未使用图表时不会下载） */
+  loadEcharts: () => import('echarts'),
   createMapPage: (_container: HTMLElement | string, config: MapPageConfig): MapPage => {
     page?.destroy();
     page = undefined;

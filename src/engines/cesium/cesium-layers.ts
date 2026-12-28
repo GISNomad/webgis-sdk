@@ -8,6 +8,7 @@ import { SdkError } from '../../types/common';
 import { EventBus, geoJsonToEntities, parseColor, toCartesian3 } from './cesium-utils';
 import { resolveVectorData } from './cesium-data';
 import { parseWkt } from '../../shared/wkt-parser';
+import { createMvtImageryProvider, createPmtilesImageryProvider } from './cesium-mvt';
 
 export type CesiumLayerKind = 'imagery' | 'data' | 'tileset' | 'terrain' | 'i3s';
 
@@ -123,7 +124,7 @@ export class CesiumLayerManager {
     if (type === '3d-tiles') return 'tileset';
     if (type === 'i3s') return 'i3s';
     if (type === 'terrain') return 'terrain';
-    if (['xyz', 'wmts', 'wms', 'tms', 'arcgis-rest', 'tilejson', 'ogc-api-tiles', 'ogc-api-maps', 'wms-wmts'].includes(type)) {
+    if (['xyz', 'wmts', 'wms', 'tms', 'arcgis-rest', 'tilejson', 'ogc-api-tiles', 'ogc-api-maps', 'wms-wmts', 'mvt', 'pmtiles'].includes(type)) {
       return 'imagery';
     }
     return 'data';
@@ -338,12 +339,20 @@ export class CesiumLayerManager {
       }
       case 'wms': {
         const layers = String(params.LAYERS ?? params.layers ?? params.layer ?? '');
+        // 对齐 OL addWms 参数约定：大写 WMS 参数（VERSION/CRS/SRS/STYLES/FORMAT/TRANSPARENT 等）一并透传
+        const extra: Record<string, unknown> = {};
+        for (const [key, value] of Object.entries(params)) {
+          if (/^[A-Z_]+$/.test(key) && value !== undefined && key !== 'LAYERS') {
+            extra[key.toLowerCase()] = value;
+          }
+        }
         provider = new Cesium.WebMapServiceImageryProvider({
           url,
           layers,
           parameters: {
             format: 'image/png',
             transparent: true,
+            ...extra,
             ...(params.parameters as Record<string, unknown> | undefined),
           } as Cesium.WebMapServiceImageryProvider.ConstructorOptions['parameters'],
           maximumLevel: Number(params.maximumLevel ?? def.maxZoom ?? 18),
@@ -354,6 +363,29 @@ export class CesiumLayerManager {
         void Cesium.ArcGisMapServerImageryProvider.fromUrl(url).then((p) => {
           this.attachImagery(record, p);
         }).catch((err) => this.fail(record, err));
+        return;
+      }
+      case 'mvt':
+      case 'pmtiles': {
+        const mvtOpts = {
+          style: params.style as string | Record<string, unknown> | undefined,
+          source: typeof params.source === 'string' ? params.source : undefined,
+          layers: Array.isArray(params.layers) ? params.layers.map(String) : undefined,
+          accessToken: typeof params.accessToken === 'string' ? params.accessToken : undefined,
+          // def.source 是 style 中的 source 名称，不能覆盖 addMvt / PMTiles 归档的 url
+          url: record.type === 'mvt' ? url : undefined,
+          headers: params.headers as Record<string, string> | undefined,
+          minimumLevel: def.minZoom,
+          maximumLevel: def.maxZoom,
+          bounds: def.bounds,
+          credit: typeof params.credit === 'string' ? params.credit : undefined,
+          tms: params.tms === true,
+          fetchImpl: params.fetch as typeof fetch | undefined,
+        };
+        const task = record.type === 'mvt'
+          ? createMvtImageryProvider(mvtOpts)
+          : createPmtilesImageryProvider(url, mvtOpts);
+        void task.then((p) => this.attachImagery(record, p)).catch((err) => this.fail(record, err));
         return;
       }
       default:

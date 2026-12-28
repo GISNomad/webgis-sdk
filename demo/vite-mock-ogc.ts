@@ -8,10 +8,83 @@ import { createReadStream, existsSync, statSync } from 'node:fs';
 import { extname, resolve, sep } from 'node:path';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { Plugin } from 'vite';
+import { zxyToTileId } from 'pmtiles';
 
 /** 本机开发预览用的真实 3D Tiles 目录，可用 WEBGIS_LOCAL_3DTILES 覆盖；不进入 SDK 构建产物 */
 const LOCAL_3DTILES_DIR = process.env.WEBGIS_LOCAL_3DTILES
   ?? 'D:/webstromspace/cesium-tilesetEffect-main/3dtiles/zhengzhou';
+/** 构造最小 MVT 瓦片（矩形面 + 折线 + 点）与 PMTiles v3 归档，供离线验证 addPmtiles */
+function pmVarint(n: number): Buffer {
+  const out: number[] = [];
+  let x = n >>> 0;
+  while (x >= 128) { out.push((x & 127) | 128); x = Math.floor(x / 128); }
+  out.push(x);
+  return Buffer.from(out);
+}
+function pmTag(field: number, wire: number): Buffer { return pmVarint((field << 3) | wire); }
+function pmStr(field: number, s: string): Buffer {
+  const b = Buffer.from(s, 'utf8');
+  return Buffer.concat([pmTag(field, 2), pmVarint(b.length), b]);
+}
+function pmUint(field: number, n: number): Buffer { return Buffer.concat([pmTag(field, 0), pmVarint(n)]); }
+function pmBytes(field: number, b: Buffer): Buffer { return Buffer.concat([pmTag(field, 2), pmVarint(b.length), b]); }
+function pmPacked(field: number, nums: number[]): Buffer { return pmBytes(field, Buffer.concat(nums.map(pmVarint))); }
+function pmZigzag(n: number): number { return (n << 1) ^ (n >> 31); }
+function pmCmd(id: number, count: number): number { return (count << 3) | id; }
+function makeSamplePmtiles(): Buffer {
+  const geom = (cmds: number[]) => pmPacked(4, cmds);
+  const feature = (type: number, tags: number[], g: Buffer): Buffer =>
+    Buffer.concat([pmPacked(2, tags), pmUint(3, type), g]);
+  const layer = Buffer.concat([
+    pmUint(15, 2), pmStr(1, 'demo'),
+    pmBytes(2, feature(3, [], geom([
+      pmCmd(1, 1), pmZigzag(800), pmZigzag(800),
+      pmCmd(2, 3), pmZigzag(2500), pmZigzag(0), pmZigzag(0), pmZigzag(2500), pmZigzag(-2500), pmZigzag(0),
+      pmCmd(7, 1),
+    ]))),
+    pmBytes(2, feature(2, [], geom([
+      pmCmd(1, 1), pmZigzag(400), pmZigzag(2000), pmCmd(2, 1), pmZigzag(3200), pmZigzag(200),
+    ]))),
+    pmBytes(2, feature(1, [0, 0], geom([pmCmd(1, 1), pmZigzag(2000), pmZigzag(2000)]))),
+    pmStr(3, 'name'), pmBytes(4, pmStr(1, 'PMTiles 示例')), pmUint(5, 4096),
+  ]);
+  const tile = pmBytes(3, layer);
+  const maxZoom = 2;
+  const ids: number[] = [];
+  for (let z = 0, id = 0; z <= maxZoom; z++) {
+    const n = 1 << z;
+    for (let i = 0; i < n * n; i++) ids.push(id++);
+  }
+  // 仅 z=2/x=3/y=1（东亚）瓦片包含要素，其余为空，避免重复图形铺满全球
+  const sampleId = zxyToTileId(2, 3, 1);
+  const dir = Buffer.concat([
+    pmVarint(ids.length),
+    Buffer.concat(ids.map((id, i) => pmVarint(id - (i ? ids[i - 1] : 0)))),
+    Buffer.concat(ids.map((id) => pmVarint(id === sampleId ? 1 : 0))),
+    Buffer.concat(ids.map((id) => pmVarint(id === sampleId ? tile.length : 0))),
+    ...ids.map((id) => pmVarint(id === sampleId ? 1 : 0)),
+  ]);
+  const meta = Buffer.from(JSON.stringify({ name: 'PMTiles MVT Demo', vector_layers: [{ id: 'demo' }] }));
+  const header = Buffer.alloc(127);
+  header.write('PMTiles', 0, 'ascii');
+  header[7] = 3;
+  const w64 = (off: number, val: number): void => {
+    header.writeUInt32LE(val % 4294967296, off);
+    header.writeUInt32LE(Math.floor(val / 4294967296), off + 4);
+  };
+  w64(8, 127); w64(16, dir.length);
+  w64(24, 127 + dir.length); w64(32, meta.length);
+  w64(56, 127 + dir.length + meta.length); w64(64, tile.length);
+  w64(72, ids.length); w64(80, ids.length); w64(88, 1);
+  header[96] = 1; header[97] = 1; header[98] = 1; header[99] = 1;
+  header[100] = 0; header[101] = maxZoom;
+  header.writeInt32LE(-1800000000, 102); header.writeInt32LE(-850511300, 106);
+  header.writeInt32LE(1800000000, 110); header.writeInt32LE(850511300, 114);
+  header[118] = 2; header.writeInt32LE(1163970000, 119); header.writeInt32LE(399080000, 123);
+  return Buffer.concat([header, dir, meta, tile]);
+}
+const SAMPLE_PMTILES = makeSamplePmtiles();
+
 const LOCAL_MIME: Record<string, string> = {
   '.json': 'application/json', '.b3dm': 'application/octet-stream',
   '.cmpt': 'application/octet-stream', '.i3dm': 'application/octet-stream',
@@ -173,6 +246,19 @@ export function mockOgcPlugin(): Plugin {
     if (!rawUrl.startsWith('/mock-ogc')) return next();
     const parsed = new URL(rawUrl, 'http://127.0.0.1');
     const path = parsed.pathname;
+    if (path === '/mock-ogc/sample.pmtiles') {
+      // PMTiles 客户端使用 HTTP Range 请求，需返回 206 与 Content-Range
+      const range = req.headers.range?.match(/bytes=(\d+)-(\d*)/);
+      const start = range ? Number(range[1]) : 0;
+      const end = range && range[2] ? Math.min(Number(range[2]), SAMPLE_PMTILES.length - 1) : SAMPLE_PMTILES.length - 1;
+      res.statusCode = range ? 206 : 200;
+      res.setHeader('Content-Type', 'application/octet-stream');
+      res.setHeader('Accept-Ranges', 'bytes');
+      res.setHeader('Content-Length', String(end - start + 1));
+      if (range) res.setHeader('Content-Range', `bytes ${start}-${end}/${SAMPLE_PMTILES.length}`);
+      res.end(SAMPLE_PMTILES.subarray(start, end + 1));
+      return;
+    }
     if (path === '/mock-ogc/tilejson.json') {
       res.setHeader('Content-Type', 'application/json');
       res.end(JSON.stringify({

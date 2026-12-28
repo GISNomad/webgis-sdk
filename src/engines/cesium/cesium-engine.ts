@@ -51,6 +51,7 @@ import { createCesiumTexture } from './cesium-texture';
 import { createCesiumAtglobe } from './cesium-atglobe';
 import { createCesiumSwipe, type CesiumSwipeState } from './cesium-swipe';
 import { createCutFillMesh, createTerrainMesh, createViewshedMesh, type TerrainMeshHandle } from './cesium-terrain-mesh';
+import { createCesiumEcharts } from './cesium-echarts';
 
 /** Cesium 引擎已实现能力矩阵，供文档与宿主探测 */
 export const CESIUM_CAPABILITY_MATRIX: CesiumCapabilityMatrix = {
@@ -93,13 +94,14 @@ export const CESIUM_CAPABILITY_MATRIX: CesiumCapabilityMatrix = {
   'interaction:draw': { supported: true, note: 'draw / hoverTooltip / addContextMenu / 空间量测' },
   'view:geocode': { supported: true, note: 'addressToCoord / coordToAddress 可注入业务地理编码服务' },
   'interaction:edit': { supported: false, note: '矢量节点编辑与吸附需要 2D 平面交互，Cesium 未等价实现' },
-  'layer:mvt': { supported: false, note: 'Cesium 无 MVT Provider 与 Mapbox Style 样式引擎' },
-  'layer:pmtiles': { supported: false, note: '需 Range 解包与 tile 索引适配，Cesium 无原生 Provider' },
+  'layer:mvt': { supported: true, note: 'PBF 解码 + MapLibre/Mapbox Style Canvas 栅格化 ImageryProvider；addMvt 亦支持直接传 PMTiles 归档（栅格化显示，无要素拾取）' },
+  'layer:pmtiles': { supported: true, note: 'PMTiles Range 解包，MVT 走 Canvas 栅格化，栅格归档直出' },
   'overlay:three-deck': { supported: false, note: 'Three.js / deck.gl 独占 WebGL 上下文，改用 Cesium 原生模型与 3D Tiles' },
   'export:map-composer': { supported: false, note: '单 WebGL 上下文无法离屏高 DPI 重渲染，改用 exportImage / resolutionScale' },
   'layer:blend-css': { supported: false, note: 'WebGL 合成不走 CSS mix-blend-mode，改用 ImageryLayer 色彩调整或后处理' },
   'view:projection-2d': { supported: false, note: 'Cesium 固定 WGS84 大地坐标，不支持任意 2D 投影平面视图' },
   'overlay:wkt-image': { supported: true, note: '图片拉伸自适应到 WKT 外接矩形' },
+  'overlay:echarts': { supported: true, note: '自定义 wgsGeo 坐标系将经纬度实时投影到三维画布；支持散点/涟漪/流向线/自定义柱图，随相机同步；ECharts 为可选 peer 依赖' },
 };
 
 const ZOOM_BASE_HEIGHT = 20_000_000;
@@ -224,6 +226,7 @@ export class CesiumEngine {
   private moveEndTimer: ReturnType<typeof setTimeout> | null = null;
   private resizeObserver?: ResizeObserver;
   private destroyed = false;
+  private seq = 0;
   private creditEl: HTMLDivElement;
   /** 地形分析结果（彩色地形面 / 挖填方体 / 可视域网格），可按 id 清除 */
   private analysisMeshes = new Map<string, TerrainMeshHandle>();
@@ -297,16 +300,19 @@ export class CesiumEngine {
       createCesiumTimelineFill(this),
       createCesiumTexture(this),
       createCesiumAtglobe(this),
+      createCesiumEcharts({ viewer: this.viewer, mapHost: this.mapHost }),
     );
     this.destroyExtras = () => {
       const extras = this as unknown as {
         _disposeLocation?: () => void;
         _disposeComposition?: () => void;
         _disposeAtglobe?: () => void;
+        _disposeEcharts?: () => void;
       };
       extras._disposeLocation?.();
       extras._disposeComposition?.();
       extras._disposeAtglobe?.();
+      extras._disposeEcharts?.();
     };
 
     this.initCamera();
@@ -713,6 +719,56 @@ export class CesiumEngine {
   }
   addTileJson(url: string, opts: Record<string, unknown> = {}): unknown {
     return this.addLayer({ ...(opts as unknown as LayerDef), type: 'tilejson', url });
+  }
+  /** MVT 矢量瓦片：解析 Style JSON 后在 Canvas 栅格化输出；url 为 .pmtiles 归档时自动 Range 解包，契约与 OL addMvt 一致 */
+  addMvt(url: string, style: string | Record<string, unknown>, opts: Record<string, unknown> = {}): Promise<CesiumLayerRecord> {
+    const { id = `mvt-${++this.seq}`, params: extraParams, ...rest } = opts;
+    const def: LayerDef = {
+      ...(rest as unknown as LayerDef),
+      id: String(id),
+      type: 'mvt',
+      url,
+      params: { ...(extraParams as object | undefined), ...rest, style },
+    };
+    return this.addAsyncImagery(def);
+  }
+  /** PMTiles 归档：支持 MVT 与 PNG/JPEG/WebP 栅格瓦片 */
+  addPmtiles(url: string, opts: Record<string, unknown> = {}): Promise<CesiumLayerRecord> {
+    const { id = `pmtiles-${++this.seq}`, params: extraParams, ...rest } = opts;
+    const def: LayerDef = {
+      ...(rest as unknown as LayerDef),
+      id: String(id),
+      type: 'pmtiles',
+      url,
+      params: { ...(extraParams as object | undefined), ...rest },
+    };
+    return this.addAsyncImagery(def);
+  }
+  private addAsyncImagery(def: LayerDef): Promise<CesiumLayerRecord> {
+    const id = def.id;
+    return new Promise((resolve, reject) => {
+      const cleanup = () => {
+        this.bus.off('layer:change', onChange);
+        this.bus.off('layer:error', onError);
+      };
+      const onChange = (payload: unknown) => {
+        const e = payload as Record<string, unknown>;
+        if (e.id !== id) return;
+        if (e.action === 'ready') { cleanup(); const rec = this.layers.get(id!); if (rec) resolve(rec); }
+        else if (e.action === 'error') { cleanup(); reject(new SdkError('SERVICE_LOAD_FAILED', this.layers.get(id!)?.error ?? `图层加载失败：${id}`)); }
+      };
+      const onError = (payload: unknown) => {
+        const e = payload as Record<string, unknown>;
+        if (e.id !== id) return;
+        cleanup();
+        reject(new SdkError('SERVICE_LOAD_FAILED', String(e.error ?? `图层加载失败：${id}`)));
+      };
+      this.bus.on('layer:change', onChange);
+      this.bus.on('layer:error', onError);
+      const rec = this.addLayer(def);
+      if (rec.status === 'ready') { cleanup(); resolve(rec); }
+      else if (rec.status === 'error') { cleanup(); reject(new SdkError('SERVICE_LOAD_FAILED', rec.error ?? `图层加载失败：${id}`)); }
+    });
   }
   add3dTiles(url: string, opts: Record<string, unknown> = {}): unknown {
     return this.addLayer({ ...(opts as unknown as LayerDef), type: '3d-tiles', url, params: opts });

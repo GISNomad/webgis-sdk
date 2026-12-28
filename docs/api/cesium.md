@@ -53,7 +53,8 @@ page.map.switchBasemap({
 
 | 类别 | API |
 |---|---|
-| 影像 | `addLayer({ type: 'xyz' / 'wmts' / 'wms' / 'tms' / 'arcgis-rest' / 'tilejson' })`、`addXyz`、`addWms`、`addWmts`、`addArcgisRest`、`addTileJson` |
+| 影像 | `addLayer({ type: 'xyz' / 'wmts' / 'wms' / 'tms' / 'arcgis-rest' / 'tilejson' / 'mvt' / 'pmtiles' })`、`addXyz`、`addWms`、`addWmts`、`addArcgisRest`、`addTileJson` |
+| 矢量瓦片 | `addMvt(url, style, opts?)`、`addPmtiles(url, opts?)`（PBF 解码 + MapLibre/Mapbox Style Canvas 栅格化；`addMvt` 亦可直接传 `.pmtiles` / `pmtiles://` 归档地址；PMTiles 支持 MVT 与 PNG/JPEG/WebP 归档） |
 | 三维模型 | `add3dTiles(url, opts)`、`addI3s(url, opts)`、`addTerrain(url, opts)`（支持 4490/TMS 瓦片编号规则） |
 | 矢量 | `addGeoJSON`、`addWkt`、`addKml`、`addGpx`、`addCsvWithCoords`、`addCoordList`、`addTopoJSON`、`addWfs`、`addOgcApiFeatures` |
 
@@ -73,6 +74,27 @@ page.map.switchBasemap({
 | 对比 | `swipeCompare`（`scene.splitPosition`，仅影像层）、`blinkCompare`、`stopSwipe` / `stopBlink` |
 
 > `swipeCompare` 需两个已加载的影像图层；对 3D Tiles 或矢量实体调用会抛 `CAPABILITY_UNSUPPORTED` 并给出 `blinkCompare` 替代提示。
+
+> `addMvt` / `addPmtiles` 通过 `ImageryProvider` 输出栅格化瓦片，支持 Mapbox/MapLibre 表达式、旧式 `stops`、图层过滤与 `layers` 白名单；两者共用同一套 PMTiles MVT 栅格化管道，`addMvt` 可直接传 `.pmtiles` 归档并带 Style，`addPmtiles` 可通过 `opts.style` 指定 Style。属像素底图语义，不提供要素级拾取、样式实时切换或 3D 拉伸，需要这些能力时请使用 OL 引擎。
+
+### 3.2 ECharts 三维联动
+
+与 OL 引擎同契约（ECharts 为可选 peerDependency，未调用时不加载）：
+
+```js
+import * as echarts from 'echarts';
+const overlay = await map.addEchartsLayer({
+  series: [{ type: 'effectScatter', coordinateSystem: 'wgsGeo',
+    data: [{ name: '合肥', value: [117.29, 32.0581, 232] }] }],
+}, { echarts, height: 0, clampToGround: true });
+overlay.setOption({ /* 增量更新 */ });
+map.removeEchartsLayer(overlay.id);
+```
+
+- 投影：`SceneTransforms.worldToWindowCoordinates` 将 WGS84（`height` 或 `clampToGround` 采样地形）投影到 Cesium 画布 CSS 像素；反投影用 `camera.pickEllipsoid`。
+- 相机同步：`scene.postRender` 比较相机位姿签名，仅在相机变化时以 rAF 合并触发 `chart.resize({ silent: true })`，空闲帧零开销。
+- 支持 `scatter` / `effectScatter` / `lines` / `custom` / `heatmap` 等任意声明 `coordinateSystem: 'wgsGeo'` 的系列；示例 `cesium-echarts-scatter`、`cesium-echarts-lines`、`cesium-echarts-custom`。
+- 限制：屏幕像素叠加，不参与 3D Tiles 深度遮挡；默认 `pointer-events: none` 以保证地球拖动，需要 ECharts tooltip 时设 `interactive: true`。
 
 ## 4. 三维特色分析
 
@@ -102,7 +124,6 @@ page.map.switchBasemap({
 
 | 能力 | 原因 | 替代方案 |
 |---|---|---|
-| `addMvt` / `addPmtiles` | Cesium 无内置 MVT/PMTiles Provider 与 Mapbox Style 引擎 | 后端转 XYZ / 3D Tiles |
 | Three.js / deck.gl 扩展 | 各自独占 WebGL 上下文与场景图，叠加需同步相机与深度，冲突风险高 | Cesium 原生 glTF / 3D Tiles / Entity / PostProcess |
 | `createMapComposer` 离屏高 DPI 重渲染 | 单 WebGL 上下文 + 异步瓦片/3D Tiles，离屏重渲染须新建 Viewer 并等待全部资源就绪 | `exportImage` / `exportPdf`（配合 `viewer.resolutionScale`） |
 | `layerBlend`（CSS mix-blend-mode） | WebGL 合成不经 DOM CSS 混合模式 | ImageryLayer 亮度/对比度/色相或 PostProcessStage |

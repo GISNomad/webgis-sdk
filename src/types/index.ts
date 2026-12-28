@@ -18,3 +18,4 @@ export * from './map-composer';
 export * from './thematic';
 export * from './terrain';
 export * from './cesium';
+export * from './echarts';

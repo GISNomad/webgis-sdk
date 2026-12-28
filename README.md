@@ -10,7 +10,7 @@ WebGIS 前端 SDK 能力 API（规格 + TypeScript 契约 + OpenLayers 样例实
 - OL 2D 剩余能力：网格统计 `addGridStat` / 六边形聚合 `addHexbin` / 等值线与等值面 `addIsoline`、命名图标精灵（`sprite://`）、渐变与图案填充、页面壳 `ui.slots` / `ui.cssVars` / `ui.customCss` 自定义插槽
 - 地形高程分析 D14–D18：`lineOfSight` / `profile` / `floodSimulate` / `slopeAspect` / `skyline`，业务通过 `setElevationProvider` 注入 DEM（示例 `example.html?demo=terrain-analysis`）
 - 当前范围：OL 引擎全量能力完成；Cesium 三维引擎已实现（按需入口 `webgis-sdk/cesium`，复用同一页面壳与配置契约，支持 3D Tiles / I3S / 地形、三维通视、可视域、挖填方与三维动效）；Leaflet / MapLibre 预留同构扩展位
-- 按需引用：`three` / `@deck.gl/*` / `cesium` 均为 optional peerDependency，纯 OL 用户不会安装到这些包；`shpjs`、`ol-mapbox-style`、`pmtiles` 由 OL 入口动态 import 拆包
+- 按需引用：`three` / `@deck.gl/*` / `cesium` / `echarts` 均为 optional peerDependency，纯 OL 用户不会安装到这些包；`shpjs`、`ol-mapbox-style`、`pmtiles` 由 OL 入口动态 import 拆包；ECharts 联动仅在调用 `addEchartsLayer` 时按需加载
 
 ```bash
 npm install
@@ -70,7 +70,7 @@ const png: Blob = await map.exportImage({ autoDownload: false });
 | `webgis-sdk/three` | `ThreeGeoExtension` / `DeckLayerExtension` 与点云解析；导入即自动注册到引擎 | `npm i three @deck.gl/core @deck.gl/layers @deck.gl/geo-layers @deck.gl/aggregation-layers` |
 | `webgis-sdk/cesium` | Cesium 三维引擎，返回与 `createMapPage` 同构的 `MapPage`，复用页面壳/工具条/图层树；含三维通视、可视域、挖填方、3D Tiles 裁剪面与三维动效 | `npm i cesium` |
 
-`three`、`@deck.gl/*`、`cesium` 均声明为 **optional peerDependency**，仅装 `webgis-sdk` 时不会进入宿主 `node_modules`；使用三维扩展时先 `import 'webgis-sdk/three'` 注册，再调用 `page.map.initThreeScene` 等 API。
+`three`、`@deck.gl/*`、`cesium`、`echarts` 均声明为 **optional peerDependency**，仅装 `webgis-sdk` 时不会进入宿主 `node_modules`；使用三维扩展时先 `import 'webgis-sdk/three'` 注册，再调用 `page.map.initThreeScene` 等 API。ECharts 联动安装 `npm i echarts` 后调用 `await page.map.addEchartsLayer(option)` 即可（OL / Cesium 同契约，详见 `docs/sdk-api.md` 第 15.8 节与 `docs/api/cesium.md`）。
 
 Cesium 三维引擎按需用法（静态资源由宿主配置 `CESIUM_BASE_URL`）：
 

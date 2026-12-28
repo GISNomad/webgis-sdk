@@ -7,7 +7,7 @@ export const CESIUM_EXTRA_CATEGORIES: ExampleCategory[] = [
   { id: 'cesium-data', engine: 'cesium', name: '数据解析与上图', icon: '数', desc: 'GeoJSON / WKT / WKB / Shapefile / KML / GPX / CSV / TopoJSON 与样式 Schema' },
   { id: 'cesium-composition', engine: 'cesium', name: '地图编排', icon: '编', desc: '影像卷帘、闪烁对比、多窗格联动、差异高亮与画中画' },
   { id: 'cesium-time-view', engine: 'cesium', name: '时序 · 视图 · 导出', icon: '时', desc: '时间轴、轨迹回放、逐帧导出、定位漫游与状态序列化' },
-  { id: 'cesium-services', engine: 'cesium', name: 'OGC 与公开服务', icon: '服', desc: 'WFS / WMTS / WMS / ArcGIS REST / TMS / OGC API / CSW / WPS' },
+  { id: 'cesium-services', engine: 'cesium', name: 'OGC 与公开服务', icon: '服', desc: 'WMS / XYZ / WFS / WMTS / MVT / PMTiles / ArcGIS REST / TMS / OGC API / CSW / WPS' },
   { id: 'cesium-extensions', engine: 'cesium', name: '交互与三维扩展', icon: '拓', desc: '悬停、右键、弹窗、绘制量测与 Cesium 三维扩展；明确标注不支持项' },
 ];
 
@@ -680,6 +680,163 @@ btn('OGC API Features', async () => {
 console.log('公开服务与模拟服务示例就绪');`,
     '天地图公开 WFS 无需 key；若网络受限可改用下方本地模拟服务按钮验证。'),
 
+  C('cesium-service-wms', 'cesium-services', 'WMS 公开服务加载',
+    '通过 addWms(url, params, opts) 加载 Esri 公开 WMS 1.1.1 GetMap，大写 WMS 参数原样透传，图层面板可切换显隐。',
+    ['WMS', 'GetMap', '公开服务'],
+`const { createCesiumMapPage } = await loadCesium();
+const page = createCesiumMapPage('#map-root', {
+  engine: 'cesium', preset: 'blank',
+  view: { center: [100, 30], zoom: 2 },
+  panels: { layers: { position: 'right', opened: true } },
+});
+setPage(page);
+const map = page.map;
+const WMS = 'https://sampleserver6.arcgisonline.com/arcgis/services/SampleWorldCities/MapServer/WMSServer';
+function solo(id) {
+  for (const l of map.getAllLayers()) if (l.id !== 'offline-grid' && l.id !== id) map.setLayerVisible(l.id, false);
+}
+${BAR}
+btn('WMS · 全球城市 (Cities)', () => {
+  solo('cesium-wms-cities');
+  map.addWms(WMS, { LAYERS: '2', FORMAT: 'image/png', TRANSPARENT: true }, {
+    id: 'cesium-wms-cities', name: 'ArcGIS WMS · World Cities',
+  });
+  map.flyTo([100, 30], { height: 22000000, pitch: -90 });
+  info.textContent = 'WMS GetMap 已加载（SampleWorldCities / Cities）';
+});
+btn('WMS · 全球与洲界 (World/Continent)', () => {
+  solo('cesium-wms-world');
+  map.addWms(WMS, { LAYERS: '0,1', FORMAT: 'image/png', TRANSPARENT: true }, {
+    id: 'cesium-wms-world', name: 'ArcGIS WMS · World / Continent',
+  });
+  map.flyTo([100, 30], { height: 22000000, pitch: -90 });
+  info.textContent = 'WMS 多图层已加载（LAYERS=0,1）';
+});
+console.log('Cesium WMS 示例就绪');`,
+    '公开 WMS 无需 key；受网络环境影响时可在控制台查看 GetMap 请求状态。'),
+
+  C('cesium-service-xyz', 'cesium-services', 'XYZ 瓦片服务加载',
+    '通过 addXyz(url, opts) 加载公开 XYZ 瓦片服务，支持 {z}/{x}/{y} 与 ArcGIS {z}/{y}/{x} 编号模板。',
+    ['XYZ', '底图', '公开服务'],
+`const { createCesiumMapPage } = await loadCesium();
+const page = createCesiumMapPage('#map-root', {
+  engine: 'cesium', preset: 'blank',
+  view: { center: [116.397, 39.908], zoom: 11 },
+  panels: { layers: { position: 'right', opened: true } },
+});
+setPage(page);
+const map = page.map;
+function solo(id) {
+  for (const l of map.getAllLayers()) if (l.id !== 'offline-grid' && l.id !== id) map.setLayerVisible(l.id, false);
+}
+${BAR}
+btn('XYZ · Esri World Street Map', () => {
+  solo('cesium-xyz-street');
+  map.addXyz('https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}', {
+    id: 'cesium-xyz-street', name: 'Esri World Street Map (XYZ)',
+  });
+  map.flyTo([116.397, 39.908], { height: 18000, pitch: -90 });
+  info.textContent = 'XYZ 街道底图已加载（Esri World Street Map）';
+});
+btn('XYZ · ArcGIS World Imagery', () => {
+  solo('cesium-xyz-imagery');
+  map.addXyz('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {
+    id: 'cesium-xyz-imagery', name: 'ArcGIS World Imagery (XYZ)',
+  });
+  map.flyTo([116.397, 39.908], { height: 18000, pitch: -90 });
+  info.textContent = 'XYZ 影像底图已加载（{z}/{y}/{x} 编号）';
+});
+btn('XYZ · OSM HOT', () => {
+  solo('cesium-xyz-hot');
+  map.addXyz('https://a.tile.openstreetmap.fr/hot/{z}/{x}/{y}.png', {
+    id: 'cesium-xyz-hot', name: 'OSM Humanitarian (XYZ)',
+  });
+  map.flyTo([116.397, 39.908], { height: 18000, pitch: -90 });
+  info.textContent = 'XYZ 人道主义底图已加载（OSM HOT）';
+});
+console.log('Cesium XYZ 示例就绪');`,
+    '公开 XYZ 无需 key；三个按钮间单选显隐，避免多底图叠加。'),
+
+  C('cesium-service-mvt', 'cesium-services', 'MVT 矢量瓦片与 PMTiles',
+    '通过 PBF 解码 + MapLibre Style Canvas 栅格化，在三维地球上加载 MVT 矢量瓦片与 PMTiles 归档；addMvt 亦可直接传 .pmtiles 归档地址，契约与 OL 一致。',
+    ['MVT', 'MapLibre Style', 'PMTiles'],
+`const { createCesiumMapPage } = await loadCesium();
+const page = createCesiumMapPage('#map-root', {
+  engine: 'cesium', preset: 'blank',
+  view: { center: [100, 30], zoom: 2 },
+  panels: { layers: { position: 'right', opened: true } },
+});
+setPage(page);
+const map = page.map;
+const STYLE = 'https://demotiles.maplibre.org/style.json';
+const TILES = 'https://demotiles.maplibre.org/tiles/{z}/{x}/{y}.pbf';
+function solo(id) {
+  for (const l of map.getAllLayers()) if (l.id !== 'offline-grid' && l.id !== id) map.setLayerVisible(l.id, false);
+}
+${BAR}
+btn('MapLibre demotiles (MVT)', async () => {
+  try {
+    solo('cesium-mvt');
+    await map.addMvt(TILES, STYLE, { id: 'cesium-mvt', name: 'MapLibre demotiles (MVT)' });
+    map.flyTo([100, 30], { height: 22000000, pitch: -90 });
+    info.textContent = 'MapLibre MVT 已加载（国界 / 经纬线 / 标注）';
+  } catch (e) { info.textContent = 'MVT 加载失败：' + String(e).slice(0, 90); }
+});
+btn('仅渲染国界线', async () => {
+  try {
+    solo('cesium-mvt-line');
+    await map.addMvt(TILES, STYLE, {
+      id: 'cesium-mvt-line', name: '仅国界与海岸线',
+      layers: ['coastline', 'countries-boundary'],
+    });
+    map.flyTo([100, 30], { height: 22000000, pitch: -90 });
+    info.textContent = '仅渲染 coastline 与 countries-boundary 两个图层';
+  } catch (e) { info.textContent = 'MVT 加载失败：' + String(e).slice(0, 90); }
+});
+btn('默认配色（无 Style）', async () => {
+  try {
+    solo('cesium-mvt-default');
+    await map.addMvt(TILES, null, { id: 'cesium-mvt-default', name: 'MVT 默认蓝橙配色' });
+    map.flyTo([100, 30], { height: 22000000, pitch: -90 });
+    info.textContent = '使用内置默认样式渲染 MVT 面 / 线 / 点';
+  } catch (e) { info.textContent = 'MVT 加载失败：' + String(e).slice(0, 90); }
+});
+btn('PMTiles 矢量归档', async () => {
+  try {
+    solo('cesium-pmtiles');
+    await map.addPmtiles('/mock-ogc/sample.pmtiles', { id: 'cesium-pmtiles', name: '本地 PMTiles (MVT)' });
+    map.flyTo([100, 30], { height: 22000000, pitch: -90 });
+    info.textContent = 'PMTiles Range 解包 + MVT 栅格化完成（矩形面 / 折线 / 点）';
+  } catch (e) { info.textContent = 'PMTiles 加载失败：' + String(e).slice(0, 90); }
+});
+const PM_STYLE = {
+  version: 8,
+  sources: { archive: { type: 'vector', url: '/mock-ogc/sample.pmtiles' } },
+  layers: [
+    { id: 'demo-area', type: 'fill', source: 'archive', 'source-layer': 'demo',
+      paint: { 'fill-color': '#22c55e', 'fill-opacity': 0.5 } },
+    { id: 'demo-border', type: 'line', source: 'archive', 'source-layer': 'demo',
+      paint: { 'line-color': '#7c3aed', 'line-width': 4 } },
+    { id: 'demo-point', type: 'circle', source: 'archive', 'source-layer': 'demo',
+      paint: { 'circle-color': '#f97316', 'circle-radius': 9, 'circle-stroke-color': '#ffffff', 'circle-stroke-width': 2 } },
+    { id: 'demo-label', type: 'symbol', source: 'archive', 'source-layer': 'demo',
+      layout: { 'text-field': '{name}', 'text-size': 15 },
+      paint: { 'text-color': '#0f172a', 'text-halo-color': '#ffffff', 'text-halo-width': 1.5 } },
+  ],
+};
+btn('PMTiles + Style (addMvt)', async () => {
+  try {
+    solo('cesium-pmtiles-style');
+    await map.addMvt('/mock-ogc/sample.pmtiles', PM_STYLE, {
+      id: 'cesium-pmtiles-style', name: 'PMTiles + MapLibre Style',
+    });
+    map.flyTo([116.397, 39.908], { height: 6000000, pitch: -90 });
+    info.textContent = 'addMvt 直连 PMTiles 归档 + MapLibre Style 栅格化完成';
+  } catch (e) { info.textContent = 'PMTiles Style 加载失败：' + String(e).slice(0, 90); }
+});
+console.log('MVT / PMTiles 示例就绪');`,
+    'MVT 采用 Canvas 栅格化输出，支持 Mapbox/MapLibre 表达式与旧式 stops；为像素底图语义，不提供要素拾取与 3D 拉伸。'),
+
   // ---------- 纹理与动效（对应 OL effects） ----------
   C('cesium-effects-anim', 'cesium-effects', '流动线 / 脉冲 / 飞线 / 雷达 / 水波',
     '与 OL 同名的五种基础动效在三维场景中一一对应，支持统一暂停 / 恢复。',
@@ -762,11 +919,212 @@ btn('量测面积', () => { drawHandle?.destroy(); map.measureArea(); info.textC
 btn('量测方位角', () => { drawHandle?.destroy(); map.measureAngle(); info.textContent = '依次点击起点与终点，自动显示方位角与距离'; });
 btn('清除量测', () => { map.clearMeasurements(); info.textContent = '已清除全部量测结果'; });
 btn('能力边界', () => {
-  for (const name of ['selectMode', 'editFeature', 'snapToFeature', 'addMvt', 'addPmtiles', 'layerBlend']) {
+  for (const name of ['selectMode', 'editFeature', 'snapToFeature', 'layerBlend']) {
     try { map[name](); } catch (e) { log('不支持 ' + name + '：', e.message); }
   }
   info.textContent = '不支持项与原因已打印到运行日志';
 });
 console.log('Cesium 交互与能力边界示例就绪');`,
-    'selectMode / editFeature / snapToFeature 及 MVT、PMTiles、mix-blend-mode 不支持的原因见 API 文档与能力差距清单。'),
+    'selectMode / editFeature / snapToFeature 及 mix-blend-mode 不支持的原因见 API 文档与能力差距清单；MVT / PMTiles 已按栅格化方案补齐。'),
+
+  // ---------- ECharts 三维联动（对应 OL echarts） ----------
+  C('cesium-echarts-scatter', 'cesium-echarts', 'ECharts · 三维涟漪散点（清洁能源装机）',
+    '经纬度由 Cesium 世界坐标实时投影到三维画布，ECharts effectScatter 随相机旋转、缩放、倾斜同步。',
+    ['ECharts', 'effectScatter', '三维贴地'],
+`const { createCesiumMapPage } = await loadCesium();
+const page = createCesiumMapPage('#map-root', {
+  engine: 'cesium', preset: 'blank',
+  view: { center: [102.8, 29.0], zoom: 6.4 },
+  toolbar: { position: 'top-right', orientation: 'vertical', items: ['zoom-in', 'zoom-out', 'reset-view', '-', 'fullscreen'] },
+  statusbar: { position: 'bottom-left', items: ['cursor-coord', 'zoom'] },
+});
+setPage(page);
+const map = page.map;
+map.flyTo([102.8, 29.0], { height: 1050000, pitch: -55 });
+const echarts = await loadEcharts();
+const SITES = [
+  ['成都',104.0665,30.5723,860],['宜宾',104.6306,28.7519,690],['乐山',103.7658,29.5522,735],
+  ['西昌',102.2581,27.8863,710],['康定',101.9637,30.0507,620],['攀枝花',101.7181,26.5823,580],
+  ['绵阳',104.6793,31.4674,520],['马尔康',102.2244,31.9028,495],['广元',105.8434,32.4359,410],
+  ['达州',107.4993,31.2095,365],['泸州',105.4392,28.8728,310],['南充',106.0826,30.8378,260],
+];
+const sum = SITES.reduce((s, c) => s + c[3], 0);
+${BAR}
+let color = '#facc15', shown = true, elevation = 0;
+const makeOption = (c) => ({
+  title: { text: '川西清洁能源装机 · ECharts 三维联动（演示数据）', left: 'center', top: 10,
+    backgroundColor: 'rgba(15,23,42,0.82)', padding: [6, 12], borderRadius: 4,
+    textStyle: { color: '#ffffff', fontSize: 13, fontWeight: 600 } },
+  tooltip: { trigger: 'item', formatter: (p) => p.name + '<br/>装机：' + p.value[2] + ' 万千瓦' +
+    '<br/>坐标：' + p.value[0].toFixed(3) + ', ' + p.value[1].toFixed(3) },
+  series: [{
+    type: 'effectScatter', coordinateSystem: 'wgsGeo',
+    data: SITES.map(([name, lon, lat, value]) => ({ name, value: [lon, lat, value] })),
+    symbolSize: (val) => Math.max(10, Math.min(46, (val[2] / sum) * 280)),
+    showEffectOn: 'render', rippleEffect: { brushType: 'stroke', scale: 2.6 },
+    itemStyle: { color: c, shadowBlur: 10, shadowColor: c },
+    label: { show: true, formatter: '{b}', position: 'right', color: '#ffffff',
+      fontSize: 12, fontWeight: 600, backgroundColor: 'rgba(15,23,42,0.86)',
+      padding: [2, 5], borderRadius: 3 },
+    zlevel: 2,
+  }],
+});
+const chart = await map.addEchartsLayer(makeOption(color), {
+  id: 'cesium-echarts-scatter', echarts, height: elevation, clampToGround: elevation === 0,
+});
+const renderInfo = () => {
+  info.textContent = '涟漪散点 ' + SITES.length + ' 个站点 · ' + color + ' · ' +
+    (elevation ? '抬升 ' + (elevation / 1000).toFixed(0) + ' km' : '贴地') + ' · ' + (shown ? '显示中' : '已隐藏');
+};
+btn('切换配色', () => {
+  color = color === '#facc15' ? '#0ea5e9' : color === '#0ea5e9' ? '#f43f5e' : '#facc15';
+  chart.setOption(makeOption(color)); renderInfo();
+});
+btn('贴地 / 抬升 50km', async () => {
+  elevation = elevation ? 0 : 50000;
+  map.removeEchartsLayer(chart.id);
+  const next = await map.addEchartsLayer(makeOption(color), {
+    id: 'cesium-echarts-scatter', echarts, height: elevation, clampToGround: elevation === 0,
+  });
+  shown = true; renderInfo(); return next;
+});
+btn('显隐图层', () => { shown = !shown; chart.setVisible(shown); renderInfo(); });
+btn('斜俯视川西', () => map.flyTo([102.8, 29.0], { height: 850000, pitch: -55 }));
+renderInfo();
+console.log('Cesium + ECharts 坐标系：' + chart.coordinateSystem);`,
+    '拖动或倾斜三维地球时，SDK 通过 SceneTransforms.worldToWindowCoordinates 将经纬度投影到画布像素，ECharts 自动重绘；可切换贴地与抬升高度。'),
+
+  C('cesium-echarts-lines', 'cesium-echarts', 'ECharts · 三维绿电外送通道',
+    'lines 动态箭头与枢纽涟漪叠加在三维地球上，相机移动时随屏幕投影实时跟随。',
+    ['ECharts', 'lines', '三维联动'],
+`const { createCesiumMapPage } = await loadCesium();
+const page = createCesiumMapPage('#map-root', {
+  engine: 'cesium', preset: 'blank',
+  view: { center: [110, 29], zoom: 5 },
+  toolbar: { position: 'top-right', orientation: 'vertical', items: ['zoom-in', 'zoom-out', 'reset-view', '-', 'fullscreen'] },
+  statusbar: { position: 'bottom-left', items: ['cursor-coord', 'zoom'] },
+});
+setPage(page);
+const map = page.map;
+map.flyTo([110, 29], { height: 4600000, pitch: -80 });
+const echarts = await loadEcharts();
+const HUBS = {
+  成都:[104.0665,30.5723], 宜宾:[104.6306,28.7519], 西昌:[102.2581,27.8863],
+  重庆:[106.5516,29.5630], 昆明:[102.8329,24.8801], 武汉:[114.3054,30.5928],
+  杭州:[120.1551,30.2741], 上海:[121.4737,31.2304], 广州:[113.2644,23.1291],
+};
+const FLOWS = [
+  ['power', '成都', '上海', 86], ['power', '宜宾', '广州', 74],
+  ['power', '西昌', '武汉', 58], ['power', '成都', '杭州', 62],
+  ['power', '宜宾', '重庆', 45], ['power', '西昌', '上海', 52],
+  ['freight', '成都', '昆明', 95], ['freight', '重庆', '广州', 120],
+  ['freight', '宜宾', '重庆', 68], ['freight', '西昌', '昆明', 54],
+  ['freight', '成都', '武汉', 82],
+];
+${BAR}
+let mode = 'power';
+const makeOption = (kind) => {
+  const rows = FLOWS.filter((f) => f[0] === kind);
+  const lineColor = kind === 'power' ? '#38bdf8' : '#f59e0b';
+  const arrowColor = kind === 'power' ? '#f43f5e' : '#22c55e';
+  const ends = [...new Set(rows.map((r) => r[1]).concat(rows.map((r) => r[2])))];
+  return {
+    title: { text: kind === 'power' ? '西南绿电外送通道 · 三维 ECharts' : '西部陆海新通道货运 · 三维 ECharts',
+      left: 'center', top: 10, backgroundColor: 'rgba(15,23,42,0.82)', padding: [6, 12], borderRadius: 4,
+      textStyle: { color: '#ffffff', fontSize: 13, fontWeight: 600 } },
+    tooltip: { trigger: 'item' },
+    series: [
+      { type: 'lines', coordinateSystem: 'wgsGeo',
+        data: rows.map(([, a, b, v]) => ({ name: a + ' → ' + b, value: v, coords: [HUBS[a], HUBS[b]] })),
+        lineStyle: { color: lineColor, width: 2, opacity: 0.75, curveness: 0.22 },
+        effect: { show: true, period: 4.5, trailLength: 0.3, symbol: 'arrow', symbolSize: 9, color: arrowColor } },
+      { type: 'effectScatter', coordinateSystem: 'wgsGeo',
+        data: ends.map((n) => ({ name: n, value: [...HUBS[n], 1] })),
+        symbolSize: 9, rippleEffect: { scale: 3 }, itemStyle: { color: arrowColor },
+        label: { show: true, formatter: '{b}', position: 'right', color: '#ffffff',
+          fontSize: 12, fontWeight: 600, backgroundColor: 'rgba(15,23,42,0.86)',
+          padding: [2, 5], borderRadius: 3 } },
+    ],
+  };
+};
+const chart = await map.addEchartsLayer(makeOption(mode), { id: 'cesium-echarts-lines', echarts, clampToGround: false, height: 8000 });
+const renderInfo = () => {
+  info.textContent = (mode === 'power' ? '绿电外送' : '陆海货运') + '：' +
+    FLOWS.filter((f) => f[0] === mode).length + ' 条流向线 · 抬升 8 km';
+};
+btn('切换绿电 / 货运', () => { mode = mode === 'power' ? 'freight' : 'power'; chart.setOption(makeOption(mode)); renderInfo(); });
+btn('显隐图层', () => { chart.setVisible(chart.element.style.display === 'none'); });
+btn('斜俯视西南→华东', () => map.flyTo([110, 29], { height: 4200000, pitch: -55 }));
+renderInfo();
+console.log('Cesium ECharts lines 已就绪');`,
+    '流向线坐标先投影到屏幕再绘制 ECharts 动态箭头，三维相机旋转/缩放时保持与地球表面同步。'),
+
+  C('cesium-echarts-custom', 'cesium-echarts', 'ECharts · 三维指标柱图叠加',
+    'custom 系列按投影后的屏幕位置绘制柱形与高对比度标注，与 Cesium 相机联动；支持指标切换。',
+    ['ECharts', 'custom', '三维柱图'],
+`const { createCesiumMapPage } = await loadCesium();
+const page = createCesiumMapPage('#map-root', {
+  engine: 'cesium', preset: 'blank',
+  view: { center: [102.8, 29.0], zoom: 6.4 },
+  toolbar: { position: 'top-right', orientation: 'vertical', items: ['zoom-in', 'zoom-out', 'reset-view', '-', 'fullscreen'] },
+  statusbar: { position: 'bottom-left', items: ['cursor-coord', 'zoom'] },
+});
+setPage(page);
+const map = page.map;
+map.flyTo([102.8, 29.0], { height: 1050000, pitch: -55 });
+const echarts = await loadEcharts();
+const DATA = [
+  ['成都',104.0665,30.5723,860,310],['广元',105.8434,32.4359,410,158],
+  ['达州',107.4993,31.2095,365,142],['宜宾',104.6306,28.7519,690,268],
+  ['乐山',103.7658,29.5522,735,292],['攀枝花',101.7181,26.5823,580,236],
+  ['康定',101.9637,30.0507,620,248],['西昌',102.2581,27.8863,710,285],
+  ['马尔康',102.2244,31.9028,495,190],
+];
+${BAR}
+let field = 3, factor = 0.16;
+const tag = (x, y, text, bold) => ({
+  type: 'text',
+  style: {
+    x, y, text, textAlign: 'center', textVerticalAlign: 'middle',
+    fill: '#ffffff', font: (bold ? 'bold ' : '') + '12px sans-serif',
+    padding: [2, 6], backgroundColor: 'rgba(15, 23, 42, 0.9)', borderRadius: 3,
+  },
+});
+const makeOption = () => ({
+  title: { text: (field === 3 ? '清洁能源装机（万千瓦）' : '年发电量（亿千瓦时）') + ' · Cesium + ECharts',
+    left: 'center', top: 10, backgroundColor: 'rgba(15,23,42,0.82)', padding: [6, 12], borderRadius: 4,
+    textStyle: { color: '#ffffff', fontSize: 13, fontWeight: 600 } },
+  tooltip: { trigger: 'item', formatter: (p) => p.name + '：' + p.value[2] + (field === 3 ? ' 万千瓦' : ' 亿千瓦时') },
+  series: [{
+    type: 'custom', coordinateSystem: 'wgsGeo',
+    data: DATA.map(([name, lon, lat, cap, gen]) => ({ name, value: [lon, lat, field === 3 ? cap : gen] })),
+    encode: { x: 0, y: 1 },
+    renderItem: (params, api) => {
+      const pt = api.coord([api.value(0), api.value(1)]);
+      if (!pt || !isFinite(pt[0])) return;
+      const h = Math.max(14, api.value(2) * factor);
+      const w = 16;
+      return { type: 'group', children: [
+        { type: 'ellipse', shape: { cx: pt[0], cy: pt[1], rx: w * 0.9, ry: 5 },
+          style: { fill: 'rgba(15, 23, 42, 0.28)' } },
+        { type: 'rect', shape: { x: pt[0] - w / 2, y: pt[1] - h, width: w, height: h },
+          style: { fill: api.visual('color'), opacity: 0.95, stroke: '#0f172a', lineWidth: 1,
+            shadowBlur: 6, shadowColor: 'rgba(15,23,42,0.45)' } },
+        tag(pt[0], pt[1] - h - 12, api.value(2), true),
+        tag(pt[0], pt[1] + 15, DATA[params.dataIndex][0], false),
+      ] };
+    },
+    itemStyle: { color: '#6366f1' },
+    zlevel: 3,
+  }],
+});
+const chart = await map.addEchartsLayer(makeOption(), { id: 'cesium-echarts-custom', echarts, clampToGround: true });
+const renderInfo = () => { info.textContent = (field === 3 ? '装机' : '发电量') + ' · 柱高系数 ' + factor; };
+btn('切换装机 / 发电量', () => { field = field === 3 ? 4 : 3; chart.setOption(makeOption()); renderInfo(); });
+btn('柱高 ×1.6', () => { factor = factor === 0.16 ? 0.26 : 0.16; chart.setOption(makeOption()); renderInfo(); });
+btn('显隐图层', () => { chart.setVisible(chart.element.style.display === 'none'); });
+btn('斜俯视川西', () => map.flyTo([102.8, 29.0], { height: 850000, pitch: -55 }));
+renderInfo();
+console.log('Cesium ECharts custom 柱图已就绪');`,
+    'custom 系列的 api.coord 直接调用 SDK 的经纬度投影器；旋转或倾斜视角时柱体随地面锚点同步移动。'),
 ];

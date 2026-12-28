@@ -103,6 +103,7 @@ import type {
   TooltipOptions,
 } from './interaction';
 import type { WktUtils } from './geometry-utils';
+import type { EchartsGeoOverlay, EchartsLayerOptions } from './echarts';
 import type { ContextMenuItem } from './interaction';
 import type {
   LayerTimeBinding,
@@ -634,6 +635,10 @@ export interface MapEngineApi extends ShellCapabilityContract, WktUtils {
   getCurrentPosition(opts?: CurrentPositionOptions): Promise<LngLat>;
   addressToCoord(address: string, opts?: GeocodeOptions): Promise<LngLat[]>;
   coordToAddress(lng: number, lat: number, opts?: ReverseGeocodeOptions): Promise<string>;
+  // ECharts 联动（按需引入 echarts，OL / Cesium 双引擎同契约）
+  addEchartsLayer?(option: Record<string, unknown>, opts?: EchartsLayerOptions): Promise<EchartsGeoOverlay>;
+  removeEchartsLayer?(id: string): boolean;
+  clearEchartsLayers?(): void;
   [capability: string]: unknown;
 }
 

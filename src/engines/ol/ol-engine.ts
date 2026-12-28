@@ -175,6 +175,7 @@ import { OlServicesController } from './ol-services';
 import { OlInteractionController } from './ol-interaction';
 import { OlDrawController } from './ol-draw';
 import { OlWktUtils } from './ol-geometry-utils';
+import { createOlEcharts } from './ol-echarts';
 import type { ThreeGeoExtension } from '../../extensions/three-geo';
 import type { DeckLayerExtension } from '../../extensions/deck-layer';
 import type {
@@ -588,6 +589,7 @@ export class OlEngine {
     this.map.on('postrender', () => {
       this.popups.forEach((rec) => this.repositionPopup(rec));
     });
+    Object.assign(this, createOlEcharts({ map: this.map, container }));
   }
 
   /** 事件总线：与 types/common.ts 的 MapEventName 对齐 */
@@ -3803,6 +3805,7 @@ export class OlEngine {
   destroy(): void {
     if (this.destroyed) return;
     this.destroyed = true;
+    (this as unknown as { clearEchartsLayers?: () => void }).clearEchartsLayers?.();
     this.stopSwipe();
     this.stopBlink();
     this.timeline?.remove();
