@@ -21,7 +21,7 @@
 
 - 没有跨引擎抽象层：`ShellCapabilityContract` 只是 `shell/*` 用到的一组最小方法签名，不包装 OL 对象；需要深度定制时直接用 `page.map.xxx` 调底层 API。
 - 依赖方向：`shared/*`、`shell/*`、`types/*` 不依赖具体地图引擎；`engines/ol` 依赖 `shared/*` 和 `types/*`，不依赖 `shell/*`。
-- 本页只讲 `engine: 'ol'`。三维引擎单独成册，见 `docs/api/cesium.md`，两份文档各自完整。`leaflet / maplibre` 尚未实现，传入时抛 `CAPABILITY_UNSUPPORTED`。
+- 本页只讲 `engine: 'ol'`。Cesium 三维引擎见 `docs/api/cesium.md`，Leaflet 2D 引擎见 `docs/api/leaflet.md`，三份文档各自独立完整。`maplibre` 为预留扩展位，传入时抛 `CAPABILITY_UNSUPPORTED`。
 
 ---
 
