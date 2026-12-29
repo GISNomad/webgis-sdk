@@ -551,7 +551,8 @@ export class LeafletInteractionController {
         ]), fillStyle).addTo(this.deps.map);
       } else if (activeType === 'circle') {
         const a = points[0]; const b = cursor ?? tail[tail.length - 1];
-        preview = L.circle(toLatLng(b), { ...fillStyle, radius: haversine(a, b) }).addTo(this.deps.map);
+        // 圆心为首个点击点，半径由第二点决定，与提交的面几何一致
+        preview = L.circle(toLatLng(a), { ...fillStyle, radius: haversine(a, b) }).addTo(this.deps.map);
       }
     };
     const persist = (next: GeoJsonFeature[]): void => {
@@ -581,12 +582,15 @@ export class LeafletInteractionController {
         ]] };
       }
       const radius = haversine(a, b);
-      return { type: 'Polygon', coordinates: [[Array.from({ length: 64 }, (_, i) => {
+      const ring = Array.from({ length: 64 }, (_, i): LngLat => {
         const bearingRad = (i / 64) * 2 * Math.PI;
         const dLat = (radius * Math.cos(bearingRad)) / 111320;
         const dLng = (radius * Math.sin(bearingRad)) / (111320 * Math.max(0.1, Math.cos((a[1] * Math.PI) / 180)));
         return [a[0] + dLng, a[1] + dLat];
-      })]] };
+      });
+      // GeoJSON 面外环必须闭合：首点 == 末点；coordinates 为 ring 的数组
+      ring.push([...ring[0]]);
+      return { type: 'Polygon', coordinates: [ring] };
     };
     const onClick: L.LeafletMouseEventHandlerFn = (evt) => {
       if (activeType === 'none') return;

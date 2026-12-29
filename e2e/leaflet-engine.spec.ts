@@ -239,6 +239,14 @@ test('Leaflet 绘制过程：mousemove 实时草图与顶点提交', async ({ pa
   await expect(page.locator('.leaflet-wgsDrawPreview-pane path')).toHaveCount(3);
   await page.mouse.dblclick(box!.x + 470, box!.y + 360);
   await expect(page.locator('#r-controls')).toContainText('已绘制 面标绘');
+
+  // 圆标绘两点完成后须生成闭合 POLYGON 并真正上图
+  await page.getByRole('button', { name: '圆标绘' }).click();
+  await page.mouse.click(box!.x + 500, box!.y + 380);
+  await page.mouse.move(box!.x + 580, box!.y + 420, { steps: 4 });
+  await page.mouse.click(box!.x + 580, box!.y + 420);
+  await expect(page.locator('#r-controls')).toContainText('已绘制 圆标绘：POLYGON');
+  await expect(page.locator('.leaflet-pane[class*="wgs-pane-draw"] path')).toHaveCount(2);
   await expectNoRuntimeErrors(page, 'leaflet-draw-marker');
 });
 
@@ -415,7 +423,7 @@ test('Leaflet 扩展联动：Three.js / deck.gl 与 ECharts 覆盖底图且随�
   await page.goto('/example.html?demo=leaflet-overlay-three-deck');
   await expect(page.locator('.wgs-three-overlay canvas').first()).toBeVisible({ timeout: 30_000 });
   await expect(page.locator('.wgs-deck-overlay canvas').first()).toBeVisible({ timeout: 30_000 });
-  await expect(page.locator('#r-controls')).toContainText('Three.js 立体地标与管道流 + deck.gl 弧线已透明叠加');
+  await expect(page.locator('#r-controls')).toContainText('Three.js 立体地标与管道流 + deck.gl 光环、弧线已透明叠加');
 
   // 叠加宿主须位于 leaflet-map-pane(400) 之上，避免被底图与矢量层遮盖
   const zIndexes = await page.evaluate(() => ({
@@ -431,6 +439,9 @@ test('Leaflet 扩展联动：Three.js / deck.gl 与 ECharts 覆盖底图且随�
   await page.mouse.move(box.x + 600, box.y + 450);
   await page.mouse.down();
   await page.mouse.move(box.x + 760, box.y + 530, { steps: 10 });
+  const followTransform = await page.evaluate(() =>
+    (document.querySelector('.wgs-overlay-host') as HTMLElement | null)?.style.transform ?? '');
+  expect(followTransform).toMatch(/^translate3d\(/);
   await page.mouse.up();
   await page.waitForTimeout(700);
   expect(await deckData()).not.toBe(deckBefore);
@@ -459,6 +470,9 @@ test('Leaflet 扩展联动：Three.js / deck.gl 与 ECharts 覆盖底图且随�
   await page.mouse.move(box.x + 600, box.y + 450);
   await page.mouse.down();
   await page.mouse.move(box.x + 760, box.y + 530, { steps: 10 });
+  const echartsFollowTransform = await page.evaluate(() =>
+    ((document.querySelector('.wgs-echarts-overlay') as HTMLElement | null)?.style.transform ?? ''));
+  expect(echartsFollowTransform).toMatch(/^translate3d\(/);
   await page.mouse.up();
   await page.waitForTimeout(700);
   const after = await centroid();

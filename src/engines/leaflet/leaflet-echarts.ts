@@ -4,6 +4,7 @@ import type * as L from 'leaflet';
 import type { LngLat } from '../../types/common';
 import type { EchartsGeoConverter, EchartsGeoOverlay, EchartsLayerOptions, EchartsLike } from '../../types/echarts';
 import { createEchartsGeoOverlay, resolveEcharts } from '../../shared/echarts-bridge';
+import { applyViewFollow, clearViewFollow, createLeafletViewFollow } from './leaflet-view-follow';
 
 export interface LeafletEchartsDeps {
   map: L.Map;
@@ -36,12 +37,34 @@ export function createLeafletEcharts(deps: LeafletEchartsDeps): LeafletEchartsAp
       const vp = viewport();
       return [s.x || vp.clientWidth || 0, s.y || vp.clientHeight || 0];
     },
+    viewSnapshot() {
+      const c = map.getCenter();
+      return { center: [c.lng, c.lat], zoom: map.getZoom() };
+    },
   };
+
+  let pendingSettle = 0;
+  const follow = createLeafletViewFollow(map, {
+    apply: (state) => {
+      overlays.forEach((o) => applyViewFollow(o.element, state));
+    },
+    settle: () => {
+      if (overlays.size === 0) return;
+      if (pendingSettle) cancelAnimationFrame(pendingSettle);
+      pendingSettle = requestAnimationFrame(() => {
+        pendingSettle = 0;
+        overlays.forEach((o) => {
+          clearViewFollow(o.element);
+          o.redraw(true);
+        });
+      });
+    },
+  });
 
   let ro: ResizeObserver | undefined;
   const ensureResizeObserver = (): void => {
     if (ro || typeof ResizeObserver === 'undefined') return;
-    ro = new ResizeObserver(() => overlays.forEach((o) => o.redraw()));
+    ro = new ResizeObserver(() => overlays.forEach((o) => o.redraw(true)));
     ro.observe(viewport());
   };
 
@@ -59,22 +82,22 @@ export function createLeafletEcharts(deps: LeafletEchartsDeps): LeafletEchartsAp
         host: opts.container ?? deps.container,
       });
       overlays.set(overlay.id, overlay);
-      map.on('move zoom resize viewreset', overlay.redraw);
-      overlay.redraw();
+      follow.sync();
       return overlay;
     },
     removeEchartsLayer(id) {
       const overlay = overlays.get(id);
       if (!overlay) return false;
-      map.off('move zoom resize viewreset', overlay.redraw);
       overlay.destroy();
       overlays.delete(id);
       return true;
     },
     clearEchartsLayers() {
       for (const id of [...overlays.keys()]) this.removeEchartsLayer(id);
+      if (pendingSettle) cancelAnimationFrame(pendingSettle);
       ro?.disconnect();
       ro = undefined;
+      follow.dispose();
     },
   };
 }

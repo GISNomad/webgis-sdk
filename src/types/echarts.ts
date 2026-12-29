@@ -28,6 +28,8 @@ export interface EchartsGeoConverter {
   lonLatToPixel(lon: number, lat: number, height?: number): [number, number] | undefined;
   pixelToLonLat(x: number, y: number): [number, number] | undefined;
   viewSize(): [number, number];
+  /** 可选的视图快照：平移/缩放过程可用 CSS 变换跟随，避免逐帧整图重绘 */
+  viewSnapshot?(): { center: [number, number]; zoom: number } | undefined;
 }
 
 export interface EchartsLayerOptions {
@@ -60,8 +62,8 @@ export interface EchartsGeoOverlay {
   readonly chart: EchartsInstanceLike;
   /** 更新 ECharts option（自动将 series.coordinateSystem === 'wgsGeo' 改写为本实例坐标系） */
   setOption(option: Record<string, unknown>, opts?: Record<string, unknown>): void;
-  /** 地图视图变化时重算坐标系并立刻重绘 */
-  redraw(): void;
+  /** 地图视图变化时跟随；force=true 时强制重新投影并重绘（用于 moveend / zoomend） */
+  redraw(force?: boolean): void;
   setVisible(visible: boolean): void;
   getDataURL(opts?: Record<string, unknown>): string;
   destroy(): void;

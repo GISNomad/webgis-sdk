@@ -553,7 +553,7 @@ DOM 图层通过 pane 的 `style.mixBlendMode` 支持 16 种 W3C Compositing and
 
 ### 12.7 Three.js / deck.gl 与 ECharts 联动
 
-按需安装 `three` 与 `@deck.gl/*`，在入口引入一次 `webgis-sdk/three` 注册扩展类；Leaflet 引擎通过 `OverlayHost` 适配层提供视口尺寸、ENU 平面视图与 deck.gl `MapView` 视图状态，透明 WebGL 画布叠在 Leaflet 地图内容之上（z-index 450，低于弹窗 700 与控件 1000），随 `move / zoom` 同步。高频移动按约 30fps 节流并在 `moveend / zoomend` 立即补帧，deck.gl 默认按 CSS 像素渲染以控制高分屏开销：
+按需安装 `three` 与 `@deck.gl/*`，在入口引入一次 `webgis-sdk/three` 注册扩展类；Leaflet 引擎通过 `OverlayHost` 适配层提供视口尺寸、ENU 平面视图与 deck.gl `MapView` 视图状态，透明 WebGL 画布叠在 Leaflet 地图内容之上（z-index 450，低于弹窗 700 与控件 1000）。平移过程以地理锚点计算 CSS 位移跟随，缩放动画沿用 Leaflet 瓦片层同一套变换公式与缓动，全程零 WebGL / ECharts 重绘，在 `moveend / zoomend` 后各做一次精确重投影；交互期间自动暂停 deck.gl 属性过渡动画，deck.gl `MapView` 缩放换算为 `map.getZoom() - 1`（512px 瓦片基准，与 256px 的 Leaflet 像素尺度精确对齐），并默认按 CSS 像素渲染：
 
 ```ts
 import 'webgis-sdk/three';
@@ -564,7 +564,7 @@ await map.initDeckLayer({ pointerEvents: 'none' });
 await map.addScatterplotLayer([{ position: [116.397, 39.908] }], { getColor: [34, 197, 94, 225], getSize: 12 });
 ```
 
-ECharts 联动由共享 `wgsGeo` 坐标系桥接实现（z-index 452），随地图平移缩放实时重绘；默认 `pointer-events: none` 保证地图可拖拽，仅在需要图表悬停提示时显式开启 `interactive: true`：
+ECharts 联动由共享 `wgsGeo` 坐标系桥接实现（z-index 452），平移/缩放过程同样以 CSS 变换跟随、结束时单次重投影重绘；默认 `pointer-events: none` 保证地图可拖拽，仅在需要图表悬停提示时显式开启 `interactive: true`：
 
 ```ts
 import * as echarts from 'echarts';

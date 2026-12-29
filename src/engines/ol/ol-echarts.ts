@@ -19,6 +19,7 @@ export interface OlEchartsApi {
 
 export function createOlEcharts(deps: OlEchartsDeps): OlEchartsApi {
   const overlays = new Map<string, EchartsGeoOverlay>();
+  const settles = new Map<string, { follow: () => void; settle: () => void }>();
   const { map } = deps;
   const viewport = (): HTMLElement => map.getViewport() ?? deps.container;
 
@@ -37,6 +38,14 @@ export function createOlEcharts(deps: OlEchartsDeps): OlEchartsApi {
       const size = map.getSize();
       const vp = viewport();
       return [size?.[0] ?? vp.clientWidth ?? 0, size?.[1] ?? vp.clientHeight ?? 0];
+    },
+    viewSnapshot() {
+      const view = map.getView();
+      const center = view.getCenter();
+      if (!center) return undefined;
+      const zoom = view.getZoom();
+      if (zoom === undefined) return undefined;
+      return { center: toLonLat(center) as LngLat, zoom };
     },
   };
 
@@ -59,16 +68,25 @@ export function createOlEcharts(deps: OlEchartsDeps): OlEchartsApi {
         host: opts.container ?? viewport(),
       });
       overlays.set(overlay.id, overlay);
-      map.on('postrender', overlay.redraw);
-      map.on('change:size', overlay.redraw);
-      overlay.redraw();
+      const follow = (): void => overlay.redraw();
+      const settle = (): void => overlay.redraw(true);
+      map.on('postrender', follow);
+      map.on('moveend', settle);
+      map.on('change:size', settle);
+      overlay.redraw(true);
+      settles.set(overlay.id, { follow, settle });
       return overlay;
     },
     removeEchartsLayer(id) {
       const overlay = overlays.get(id);
       if (!overlay) return false;
-      map.un('postrender', overlay.redraw);
-      map.un('change:size', overlay.redraw);
+      const entry = settles.get(id);
+      if (entry) {
+        map.un('postrender', entry.follow);
+        map.un('moveend', entry.settle);
+        map.un('change:size', entry.settle);
+        settles.delete(id);
+      }
       overlay.destroy();
       overlays.delete(id);
       return true;

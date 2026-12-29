@@ -141,6 +141,34 @@ export function createEchartsGeoOverlay(input: CreateEchartsGeoOverlayInput): Ec
   const chart: EchartsInstanceLike = echarts.init(el, undefined, { renderer: 'canvas' });
   let destroyed = false;
   let pendingFrame = 0;
+  let anchor: { center: [number, number]; zoom: number; pixel: [number, number] } | undefined;
+
+  /** 以最近一次全量重绘的地理锚点为基准，仅用 CSS 变换跟随平移/缩放，动画期间零 ECharts 重排 */
+  const followByTransform = (): boolean => {
+    const snap = converter.viewSnapshot?.();
+    if (!anchor || !snap) return false;
+    const p = converter.lonLatToPixel(anchor.center[0], anchor.center[1]);
+    if (!p || !Number.isFinite(p[0]) || !Number.isFinite(p[1])) return false;
+    const dx = p[0] - anchor.pixel[0];
+    const dy = p[1] - anchor.pixel[1];
+    const zDiff = snap.zoom - anchor.zoom;
+    if (Math.abs(zDiff) > 1e-6) {
+      const scale = Math.pow(2, zDiff);
+      el.style.transformOrigin = `${anchor.pixel[0]}px ${anchor.pixel[1]}px`;
+      el.style.transform = `translate3d(${dx}px, ${dy}px, 0) scale(${scale})`;
+    } else {
+      el.style.transform = `translate3d(${dx}px, ${dy}px, 0)`;
+    }
+    return true;
+  };
+
+  const captureAnchor = (): void => {
+    const snap = converter.viewSnapshot?.();
+    if (!snap) return;
+    const p = converter.lonLatToPixel(snap.center[0], snap.center[1]);
+    if (!p || !Number.isFinite(p[0]) || !Number.isFinite(p[1])) return;
+    anchor = { center: snap.center, zoom: snap.zoom, pixel: p };
+  };
 
   const handle: EchartsGeoOverlay = {
     id,
@@ -150,14 +178,20 @@ export function createEchartsGeoOverlay(input: CreateEchartsGeoOverlayInput): Ec
     setOption(next, opts2) {
       if (destroyed) return;
       chart.setOption(rewriteEchartsCoordinateSystem(next, coordinateSystem), opts2);
+      captureAnchor();
     },
-    redraw() {
-      if (destroyed || pendingFrame) return;
+    redraw(force = false) {
+      if (destroyed) return;
+      if (!force && followByTransform()) return;
+      if (pendingFrame) return;
       pendingFrame = requestAnimationFrame(() => {
         pendingFrame = 0;
         if (destroyed || chart.isDisposed?.()) return;
+        el.style.transform = '';
+        el.style.transformOrigin = '';
         try {
           chart.resize({ silent: true, animation: { duration: 0 } });
+          captureAnchor();
         } catch {
           // 地图容器已卸载时忽略重绘异常
         }

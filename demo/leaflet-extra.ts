@@ -1267,38 +1267,46 @@ const map = page.map;
 ${STREET}
 ${BAR}
 const SITES = [
-  { name: '金融街', lng: 116.365, lat: 39.915, h: 1050, color: '#a78bfa', rgb: [167, 139, 250, 230] },
-  { name: '天安门', lng: 116.397, lat: 39.908, h: 900, color: '#f97316', rgb: [249, 115, 22, 230] },
-  { name: '国贸', lng: 116.461, lat: 39.909, h: 1400, color: '#38bdf8', rgb: [56, 189, 248, 230] },
+  { name: '金融街', lng: 116.365, lat: 39.915, h: 2100, color: '#a855f7', rgb: [168, 85, 247, 235] },
+  { name: '天安门', lng: 116.397, lat: 39.908, h: 1800, color: '#f97316', rgb: [249, 115, 22, 235] },
+  { name: '国贸', lng: 116.461, lat: 39.909, h: 2600, color: '#0ea5e9', rgb: [14, 165, 233, 235] },
 ];
 await map.initThreeScene({ id: 'lf-three', transparent: true, autoSync: true });
 for (const s of SITES) {
-  // 半透明实体 + 白色线框，俯视下仍能辨识柱体高度与轮廓
+  // 高对比实体柱 + 白色外框，在街道底图上仍能清晰读出体量与高度
   const body = await map.addThreePrimitive([s.lng, s.lat, 0], {
-    id: 'lf-three-body-' + s.name, shape: 'box', size: [220, s.h, 220], color: s.color, opacity: 0.58,
+    id: 'lf-three-body-' + s.name, shape: 'box', size: [420, s.h, 420], color: s.color, opacity: 0.82,
   });
   body.object.position.y = s.h / 2;
   const outline = await map.addThreePrimitive([s.lng, s.lat, 0], {
-    id: 'lf-three-wire-' + s.name, shape: 'box', size: [236, s.h + 30, 236], color: '#ffffff', opacity: 0.9, wireframe: true,
+    id: 'lf-three-wire-' + s.name, shape: 'box', size: [440, s.h + 40, 440], color: '#ffffff', opacity: 0.95, wireframe: true,
   });
-  outline.object.position.y = (s.h + 30) / 2;
+  outline.object.position.y = (s.h + 40) / 2;
 }
 await map.addTubeFlow('LINESTRING(116.365 39.915, 116.397 39.908, 116.461 39.909)', {
-  id: 'lf-three-tube', color: '#38bdf8', altitude: 90, radius: 32, opacity: 0.85, speed: 0.7,
+  id: 'lf-three-tube', color: '#f8fafc', altitude: 160, radius: 44, opacity: 0.8, speed: 0.7,
 });
 await map.initDeckLayer({ id: 'lf-deck', pointerEvents: 'none' });
+// 地面光环与核心节点，锚定 Three.js 立体地标的落点
+await map.addScatterplotLayer(SITES.map((s) => ({ position: [s.lng, s.lat], rgb: s.rgb })), {
+  id: 'lf-deck-halo', getColor: (d) => [d.rgb[0], d.rgb[1], d.rgb[2], 75], getSize: 34, stroked: true, opacity: 0.85,
+});
 await map.addScatterplotLayer(SITES.map((s) => ({ position: [s.lng, s.lat] })), {
-  id: 'lf-deck-nodes', getColor: [255, 255, 255, 220], getSize: 7, opacity: 0.9,
+  id: 'lf-deck-nodes', getColor: [255, 255, 255, 245], getSize: 8, opacity: 1,
 });
 await map.addArcLayer([
   { source: [116.365, 39.915], target: [116.397, 39.908], rgb: SITES[0].rgb },
   { source: [116.397, 39.908], target: [116.461, 39.909], rgb: SITES[2].rgb },
-  { source: [116.365, 39.915], target: [116.461, 39.909], rgb: [250, 204, 21, 220] },
-], { id: 'lf-deck-arc', getColor: (d) => d.rgb, getTargetColor: (d) => d.rgb, getWidth: 4 });
+  { source: [116.365, 39.915], target: [116.461, 39.909], rgb: [250, 204, 21, 235] },
+], { id: 'lf-deck-arc', getColor: (d) => d.rgb, getTargetColor: (d) => [255, 255, 255, 235], getSize: 7 });
+const legend = document.createElement('div');
+legend.style.cssText = 'padding:4px 8px;background:#0f172add;color:#fff;font-size:12px;margin-bottom:4px;line-height:1.6;';
+legend.innerHTML = SITES.map((s) => '<span style="display:inline-block;width:9px;height:9px;border-radius:2px;background:' + s.color + ';margin-right:5px;"></span>' + s.name + ' ' + s.h + 'm').join('<br/>');
+bar.appendChild(legend);
 btn('放大视图', () => map.flyTo([116.413, 39.910], { zoom: 14 }));
 btn('缩小视图', () => map.flyTo([116.413, 39.910], { zoom: 11 }));
 btn('释放叠加', () => { map.disposeDeckLayer(); map.disposeThreeScene(); info.textContent = 'Three.js / deck.gl 叠加已释放'; });
-info.textContent = 'Three.js 立体地标与管道流 + deck.gl 弧线已透明叠加';
+info.textContent = 'Three.js 立体地标与管道流 + deck.gl 光环、弧线已透明叠加';
 console.log('Leaflet Three.js / deck.gl 叠加就绪');`,
     '平移缩放地图观察 Three.js 立体地标、管道流与 deck.gl 弧线同步跟随；可一键释放叠加层。'),
 
@@ -1368,16 +1376,20 @@ const LINES = [
   { from: [120.38, 36.07], to: [119.22, 34.60] },
 ];
 ${BAR}
-await map.addEchartsLayer({
+let color = '#38bdf8';
+const makeOption = (c) => ({
   title: { text: '华东干线流向 · ECharts lines 联动（演示数据）', left: 'center', top: 10,
     textStyle: { color: '#fff', fontSize: 13 }, backgroundColor: 'rgba(15,23,42,0.82)', padding: [6, 12] },
-  series: [{ type: 'lines', coordinateSystem: 'wgsGeo', effect: { show: true, period: 4, trailLength: 0.25, symbolSize: 6 },
-    lineStyle: { color: '#38bdf8', width: 2, opacity: 0.65, curveness: 0.2 },
+  series: [{ type: 'lines', coordinateSystem: 'wgsGeo',
+    effect: { show: true, period: 4, trailLength: 0.25, symbolSize: 8, color: '#fef08a' },
+    lineStyle: { color: c, width: 2.5, opacity: 0.8, curveness: 0.2 },
     data: LINES.map((l) => ({ coords: [l.from, l.to] })) }],
-}, { echarts, id: 'lf-echarts-lines' });
+});
+const layer = await map.addEchartsLayer(makeOption(color), { echarts, id: 'lf-echarts-lines' });
 btn('切换流向色', () => {
-  const el = document.querySelector('.wgs-echarts-overlay');
-  info.textContent = '流向图层已挂载，可继续拖动地图观察跟随效果' + (el ? '（画布就绪）' : '');
+  color = color === '#38bdf8' ? '#fb7185' : '#38bdf8';
+  layer.setOption(makeOption(color));
+  info.textContent = '流向线配色：' + color;
 });
 info.textContent = '拖动地图观察流向线实时重投影';
 console.log('Leaflet ECharts 流向线就绪');`,
@@ -1407,9 +1419,18 @@ const makeOption = (color) => ({
   series: [{ type: 'custom', coordinateSystem: 'wgsGeo',
     renderItem: (_params, api) => {
       const p = api.coord([api.value(0), api.value(1)]);
-      const h = Math.max(12, api.value(2) * 0.55);
-      return { type: 'rect', shape: { x: p[0] - 7, y: p[1] - h, width: 14, height: h },
-        style: { fill: color, stroke: '#fff', lineWidth: 1 } };
+      const v = api.value(2);
+      const h = Math.max(16, v * 0.6);
+      const w = 14;
+      return { type: 'group', children: [
+        { type: 'rect', shape: { x: p[0] - w / 2, y: p[1] - h, width: w, height: h },
+          style: { fill: color, opacity: 0.9, stroke: '#ffffff', lineWidth: 1 } },
+        { type: 'rect', shape: { x: p[0] - w / 2, y: p[1] - h - 3, width: w, height: 3 },
+          style: { fill: '#f8fafc', opacity: 0.95 } },
+        { type: 'text', style: { x: p[0], y: p[1] - h - 10, text: String(v),
+          fill: '#ffffff', font: 'bold 11px sans-serif', textAlign: 'center',
+          textBackgroundColor: 'rgba(15,23,42,0.86)', textBorderRadius: 3, textPadding: [2, 4] } },
+      ] };
     },
     data: STATIONS.map(([lng, lat, v]) => [lng, lat, v]) }],
 });
