@@ -43,3 +43,13 @@
 .wgs-leaflet-swipe-clip {
   clip-path: inset(0 0 0 var(--wgs-swipe-position, 50%));
 }
+
+/* Three.js / deck.gl / ECharts 叠加宿主：
+ * Leaflet .leaflet-map-pane 的 z-index 为 400，.leaflet-popup-pane 为 700，控件为 1000；
+ * 叠加层需位于地图内容之上、弹窗与工具条之下。 */
+.wgs-map .wgs-overlay-host {
+  position: absolute;
+  inset: 0;
+  z-index: 450;
+  pointer-events: none;
+}

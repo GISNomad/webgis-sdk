@@ -109,7 +109,8 @@ export class DeckLayerExtension {
       views: new MapView({ id: 'map' }),
       viewState: this.viewState,
       useDevicePixels: opts.useDevicePixels ?? true,
-      deviceProps: { webgl: { alpha: true, preserveDrawingBuffer: true } } as never,
+      deviceProps: ((opts as Record<string, unknown>).deviceProps
+        ?? { webgl: { alpha: true, preserveDrawingBuffer: true, antialias: false } }) as never,
       style: { backgroundColor: 'transparent', pointerEvents: opts.pointerEvents ?? 'none' },
       layers: [],
       getCursor: () => 'grab',
@@ -148,12 +149,13 @@ export class DeckLayerExtension {
 
   private syncMapView(): void {
     const overlay = this.host.map.getOverlayView?.();
+    let next = this.viewState;
     if (overlay?.deck) {
-      this.viewState = overlay.deck;
+      next = overlay.deck;
     } else {
       const view = this.host.map.getView?.();
       const center = view?.getCenter ? mercatorToLonLat(view.getCenter() ?? [0, 0]) : ([0, 0] as LngLat);
-      this.viewState = {
+      next = {
         longitude: center[0],
         latitude: center[1],
         zoom: Math.max(0, (view as unknown as { getZoom?: () => number | undefined })?.getZoom?.() ?? 0),
@@ -161,6 +163,10 @@ export class DeckLayerExtension {
         bearing: -((view?.getRotation?.() ?? 0) * 180) / Math.PI,
       };
     }
+    const prev = this.viewState;
+    this.viewState = next;
+    if (prev.longitude === next.longitude && prev.latitude === next.latitude
+      && prev.zoom === next.zoom && prev.pitch === next.pitch && prev.bearing === next.bearing) return;
     this.deck?.setProps({ viewState: this.viewState });
   }
 

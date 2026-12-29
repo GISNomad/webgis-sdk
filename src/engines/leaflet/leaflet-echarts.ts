@@ -53,18 +53,20 @@ export function createLeafletEcharts(deps: LeafletEchartsDeps): LeafletEchartsAp
         echarts,
         converter,
         option,
-        opts,
+        // Leaflet map-pane z-index 为 400，弹窗 pane 为 700；
+        // 图表需盖在底图与矢量之上，同时不遮挡弹窗和工具条
+        opts: { ...opts, zIndex: opts.zIndex ?? 452 },
         host: opts.container ?? deps.container,
       });
       overlays.set(overlay.id, overlay);
-      map.on('move zoom resize', overlay.redraw);
+      map.on('move zoom resize viewreset', overlay.redraw);
       overlay.redraw();
       return overlay;
     },
     removeEchartsLayer(id) {
       const overlay = overlays.get(id);
       if (!overlay) return false;
-      map.off('move zoom resize', overlay.redraw);
+      map.off('move zoom resize viewreset', overlay.redraw);
       overlay.destroy();
       overlays.delete(id);
       return true;

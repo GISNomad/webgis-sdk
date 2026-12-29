@@ -1258,7 +1258,7 @@ console.log('视图历史与书签就绪');`,
 await loadThree();
 const page = createLeafletMapPage('#map-root', {
   engine: 'leaflet', preset: 'blank',
-  view: { center: [116.397, 39.908], zoom: 12 },
+  view: { center: [116.413, 39.910], zoom: 13 },
   toolbar: { position: 'top-right', orientation: 'vertical', items: ['zoom-in', 'zoom-out', 'reset-view', 'fullscreen'] },
   panels: { layers: { position: 'right', opened: true, width: 240 } },
 });
@@ -1266,24 +1266,41 @@ setPage(page);
 const map = page.map;
 ${STREET}
 ${BAR}
+const SITES = [
+  { name: '金融街', lng: 116.365, lat: 39.915, h: 1050, color: '#a78bfa', rgb: [167, 139, 250, 230] },
+  { name: '天安门', lng: 116.397, lat: 39.908, h: 900, color: '#f97316', rgb: [249, 115, 22, 230] },
+  { name: '国贸', lng: 116.461, lat: 39.909, h: 1400, color: '#38bdf8', rgb: [56, 189, 248, 230] },
+];
 await map.initThreeScene({ id: 'lf-three', transparent: true, autoSync: true });
-const box = await map.addThreePrimitive([116.392, 39.906, 0], { id: 'lf-three-box', shape: 'box', size: 220, color: '#38bdf8', opacity: 0.78 });
-box.object.position.y = 260;
-const sphere = await map.addThreePrimitive([116.402, 39.910, 0], { id: 'lf-three-sphere', shape: 'sphere', size: 160, color: '#f97316', opacity: 0.85 });
-sphere.object.position.y = 200;
+for (const s of SITES) {
+  // 半透明实体 + 白色线框，俯视下仍能辨识柱体高度与轮廓
+  const body = await map.addThreePrimitive([s.lng, s.lat, 0], {
+    id: 'lf-three-body-' + s.name, shape: 'box', size: [220, s.h, 220], color: s.color, opacity: 0.58,
+  });
+  body.object.position.y = s.h / 2;
+  const outline = await map.addThreePrimitive([s.lng, s.lat, 0], {
+    id: 'lf-three-wire-' + s.name, shape: 'box', size: [236, s.h + 30, 236], color: '#ffffff', opacity: 0.9, wireframe: true,
+  });
+  outline.object.position.y = (s.h + 30) / 2;
+}
+await map.addTubeFlow('LINESTRING(116.365 39.915, 116.397 39.908, 116.461 39.909)', {
+  id: 'lf-three-tube', color: '#38bdf8', altitude: 90, radius: 32, opacity: 0.85, speed: 0.7,
+});
 await map.initDeckLayer({ id: 'lf-deck', pointerEvents: 'none' });
-await map.addScatterplotLayer([
-  { position: [116.382, 39.900] }, { position: [116.412, 39.916] }, { position: [116.396, 39.922] },
-], { id: 'lf-deck-points', getColor: [34, 197, 94, 225], getSize: 220 });
+await map.addScatterplotLayer(SITES.map((s) => ({ position: [s.lng, s.lat] })), {
+  id: 'lf-deck-nodes', getColor: [255, 255, 255, 220], getSize: 7, opacity: 0.9,
+});
 await map.addArcLayer([
-  { source: [116.382, 39.900], target: [116.412, 39.916] },
-], { id: 'lf-deck-arc', getColor: [250, 204, 21, 235], getTargetColor: [244, 63, 94, 235], getWidth: 5 });
-btn('放大视图', () => map.flyTo([116.397, 39.908], { zoom: 14 }));
-btn('缩小视图', () => map.flyTo([116.397, 39.908], { zoom: 11 }));
+  { source: [116.365, 39.915], target: [116.397, 39.908], rgb: SITES[0].rgb },
+  { source: [116.397, 39.908], target: [116.461, 39.909], rgb: SITES[2].rgb },
+  { source: [116.365, 39.915], target: [116.461, 39.909], rgb: [250, 204, 21, 220] },
+], { id: 'lf-deck-arc', getColor: (d) => d.rgb, getTargetColor: (d) => d.rgb, getWidth: 4 });
+btn('放大视图', () => map.flyTo([116.413, 39.910], { zoom: 14 }));
+btn('缩小视图', () => map.flyTo([116.413, 39.910], { zoom: 11 }));
 btn('释放叠加', () => { map.disposeDeckLayer(); map.disposeThreeScene(); info.textContent = 'Three.js / deck.gl 叠加已释放'; });
-info.textContent = 'Three.js 几何体 + deck.gl 散点与弧线已透明叠加';
+info.textContent = 'Three.js 立体地标与管道流 + deck.gl 弧线已透明叠加';
 console.log('Leaflet Three.js / deck.gl 叠加就绪');`,
-    '缩放地图观察 Three.js 几何体与 deck.gl 图层跟随视图同步；可一键释放叠加层。'),
+    '平移缩放地图观察 Three.js 立体地标、管道流与 deck.gl 弧线同步跟随；可一键释放叠加层。'),
 
   // ---------- ECharts 联动 ----------
   C('leaflet-echarts-scatter', 'leaflet-echarts', 'ECharts · 涟漪散点与地图联动',
@@ -1323,11 +1340,11 @@ const makeOption = (c) => ({
       backgroundColor: 'rgba(15,23,42,0.86)', padding: [2, 5], borderRadius: 3 },
   }],
 });
-const layer = await map.addEchartsLayer(makeOption(color), { echarts, id: 'lf-echarts-ports', interactive: true });
+const layer = await map.addEchartsLayer(makeOption(color), { echarts, id: 'lf-echarts-ports' });
 btn('切换配色', () => { color = color === '#f59e0b' ? '#38bdf8' : '#f59e0b';
   layer.setOption(makeOption(color)); info.textContent = '已切换散点配色为 ' + color; });
 btn('移除 / 重建', () => { if (map.removeEchartsLayer('lf-echarts-ports')) info.textContent = '图表已移除';
-  else map.addEchartsLayer(makeOption(color), { echarts, id: 'lf-echarts-ports', interactive: true }).then(() => { info.textContent = '图表已重建'; }); });
+  else map.addEchartsLayer(makeOption(color), { echarts, id: 'lf-echarts-ports' }).then(() => { info.textContent = '图表已重建'; }); });
 info.textContent = '拖动地图观察 ECharts 散点随视图同步';
 console.log('Leaflet ECharts 散点联动就绪');`,
     '缩放或拖动地图，观察涟漪散点随地理坐标系实时跟随；按钮切换配色与移除重建。'),
@@ -1397,11 +1414,11 @@ const makeOption = (color) => ({
     data: STATIONS.map(([lng, lat, v]) => [lng, lat, v]) }],
 });
 let color = '#dc2626';
-const layer = await map.addEchartsLayer(makeOption(color), { echarts, id: 'lf-echarts-bars', interactive: true });
+const layer = await map.addEchartsLayer(makeOption(color), { echarts, id: 'lf-echarts-bars' });
 btn('切换配色', () => { color = color === '#dc2626' ? '#10b981' : '#dc2626';
   layer.setOption(makeOption(color)); info.textContent = '柱体配色：' + color; });
 btn('移除 / 重建', async () => { if (map.removeEchartsLayer('lf-echarts-bars')) info.textContent = '图表已移除';
-  else { await map.addEchartsLayer(makeOption(color), { echarts, id: 'lf-echarts-bars', interactive: true }); info.textContent = '图表已重建'; } });
+  else { await map.addEchartsLayer(makeOption(color), { echarts, id: 'lf-echarts-bars' }); info.textContent = '图表已重建'; } });
 info.textContent = '地理柱体随地图平移缩放同步';
 console.log('Leaflet ECharts 自定义柱就绪');`,
     '自定义地理柱随视图实时重绘，按钮可切换配色或移除重建图层。'),

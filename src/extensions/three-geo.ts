@@ -68,9 +68,11 @@ export class ThreeGeoExtension {
   private autoSync = true;
   private destroyed = false;
   private sceneId = '';
+  private lastSize: [number, number] = [0, 0];
   private postrender = () => {
+    // syncCameraWithMap 内部已包含 render；避免每次 postrender 重复渲染两次
     if (this.autoSync) this.syncCameraWithMap();
-    if (this.scene && this.camera && this.renderer && this.animations.length === 0) this.render();
+    else if (this.scene && this.camera && this.renderer && this.animations.length === 0) this.render();
   };
   private sceneListeners = new Map<string, Set<EventHandler>>();
 
@@ -183,8 +185,12 @@ export class ThreeGeoExtension {
       this.camera.rotateZ(view?.getRotation?.() ?? 0);
     }
     this.camera.updateProjectionMatrix();
-    this.renderer.setSize(size[0], size[1], false);
-    this.composer?.setSize(size[0], size[1]);
+    // 仅在尺寸真正变化时重设 WebGL 画布：setSize 会重置绘图缓冲，逐帧调用代价极高
+    if (this.lastSize[0] !== size[0] || this.lastSize[1] !== size[1]) {
+      this.lastSize = [size[0], size[1]];
+      this.renderer.setSize(size[0], size[1], false);
+      this.composer?.setSize(size[0], size[1]);
+    }
     this.render();
   }
 
@@ -207,6 +213,8 @@ export class ThreeGeoExtension {
     this.ensureScene();
     this.scene!.add(entry.object);
     this.objects.set(entry.id, entry);
+    // 新增图元后立即渲染，无需等待下一次地图 postrender
+    this.render();
     if (entry.animate) this.startAnimation();
     const handle: ThreeObjectHandle = {
       id: entry.id,
@@ -676,6 +684,7 @@ export class ThreeGeoExtension {
     this.camera = null;
     this.renderer = null;
     this.container = null;
+    this.lastSize = [0, 0];
     this.sceneListeners.clear();
     this.destroyed = true;
   }

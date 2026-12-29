@@ -411,15 +411,57 @@ test('Leaflet WMS / XYZ / TMS：WMS 与 TMS 瓦片真实上图', async ({ page }
   await expectNoRuntimeErrors(page, 'leaflet-services');
 });
 
-test('Leaflet 扩展联动：Three.js / deck.gl 透明画布与 ECharts 地理图层', async ({ page }) => {
+test('Leaflet 扩展联动：Three.js / deck.gl 与 ECharts 覆盖底图且随平移同步', async ({ page }) => {
   await page.goto('/example.html?demo=leaflet-overlay-three-deck');
   await expect(page.locator('.wgs-three-overlay canvas').first()).toBeVisible({ timeout: 30_000 });
-  await expect(page.locator('.wgs-deck-overlay').first()).toBeVisible({ timeout: 30_000 });
-  await expect(page.locator('#r-controls')).toContainText('Three.js 几何体 + deck.gl 散点与弧线已透明叠加');
+  await expect(page.locator('.wgs-deck-overlay canvas').first()).toBeVisible({ timeout: 30_000 });
+  await expect(page.locator('#r-controls')).toContainText('Three.js 立体地标与管道流 + deck.gl 弧线已透明叠加');
+
+  // 叠加宿主须位于 leaflet-map-pane(400) 之上，避免被底图与矢量层遮盖
+  const zIndexes = await page.evaluate(() => ({
+    mapPane: Number(getComputedStyle(document.querySelector('.leaflet-map-pane')!).zIndex),
+    overlayHost: Number(getComputedStyle(document.querySelector('.wgs-overlay-host')!).zIndex),
+  }));
+  expect(zIndexes.overlayHost).toBeGreaterThan(zIndexes.mapPane);
+
+  const deckData = () => page.evaluate(() =>
+    (document.querySelector('.wgs-deck-overlay canvas') as HTMLCanvasElement | null)?.toDataURL() ?? '');
+  const deckBefore = await deckData();
+  const box = (await page.locator('.leaflet-container').boundingBox())!;
+  await page.mouse.move(box.x + 600, box.y + 450);
+  await page.mouse.down();
+  await page.mouse.move(box.x + 760, box.y + 530, { steps: 10 });
+  await page.mouse.up();
+  await page.waitForTimeout(700);
+  expect(await deckData()).not.toBe(deckBefore);
   await expectNoRuntimeErrors(page, 'leaflet-overlay-three-deck');
 
   await page.goto('/example.html?demo=leaflet-echarts-scatter');
   await expect(page.locator('.wgs-echarts-overlay canvas').first()).toBeVisible({ timeout: 30_000 });
   await expect(page.locator('#r-controls')).toContainText('拖动地图观察 ECharts 散点随视图同步');
+  await expect(page.locator('.wgs-echarts-overlay')).toHaveCSS('pointer-events', 'none');
+  const echartsZ = await page.evaluate(() => Number(getComputedStyle(document.querySelector('.wgs-echarts-overlay')!).zIndex));
+  expect(echartsZ).toBeGreaterThan(400);
+
+  // 统计非透明像素质心，验证图表随地图平移重新投影
+  const centroid = () => page.evaluate(() => {
+    const c = document.querySelector('.wgs-echarts-overlay canvas') as HTMLCanvasElement;
+    const d = c.getContext('2d')!.getImageData(0, 0, c.width, c.height).data;
+    let n = 0, sx = 0, sy = 0;
+    for (let y = 0; y < c.height; y++) {
+      for (let x = 0; x < c.width; x++) {
+        if (d[(y * c.width + x) * 4 + 3] > 40) { n++; sx += x; sy += y; }
+      }
+    }
+    return [sx / Math.max(1, n), sy / Math.max(1, n)];
+  });
+  const before = await centroid();
+  await page.mouse.move(box.x + 600, box.y + 450);
+  await page.mouse.down();
+  await page.mouse.move(box.x + 760, box.y + 530, { steps: 10 });
+  await page.mouse.up();
+  await page.waitForTimeout(700);
+  const after = await centroid();
+  expect(after[0] - before[0]).toBeGreaterThan(30);
   await expectNoRuntimeErrors(page, 'leaflet-echarts-scatter');
 });

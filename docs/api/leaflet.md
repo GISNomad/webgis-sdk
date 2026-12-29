@@ -553,21 +553,22 @@ DOM 图层通过 pane 的 `style.mixBlendMode` 支持 16 种 W3C Compositing and
 
 ### 12.7 Three.js / deck.gl 与 ECharts 联动
 
-按需安装 `three` 与 `@deck.gl/*`，在入口引入一次 `webgis-sdk/three` 注册扩展类；Leaflet 引擎通过 `OverlayHost` 适配层提供视口尺寸、ENU 平面视图与 deck.gl `MapView` 视图状态，透明 WebGL 画布叠在 Leaflet 图层之上并随 `move / zoom` 同步：
+按需安装 `three` 与 `@deck.gl/*`，在入口引入一次 `webgis-sdk/three` 注册扩展类；Leaflet 引擎通过 `OverlayHost` 适配层提供视口尺寸、ENU 平面视图与 deck.gl `MapView` 视图状态，透明 WebGL 画布叠在 Leaflet 地图内容之上（z-index 450，低于弹窗 700 与控件 1000），随 `move / zoom` 同步。高频移动按约 30fps 节流并在 `moveend / zoomend` 立即补帧，deck.gl 默认按 CSS 像素渲染以控制高分屏开销：
 
 ```ts
 import 'webgis-sdk/three';
 await map.initThreeScene({ transparent: true, autoSync: true });
 await map.addThreePrimitive([116.397, 39.908, 0], { shape: 'box', size: 220, color: '#38bdf8' });
 await map.initDeckLayer({ pointerEvents: 'none' });
-await map.addScatterplotLayer([{ position: [116.397, 39.908] }], { getColor: [34, 197, 94, 225], getSize: 220 });
+// getSize 为像素半径，按需取值避免遮挡底图
+await map.addScatterplotLayer([{ position: [116.397, 39.908] }], { getColor: [34, 197, 94, 225], getSize: 12 });
 ```
 
-ECharts 联动由共享 `wgsGeo` 坐标系桥接实现，随地图平移缩放实时重绘：
+ECharts 联动由共享 `wgsGeo` 坐标系桥接实现（z-index 452），随地图平移缩放实时重绘；默认 `pointer-events: none` 保证地图可拖拽，仅在需要图表悬停提示时显式开启 `interactive: true`：
 
 ```ts
 import * as echarts from 'echarts';
-const layer = await map.addEchartsLayer(option, { echarts, interactive: true });
+const layer = await map.addEchartsLayer(option, { echarts });
 layer.setOption(nextOption);
 map.removeEchartsLayer(layer.id);
 ```
