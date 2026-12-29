@@ -41,6 +41,8 @@ import {
 } from './cesium-3d';
 import { createCesiumTimeline } from './cesium-timeline';
 import { createOfflineGridProvider } from './cesium-grid';
+import { withExportResolution, type CesiumExportImageOptions } from './cesium-export';
+import { CesiumMvtPickController, type MvtFeatureStyle } from './cesium-mvt-pick';
 import { createCesiumThematic } from './cesium-thematic';
 import { createCesiumServices } from './cesium-services';
 import { createCesiumDataFill } from './cesium-data-fill';
@@ -52,6 +54,10 @@ import { createCesiumAtglobe } from './cesium-atglobe';
 import { createCesiumSwipe, type CesiumSwipeState } from './cesium-swipe';
 import { createCutFillMesh, createTerrainMesh, createViewshedMesh, type TerrainMeshHandle } from './cesium-terrain-mesh';
 import { createCesiumEcharts } from './cesium-echarts';
+import { createCesiumOverlayBridge, type CesiumOverlayBridge } from './cesium-overlay';
+import { createCesiumOverlayExtensions } from './cesium-overlay-extensions';
+import { CesiumBlendController } from './cesium-blend';
+import { reprojectCoord, toWgs84FeatureCollection } from './cesium-reproject';
 
 /** Cesium 引擎已实现能力矩阵，供文档与宿主探测 */
 export const CESIUM_CAPABILITY_MATRIX: CesiumCapabilityMatrix = {
@@ -93,13 +99,15 @@ export const CESIUM_CAPABILITY_MATRIX: CesiumCapabilityMatrix = {
   'composition:differenceHighlight': { supported: true, note: '复用核心几何分析算法，差集结果上图' },
   'interaction:draw': { supported: true, note: 'draw / hoverTooltip / addContextMenu / 空间量测' },
   'view:geocode': { supported: true, note: 'addressToCoord / coordToAddress 可注入业务地理编码服务' },
-  'interaction:edit': { supported: false, note: '矢量节点编辑与吸附需要 2D 平面交互，Cesium 未等价实现' },
-  'layer:mvt': { supported: true, note: 'PBF 解码 + MapLibre/Mapbox Style Canvas 栅格化 ImageryProvider；addMvt 亦支持直接传 PMTiles 归档（栅格化显示，无要素拾取）' },
-  'layer:pmtiles': { supported: true, note: 'PMTiles Range 解包，MVT 走 Canvas 栅格化，栅格归档直出' },
-  'overlay:three-deck': { supported: false, note: 'Three.js / deck.gl 独占 WebGL 上下文，改用 Cesium 原生模型与 3D Tiles' },
-  'export:map-composer': { supported: false, note: '单 WebGL 上下文无法离屏高 DPI 重渲染，改用 exportImage / resolutionScale' },
-  'layer:blend-css': { supported: false, note: 'WebGL 合成不走 CSS mix-blend-mode，改用 ImageryLayer 色彩调整或后处理' },
-  'view:projection-2d': { supported: false, note: 'Cesium 固定 WGS84 大地坐标，不支持任意 2D 投影平面视图' },
+  'interaction:edit': { supported: true, note: '顶点拖拽 / Shift 整体平移 / 双击删点 / 顶点与边吸附 / commit 写回 Entity' },
+  'layer:mvt': { supported: true, note: 'PBF 解码 + MapLibre/Mapbox Style Canvas 栅格化 ImageryProvider；支持像素拾取、featureclick 与单要素独立样式；addMvt 亦支持直接传 PMTiles 归档' },
+  'layer:pmtiles': { supported: true, note: 'PMTiles Range 解包，MVT 走 Canvas 栅格化并支持要素拾取与单要素样式，栅格归档直出' },
+  'overlay:three-deck': { supported: true, note: '通过 webgis-sdk/three 按需加载；透明 WebGL 画布叠加，Three.js 相机按真实 ECEF→ENU 位姿同步，deck.gl 同步 longitude/latitude/zoom/pitch/bearing；勿与 Cesium 深度缓冲混排' },
+  'export:map-composer': { supported: false, note: '单 WebGL 上下文无法离屏重排多图层；高 DPI 出图请用 exportImage({ scale / dpi })' },
+  'layer:blend-shader': { supported: true, note: 'PostProcessStage GLSL 后处理实现 16 种 W3C 混合模式；独立辅助 Viewer 提取单影像层，同一时刻仅一个图层参与混合' },
+  'layer:blend-css': { supported: false, note: 'WebGL 合成不走 DOM CSS mix-blend-mode；layerBlend 改用后处理着色器等价实现' },
+  'view:projection-2d': { supported: false, note: 'Cesium 固定 WGS84 大地坐标，不做任意 2D 投影平面视图；仅补数据重投影（EPSG:3857 / 4490 / CGCS2000 / GCJ-02 / BD-09 → EPSG:4326）' },
+  'data:reproject': { supported: true, note: 'reprojectCoord / reprojectData 与图层 crs / srsName 自动重投影到 WGS84' },
   'overlay:wkt-image': { supported: true, note: '图片拉伸自适应到 WKT 外接矩形' },
   'overlay:echarts': { supported: true, note: '自定义 wgsGeo 坐标系将经纬度实时投影到三维画布；支持散点/涟漪/流向线/自定义柱图，随相机同步；ECharts 为可选 peer 依赖' },
 };
@@ -211,6 +219,19 @@ export class CesiumEngine {
   declare resetTilesetGeometry: (layerId?: string) => void;
   declare clearFlood: (layerId?: string) => number;
   declare destroyExtras: () => void;
+  // Three.js / deck.gl 透明叠加（按需 import 'webgis-sdk/three' 后可用）
+  declare initThreeScene: (opts?: import('../../types/three-ext').ThreeSceneOptions) => Promise<import('../../types/three-ext').ThreeSceneHandle>;
+  declare addThreeModel: (url: string, pos: import('../../types/three-ext').ThreePosition, opts?: import('../../types/three-ext').ThreeModelOptions) => Promise<import('../../types/three-ext').ThreeObjectHandle>;
+  declare addThreePrimitive: (pos: import('../../types/three-ext').ThreePosition, opts?: import('../../types/three-ext').ThreePrimitiveOptions) => Promise<import('../../types/three-ext').ThreeObjectHandle>;
+  declare syncCameraWithMap: () => Promise<void>;
+  declare pickThreeObject: (pixel: [number, number]) => Promise<import('../../types/three-ext').PickedThreeObject | null>;
+  declare disposeThreeScene: (id?: string) => Promise<void>;
+  declare initDeckLayer: (opts?: import('../../types/deck').DeckLayerOptions) => Promise<import('../../types/deck').DeckLayerHandle>;
+  declare addScatterplotLayer: (data: import('../../types/deck').DeckDataInput, opts?: Record<string, unknown>) => Promise<string>;
+  declare addArcLayer: (data: import('../../types/deck').DeckDataInput, opts?: Record<string, unknown>) => Promise<string>;
+  declare addPolygonLayer: (data: import('../../types/deck').DeckDataInput, opts?: Record<string, unknown>) => Promise<string>;
+  declare disposeDeckLayer: () => Promise<void>;
+  declare getDeckLayer: (id: string) => unknown | null;
 
   readonly viewer: Cesium.Viewer;
   readonly cesium = Cesium;
@@ -230,6 +251,10 @@ export class CesiumEngine {
   private creditEl: HTMLDivElement;
   /** 地形分析结果（彩色地形面 / 挖填方体 / 可视域网格），可按 id 清除 */
   private analysisMeshes = new Map<string, TerrainMeshHandle>();
+  private mvtPick: CesiumMvtPickController;
+  private overlayBridge: CesiumOverlayBridge;
+  private disposeOverlayExtensions: () => void = () => {};
+  private blend: CesiumBlendController;
 
   constructor(private readonly mapHost: HTMLElement, private readonly opts: CesiumEngineOptionsInternal = {}) {
     if (typeof window !== 'undefined' && opts.cesiumBaseUrl) {
@@ -290,6 +315,28 @@ export class CesiumEngine {
       getLayerIdOfEntity: (entity) => this.findEntityLayerId(entity),
       onEvent: (event, payload) => this.bus.emit(event, payload),
     });
+    this.mvtPick = new CesiumMvtPickController({
+      viewer: this.viewer,
+      getLayerRecords: () => this.layers.getAll(),
+      pickLngLat: (position) => this.interaction.pickLngLat(position),
+      heightToZoom,
+    });
+    this.blend = new CesiumBlendController({
+      viewer: this.viewer,
+      mapHost,
+      getLayerRecords: () => this.layers.getAll(),
+      onLayerChange: (id, mode) => this.bus.emit('layer:change', { id, action: 'blend', mode }),
+    });
+
+    this.overlayBridge = createCesiumOverlayBridge({
+      viewer: this.viewer,
+      mapHost,
+      emit: (event, payload) => this.bus.emit(event, payload),
+      pickLngLat: (pixel) => this.interaction.pickLngLat(pixel) ?? undefined,
+    });
+    const overlayExt = createCesiumOverlayExtensions({ host: this.overlayBridge.host, emit: (e, p) => this.bus.emit(e, p) });
+    Object.assign(this, overlayExt.api);
+    this.disposeOverlayExtensions = overlayExt.dispose;
 
     Object.assign(this,
       createCesiumDataFill(this),
@@ -370,6 +417,19 @@ export class CesiumEngine {
           lngLat: ll ?? [0, 0],
           layerId: this.findEntityLayerId(entity),
           properties: { ...properties, name: properties.name ?? entity.name ?? entity.id },
+        });
+      } else {
+        void this.pickMvtFeatureAt([click.position.x, click.position.y]).then((hit) => {
+          if (hit) {
+            this.bus.emit('featureclick', {
+              lngLat: ll ?? [0, 0],
+              layerId: hit.layerId,
+              featureId: hit.feature.id,
+              geometry: hit.feature.geometry,
+              properties: hit.feature.properties,
+              geometryType: hit.geometryType,
+            });
+          }
         });
       }
       this.bus.emit('click', { lngLat: ll });
@@ -592,6 +652,12 @@ export class CesiumEngine {
   addContextMenu = (...args: Parameters<CesiumInteractionController['addContextMenu']>) => this.interaction.addContextMenu(...args);
   addPopup = (lngLat: LngLat, html: string, opts?: PopupOptions): PopupHandle => this.interaction.addPopup(lngLat, html, opts);
   pickFeature = (pixel: number[], opts?: Parameters<CesiumInteractionController['pickFeature']>[1]) => this.interaction.pickFeature(pixel, opts);
+  /** 按屏幕像素拾取 MVT / PMTiles 要素，返回含 EPSG:4326 几何的要素 */
+  pickMvtFeatureAt = (pixel: number[], opts?: { pixelTolerance?: number; layerIds?: readonly string[] }) => this.mvtPick.pickAt(pixel, opts);
+  /** 给单个 MVT / PMTiles 要素叠加独立样式（featureId 可带 layerId 前缀） */
+  setMvtFeatureStyle = (layerId: string, featureId: string, style?: MvtFeatureStyle) => this.mvtPick.setStyle(layerId, featureId, style);
+  /** 清除单要素或整个图层的 MVT 独立样式 */
+  clearMvtFeatureStyle = (layerId?: string, featureId?: string) => this.mvtPick.clearStyle(layerId, featureId);
   draw = (opts?: Parameters<CesiumInteractionController['draw']>[0]) => this.interaction.draw(opts);
   highlight = (id: string, opts?: Parameters<CesiumInteractionController['highlight']>[1]) => this.interaction.highlight(id, opts);
 
@@ -865,12 +931,8 @@ export class CesiumEngine {
   selectMode(_mode: SelectModeType, _opts?: SelectModeOptions): SelectModeHandle {
     return unsupported('selectMode');
   }
-  editFeature(_id: string, _opts?: EditFeatureOptions): EditFeatureHandle {
-    return unsupported('editFeature');
-  }
-  snapToFeature(_opts?: SnapOptions): SnapHandle {
-    return unsupported('snapToFeature');
-  }
+  editFeature = (id: string, opts?: EditFeatureOptions): EditFeatureHandle => this.interaction.editFeature(id, opts);
+  snapToFeature = (opts?: SnapOptions): SnapHandle => this.interaction.snapToFeature(opts);
 
   // ---------- 对比、书签、时间轴 ----------
   swipeCompare(a: string, b: string, opts: SwipeOptions = {}): SwipeController {
@@ -943,13 +1005,13 @@ export class CesiumEngine {
   }
 
   // ---------- 导出与状态 ----------
-  async exportImage(opts: Record<string, unknown> = {}): Promise<Blob> {
-    this.viewer.scene.render();
-    const canvas = this.viewer.scene.canvas;
-    const type = String(opts.format ?? 'image/png');
-    const blob = await new Promise<Blob>((resolve, reject) => {
+  async exportImage(opts: CesiumExportImageOptions = {}): Promise<Blob> {
+    const blob = await withExportResolution(this.viewer, opts, () => new Promise<Blob>((resolve, reject) => {
+      this.viewer.scene.render();
+      const canvas = this.viewer.scene.canvas;
+      const type = String(opts.format ?? 'image/png');
       canvas.toBlob?.((b) => b ? resolve(b) : reject(new SdkError('UNKNOWN', '画布导出失败')), type, Number(opts.quality ?? 0.92));
-    });
+    }));
     if (opts.autoDownload !== false) downloadBlob(blob, String(opts.filename ?? 'webgis-map.png'));
     return blob;
   }
@@ -1323,6 +1385,21 @@ export class CesiumEngine {
     return this.layers.setTilesetStyle(layerId, style);
   }
 
+  /** 影像图层混合模式（GLSL 后处理着色器，mode='normal' 清除） */
+  layerBlend(id: string, mode: import('../../types').LayerBlendMode): void {
+    this.blend.layerBlend(id, mode);
+  }
+
+  /** 单坐标重投影到 EPSG:4326（或指定目标坐标系），保留高程等附加维度 */
+  reprojectCoord(coord: number[], sourceCrs: string, targetCrs = 'EPSG:4326'): number[] {
+    return reprojectCoord(coord, sourceCrs, targetCrs);
+  }
+
+  /** GeoJSON 数据重投影到 EPSG:4326；未传 sourceCrs 时从 crs 成员自动识别 */
+  reprojectData(data: import('../../types').GeoJsonInput, sourceCrs?: string): import('../../types').GeoJsonFeatureCollection {
+    return toWgs84FeatureCollection(data, sourceCrs);
+  }
+
   /** 能力矩阵查询 */
   getCapabilities(): CesiumCapabilityMatrix { return CESIUM_CAPABILITY_MATRIX; }
 
@@ -1337,6 +1414,10 @@ export class CesiumEngine {
     for (const handle of this.analysisMeshes.values()) handle.remove();
     this.analysisMeshes.clear();
     this.effects.destroy();
+    this.mvtPick.destroy();
+    this.blend.dispose();
+    this.disposeOverlayExtensions();
+    this.overlayBridge.dispose();
     this.interaction.destroy();
     this.bus.clear();
     if (!this.viewer.isDestroyed()) this.viewer.destroy();

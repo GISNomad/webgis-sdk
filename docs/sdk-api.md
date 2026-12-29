@@ -981,7 +981,7 @@ await composer.exportBlob('pdf'); // 'png' | 'jpeg' | 'pdf'
 ### 15.7 Demo 与验证
 
 - `demo/vite-mock-ogc.ts` 提供 TileJSON / OGC API / CSW / WPS 离线端点，`demo/vite-cesium-assets.ts` 提供 Cesium 静态资源；OL 示例覆盖纹理动效、批量服务、Three.js 场景与 deck.gl 图层。
-- `npm test`：398 项测试通过，含 WKT 解析、Cesium 能力、三维算法和 OL 全量测试。
+- `npm test`：412 项测试通过，含 WKT 解析、Cesium 能力、三维算法和 OL 全量测试。
 - `npm run build`：通过；Three.js、deck.gl 与 Cesium 按需拆包，主包不含这些扩展代码。
 
 ### 15.8 ECharts 联动（OL / Cesium 共用契约）

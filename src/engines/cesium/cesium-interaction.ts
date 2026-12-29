@@ -4,11 +4,13 @@ import * as Cesium from 'cesium';
 import type {
   ContextMenuItem, ContextMenuOptions, ContextMenuHandle,
   DrawHandle, DrawOptions, DrawType,
+  EditFeatureHandle, EditFeatureOptions, SnapHandle, SnapOptions,
   HighlightHandle, HighlightOptions,
   LngLat, PickedFeature, PickOptions, PopupHandle, PopupOptions,
   TooltipHandle, TooltipOptions, Bounds, GeoJsonFeature,
 } from '../../types';
 import { SdkError } from '../../types/common';
+import { CesiumEditController } from './cesium-edit';
 import { fromCartesian3, parseColor, toCartesian3 } from './cesium-utils';
 import { stringifyWkt } from '../../shared/wkt-parser';
 
@@ -81,11 +83,20 @@ export class CesiumInteractionController {
   private menus = new Map<string, HTMLDivElement>();
   private highlights = new Map<string, HighlightHandle>();
   private seq = 0;
+  private readonly edit: CesiumEditController;
 
   constructor(private readonly deps: CesiumInteractionDeps) {
     // Viewer 默认双击会缩放到选中要素，导致绘制/量测双击结束时相机突然「下钻」；
     // 移除该默认动作后，由当前激活的绘制/量测 handler 自行接管 LEFT_DOUBLE_CLICK。
     this.deps.viewer.screenSpaceEventHandler.removeInputAction(Cesium.ScreenSpaceEventType.LEFT_DOUBLE_CLICK);
+    this.edit = new CesiumEditController({
+      viewer: deps.viewer,
+      getLayerIdOfEntity: deps.getLayerIdOfEntity,
+      onEvent: deps.onEvent,
+      addInternal: (options) => this.addInternal(options),
+      isInternalEntity: (entity) => this.isInternalEntity(entity),
+      pickLngLat: (position) => this.pickLngLat(position),
+    });
   }
 
   /** 屏幕坐标 → 地表经纬度（优先 pickPosition 支持 3D Tiles/地形） */
@@ -909,7 +920,16 @@ export class CesiumInteractionController {
     return handle;
   }
 
+  editFeature(id: string, opts: EditFeatureOptions = {}): EditFeatureHandle {
+    return this.edit.editFeature(id, opts);
+  }
+
+  snapToFeature(opts: SnapOptions = {}): SnapHandle {
+    return this.edit.snapToFeature(opts);
+  }
+
   destroy(): void {
+    this.edit.destroy();
     this.clearActive();
     this.clearMeasurements();
     for (const el of this.popups.values()) el.remove();

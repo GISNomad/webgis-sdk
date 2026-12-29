@@ -498,9 +498,9 @@ btn('轨迹回放', () => {
 btn('相机沿线漫游', () => { map.animateAlong('LINESTRING(116.36 39.89, 116.385 39.905, 116.41 39.915, 116.44 39.93)', { duration: 5000, height: 3000 }); info.textContent = '相机沿轨迹漫游 5 秒'; });
 console.log('轨迹与移动要素就绪');`),
 
-  C('cesium-view-export', 'cesium-time-view', '定位 / 视图历史 / 锁定 / 逐帧导出 / 状态序列化',
-    '定位样式、视图回退与锁定、逐帧导出 PNG、序列化恢复、PDF 与 WKT/KML/GeoJSON 导出。',
-    ['视图历史', '逐帧导出', 'serializeState', 'PDF'],
+  C('cesium-view-export', 'cesium-time-view', '定位 / 视图历史 / 锁定 / 高 DPI 导出 / 状态序列化',
+    '定位样式、视图回退与锁定、高分辨率 PNG、逐帧导出、序列化恢复、PDF 与 WKT/KML/GeoJSON 导出。',
+    ['视图历史', '高 DPI 导出', '逐帧导出', 'serializeState', 'PDF'],
 `const { createCesiumMapPage } = await loadCesium();
 const page = createCesiumMapPage('#map-root', {
   engine: 'cesium', preset: 'blank',
@@ -568,6 +568,22 @@ btn('逐帧导出 3 帧', async () => {
   });
   out.appendChild(row);
   info.textContent = '已生成 ' + frames.length + ' 帧，可点缩略图下方链接下载';
+});
+btn('高 DPI 导出 1x / 2x', async () => {
+  out.innerHTML = '正在生成高分辨率图…';
+  const readSize = (blob) => new Promise((resolve) => {
+    const img = new Image();
+    img.onload = () => resolve(img.naturalWidth + '×' + img.naturalHeight);
+    img.src = URL.createObjectURL(blob);
+  });
+  const normal = await map.exportImage({ format: 'image/png', autoDownload: false });
+  const hidpi = await map.exportImage({ format: 'image/png', scale: 2, autoDownload: false });
+  const nSize = await readSize(normal);
+  const hSize = await readSize(hidpi);
+  out.innerHTML = '';
+  out.appendChild(linkFor(normal, 'cesium-map-1x.png', '默认 ' + nSize + ' · ' + (normal.size / 1024).toFixed(1) + ' KB'));
+  out.appendChild(linkFor(hidpi, 'cesium-map-2x.png', '高 DPI 2x ' + hSize + ' · ' + (hidpi.size / 1024).toFixed(1) + ' KB'));
+  info.textContent = '2x 出图 ' + hSize + '，导出后 resolutionScale 已恢复为 ' + map.viewer.resolutionScale;
 });
 btn('导出 PDF', async () => {
   out.innerHTML = '';
@@ -757,9 +773,9 @@ btn('XYZ · OSM HOT', () => {
 console.log('Cesium XYZ 示例就绪');`,
     '公开 XYZ 无需 key；三个按钮间单选显隐，避免多底图叠加。'),
 
-  C('cesium-service-mvt', 'cesium-services', 'MVT 矢量瓦片与 PMTiles',
-    '通过 PBF 解码 + MapLibre Style Canvas 栅格化，在三维地球上加载 MVT 矢量瓦片与 PMTiles 归档；addMvt 亦可直接传 .pmtiles 归档地址，契约与 OL 一致。',
-    ['MVT', 'MapLibre Style', 'PMTiles'],
+  C('cesium-service-mvt', 'cesium-services', 'MVT 矢量瓦片、PMTiles 与要素拾取',
+    '通过 PBF 解码 + MapLibre Style Canvas 栅格化加载 MVT 与 PMTiles；支持要素像素拾取、featureclick 与单要素独立样式高亮。',
+    ['MVT', 'MapLibre Style', 'PMTiles', '要素拾取'],
 `const { createCesiumMapPage } = await loadCesium();
 const page = createCesiumMapPage('#map-root', {
   engine: 'cesium', preset: 'blank',
@@ -805,7 +821,7 @@ btn('PMTiles 矢量归档', async () => {
   try {
     solo('cesium-pmtiles');
     await map.addPmtiles('/mock-ogc/sample.pmtiles', { id: 'cesium-pmtiles', name: '本地 PMTiles (MVT)' });
-    map.flyTo([100, 30], { height: 22000000, pitch: -90 });
+    map.flyTo([116.4, 39.4], { height: 6000000, pitch: -90 });
     info.textContent = 'PMTiles Range 解包 + MVT 栅格化完成（矩形面 / 折线 / 点）';
   } catch (e) { info.textContent = 'PMTiles 加载失败：' + String(e).slice(0, 90); }
 });
@@ -830,12 +846,51 @@ btn('PMTiles + Style (addMvt)', async () => {
     await map.addMvt('/mock-ogc/sample.pmtiles', PM_STYLE, {
       id: 'cesium-pmtiles-style', name: 'PMTiles + MapLibre Style',
     });
-    map.flyTo([116.397, 39.908], { height: 6000000, pitch: -90 });
+    map.flyTo([116.4, 39.4], { height: 6000000, pitch: -90 });
     info.textContent = 'addMvt 直连 PMTiles 归档 + MapLibre Style 栅格化完成';
   } catch (e) { info.textContent = 'PMTiles Style 加载失败：' + String(e).slice(0, 90); }
 });
+const HIGHLIGHT_STYLE = { color: '#ef4444', fill: '#f97316', fillOpacity: 0.5, width: 5 };
+map.on('featureclick', async (e) => {
+  if (!e.featureId) return;
+  log('MVT featureclick', e);
+  const ok = await map.setMvtFeatureStyle(String(e.layerId), String(e.featureId), HIGHLIGHT_STYLE);
+  info.textContent = '点击拾取 ' + e.featureId + ' · 高亮 ' + (ok ? '成功' : '失败');
+});
+btn('拾取要素并高亮', async () => {
+  const canvas = document.querySelector('#map-root canvas');
+  const cx = canvas.clientWidth / 2, cy = canvas.clientHeight / 2;
+  // 线 / 小面要素不一定压在画布正中心，先密扫中心再按距中心由近到远扩展
+  const offsets = [];
+  const seen = new Set();
+  for (const step of [40, 80]) {
+    const range = step === 40 ? 40 : 160;
+    for (let dy = -range; dy <= range; dy += step) {
+      for (let dx = -range; dx <= range; dx += step) {
+        const key = dx + ',' + dy;
+        if (seen.has(key)) continue;
+        seen.add(key);
+        offsets.push([dx, dy]);
+      }
+    }
+  }
+  offsets.sort((a, b) => Math.hypot(a[0], a[1]) - Math.hypot(b[0], b[1]));
+  let found = null;
+  for (const [dx, dy] of offsets) {
+    found = await map.pickMvtFeatureAt([cx + dx, cy + dy], { pixelTolerance: 8 });
+    if (found) break;
+  }
+  if (!found) { info.textContent = '未拾取到 MVT 要素，请先加载 MVT / PMTiles 图层'; return; }
+  const ok = await map.setMvtFeatureStyle(String(found.layerId), String(found.feature.id), HIGHLIGHT_STYLE);
+  info.textContent = '拾取要素 ' + found.feature.id + ' · 高亮 ' + (ok ? '成功' : '失败');
+  log('MVT 拾取', { id: found.feature.id, layerId: found.layerId, properties: found.feature.properties, geometryType: found.geometryType });
+});
+btn('清除要素高亮', () => {
+  map.clearMvtFeatureStyle();
+  info.textContent = '已清除 MVT 单要素独立样式';
+});
 console.log('MVT / PMTiles 示例就绪');`,
-    'MVT 采用 Canvas 栅格化输出，支持 Mapbox/MapLibre 表达式与旧式 stops；为像素底图语义，不提供要素拾取与 3D 拉伸。'),
+    'MVT 采用 Canvas 栅格化输出，支持 Mapbox/MapLibre 表达式与旧式 stops；picking canvas 支持像素拾取与单要素独立样式，不做 3D 拉伸。'),
 
   // ---------- 纹理与动效（对应 OL effects） ----------
   C('cesium-effects-anim', 'cesium-effects', '流动线 / 脉冲 / 飞线 / 雷达 / 水波',
@@ -886,9 +941,9 @@ for (const [key, label] of Object.entries(labels)) {
 console.log('五种基础动效已启动');`),
 
   // ---------- 交互与三维扩展（对应 OL extensions） ----------
-  C('cesium-interaction', 'cesium-extensions', '悬停提示 / 右键菜单 / 绘制 / 量测与不支持项',
-    '悬停提示、右键菜单、交互绘制与空间量测；明确列出 Cesium 不支持的 OL 交互及原因。',
-    ['悬停', '右键菜单', '绘制', '量测', '能力边界'],
+  C('cesium-interaction', 'cesium-extensions', '悬停提示 / 右键菜单 / 绘制 / 编辑吸附 / 量测',
+    '悬停提示、右键菜单、交互绘制、顶点编辑与吸附、空间量测，以及仍不支持项说明。',
+    ['悬停', '右键菜单', '绘制', '编辑吸附', '量测'],
 `const { createCesiumMapPage } = await loadCesium();
 const page = createCesiumMapPage('#map-root', {
   engine: 'cesium', preset: 'blank',
@@ -901,6 +956,7 @@ ${BAR}
 map.addGeoJSON({ type: 'FeatureCollection', features: [
   { type: 'Feature', properties: { name: '悬停示例点', pop: 88 }, geometry: { type: 'Point', coordinates: [116.397, 39.908] } },
   { type: 'Feature', properties: { name: '示例建筑', height: 80 }, geometry: { type: 'Polygon', coordinates: [[[116.402, 39.912], [116.408, 39.912], [116.408, 39.916], [116.402, 39.916], [116.402, 39.912]]] } },
+  { type: 'Feature', id: 'edit-poly', properties: { name: '可编辑多边形' }, geometry: { type: 'Polygon', coordinates: [[[116.386, 39.900], [116.394, 39.900], [116.394, 39.906], [116.386, 39.906], [116.386, 39.900]]] } },
 ] }, { id: 'cesium-hover', name: '交互要素' });
 map.hoverTooltip({ field: 'name' });
 map.addContextMenu([
@@ -918,14 +974,43 @@ btn('量测距离', () => { drawHandle?.destroy(); map.measureDistance(); info.t
 btn('量测面积', () => { drawHandle?.destroy(); map.measureArea(); info.textContent = '依次点击顶点，双击结束测面'; });
 btn('量测方位角', () => { drawHandle?.destroy(); map.measureAngle(); info.textContent = '依次点击起点与终点，自动显示方位角与距离'; });
 btn('清除量测', () => { map.clearMeasurements(); info.textContent = '已清除全部量测结果'; });
+let editHandle = null;
+btn('编辑要素 + 吸附', () => {
+  editHandle?.destroy();
+  const snap = map.snapToFeature({ pixelTolerance: 12, type: 'vertex,edge', layerIds: ['cesium-hover'] });
+  editHandle = map.editFeature('edit-poly', {
+    vertexRadius: 7,
+    onGeometryChange: (g) => { info.textContent = '编辑中：' + g.type + '（吸附已启用）'; },
+    onComplete: () => { snap.destroy(); info.textContent = '编辑已提交并写回原要素'; },
+    onCancel: () => { snap.destroy(); info.textContent = '编辑已取消，几何还原'; },
+  });
+  window.__wgsSnap = snap;
+  window.__wgsEdit = editHandle;
+  window.__wgsVertexPixels = () => {
+    const layer = map.getAllLayers().find((l) => l.id === 'cesium-hover');
+    const e = layer.dataSource.entities.getById('edit-poly');
+    const h = e.polygon.hierarchy.getValue(map.cesium.JulianDate.now());
+    return h.positions.slice(0, 4).map((p) => {
+      const w = map.cesium.SceneTransforms.worldToWindowCoordinates(map.viewer.scene, p);
+      return [w.x, w.y];
+    });
+  };
+  info.textContent = '拖动橙色顶点编辑，按住 Shift 拖动平移，双击顶点删除；松开前自动吸附到相邻要素';
+});
+btn('提交编辑', () => {
+  if (!editHandle) { info.textContent = '请先点击「编辑要素 + 吸附」'; return; }
+  const out = editHandle.commit();
+  info.textContent = out ? '已提交：' + out.geometry.type + '（' + JSON.stringify(out.geometry.coordinates).length + ' 字符）' : '编辑会话已结束';
+});
+btn('取消编辑', () => { editHandle?.cancel(); info.textContent = '已取消编辑'; });
 btn('能力边界', () => {
-  for (const name of ['selectMode', 'editFeature', 'snapToFeature', 'layerBlend']) {
+  for (const name of ['selectMode', 'layerBlend']) {
     try { map[name](); } catch (e) { log('不支持 ' + name + '：', e.message); }
   }
   info.textContent = '不支持项与原因已打印到运行日志';
 });
-console.log('Cesium 交互与能力边界示例就绪');`,
-    'selectMode / editFeature / snapToFeature 及 mix-blend-mode 不支持的原因见 API 文档与能力差距清单；MVT / PMTiles 已按栅格化方案补齐。'),
+console.log('Cesium 交互、编辑吸附与能力边界示例就绪');`,
+    '顶点编辑支持顶点/边吸附、Shift 平移与双击删点；selectMode 与 mix-blend-mode 不支持的原因见 API 文档。'),
 
   // ---------- ECharts 三维联动（对应 OL echarts） ----------
   C('cesium-echarts-scatter', 'cesium-echarts', 'ECharts · 三维涟漪散点（清洁能源装机）',
@@ -1127,4 +1212,109 @@ btn('斜俯视川西', () => map.flyTo([102.8, 29.0], { height: 850000, pitch: -
 renderInfo();
 console.log('Cesium ECharts custom 柱图已就绪');`,
     'custom 系列的 api.coord 直接调用 SDK 的经纬度投影器；旋转或倾斜视角时柱体随地面锚点同步移动。'),
+
+  // ---------- Three.js / deck.gl 透明叠加、混合着色器与数据重投影 ----------
+  C('cesium-overlay-three-deck', 'cesium-extensions', 'Three.js / deck.gl 透明叠加与相机同步',
+    '按需加载 webgis-sdk/three：透明 WebGL 画布叠加在三维地球上，Three.js ENU 相机与 deck.gl MapView 随 Cesium 相机实时同步。',
+    ['Three.js', 'deck.gl', '相机同步', '透明叠加'],
+`const { createCesiumMapPage } = await loadCesium();
+await loadThree();
+const page = createCesiumMapPage('#map-root', {
+  engine: 'cesium', preset: 'blank',
+  view: { center: [116.397, 39.908], zoom: 12 },
+  toolbar: { position: 'top-right', orientation: 'vertical', items: ['zoom-in', 'zoom-out', 'reset-view', 'fullscreen'] },
+});
+setPage(page);
+const map = page.map;
+${BAR}
+await map.initThreeScene({ id: 'cesium-three', transparent: true, autoSync: true });
+const origin = [116.397, 39.908, 0];
+const box = await map.addThreePrimitive(origin, { id: 'cesium-three-box', shape: 'box', size: 260, color: '#38bdf8', opacity: 0.75 });
+box.object.position.y = 320;
+const sphere = await map.addThreePrimitive([116.401, 39.908, 0], { id: 'cesium-three-sphere', shape: 'sphere', size: 190, color: '#f97316', opacity: 0.85 });
+sphere.object.position.y = 220;
+await map.initDeckLayer({ id: 'cesium-deck', pointerEvents: 'none' });
+await map.addScatterplotLayer([
+  { position: [116.387, 39.902] }, { position: [116.410, 39.915] }, { position: [116.395, 39.922] },
+], { id: 'cesium-deck-points', getColor: [34, 197, 94, 225], getSize: 260 });
+await map.addArcLayer([
+  { source: [116.387, 39.902], target: [116.410, 39.915] },
+], { id: 'cesium-deck-arc', getColor: [250, 204, 21, 235], getTargetColor: [244, 63, 94, 235], getWidth: 5, getHeight: 0.25 });
+let tilted = true;
+const applyView = () => map.flyTo([116.397, 39.908], { height: tilted ? 4200 : 12000, pitch: tilted ? -55 : -90 });
+applyView();
+btn('斜俯视 / 垂直俯视', () => { tilted = !tilted; applyView(); info.textContent = tilted ? '斜俯视 -55°（检查透视同步）' : '垂直俯视 -90°'; });
+btn('旋转航向 45°', () => { map.flyTo([116.397, 39.908], { height: 4200, pitch: -55, heading: 45 }); info.textContent = '航向 45°，Three / deck 同步旋转'; });
+btn('显隐 Three.js', () => { box.setVisible(!box.object.visible); sphere.setVisible(!sphere.object.visible); info.textContent = 'Three.js 几何体已' + (box.object.visible ? '显示' : '隐藏'); });
+info.textContent = 'Three.js 蓝色方体 / 橙色球体 + deck.gl 绿色散点 / 弧线已叠加';
+console.log('Cesium Three.js / deck.gl 透明叠加已就绪');`,
+    '拖动或旋转三维地球，Three.js 几何体与 deck.gl 图层按相机位姿同步；两层画布均透明且不拦截地图交互。'),
+
+  C('cesium-blend-shader', 'cesium-composition', '混合模式后处理着色器',
+    '用 Cesium PostProcessStage GLSL 实现 16 种 W3C 混合模式；按相机合成单影像层透明纹理，与底图按着色器混合。',
+    ['layerBlend', 'PostProcessStage', 'GLSL'],
+`const { createCesiumMapPage } = await loadCesium();
+const page = createCesiumMapPage('#map-root', {
+  engine: 'cesium', preset: 'blank',
+  view: { center: [116.397, 39.908], zoom: 11 },
+  panels: { layers: { position: 'right', opened: true } },
+});
+setPage(page);
+const map = page.map;
+${BAR}
+map.addXyz('https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}',
+  { id: 'blend-base', name: '街道底图', zIndex: 10 });
+map.addXyz('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
+  { id: 'blend-top', name: '影像叠层（参与混合）', zIndex: 20 });
+map.flyTo([116.397, 39.908], { height: 18000, pitch: -90 });
+const apply = (mode) => {
+  map.layerBlend('blend-top', mode);
+  info.textContent = '后处理混合模式：' + mode + (mode === 'normal' ? '（已恢复常规叠加）' : ' · GLSL PostProcessStage');
+};
+for (const mode of ['multiply', 'screen', 'difference', 'hue', 'normal']) {
+  btn(mode, () => apply(mode));
+}
+apply('multiply');
+console.log('Cesium 混合模式后处理着色器已就绪');`,
+    '点击 multiply / screen / difference / hue 观察影像叠层与街道底图的着色器混合结果；normal 清除后处理。'),
+
+  C('cesium-reproject-data', 'cesium-data', '数据重投影（EPSG:3857 / GCJ-02 → WGS84）',
+    'Cesium 不做任意 2D 投影平面视图，只补数据重投影：投影坐标与国内偏移坐标上图前统一归算到 EPSG:4326。',
+    ['reprojectData', 'EPSG:3857', 'GCJ-02', 'CGCS2000'],
+`const { createCesiumMapPage, wgs84ToWebMercator, wgs84ToGcj02 } = await loadCesium();
+const page = createCesiumMapPage('#map-root', {
+  engine: 'cesium', preset: 'blank',
+  view: { center: [116.397, 39.908], zoom: 12 },
+});
+setPage(page);
+const map = page.map;
+${BAR}
+const pt = [116.397, 39.908];
+const m = wgs84ToWebMercator(pt);
+const gcj = wgs84ToGcj02(pt);
+const point = (c, name) => ({ type: 'FeatureCollection', features: [
+  { type: 'Feature', properties: { name }, geometry: { type: 'Point', coordinates: c } },
+] });
+map.addGeoJSON(point(pt, 'WGS84 基准点'), { id: 'crs-wgs84', name: 'WGS84 基准点',
+  style: { type: 'circle', circleRadius: 10, circleColor: '#ef4444', circleStrokeColor: '#ffffff', circleStrokeWidth: 2 } });
+map.addGeoJSON(point(m, 'EPSG:3857 点'), { id: 'crs-3857', name: 'EPSG:3857 → WGS84', params: { crs: 'EPSG:3857' },
+  style: { type: 'circle', circleRadius: 14, circleColor: '#38bdf8', circleStrokeColor: '#ffffff', circleStrokeWidth: 2 } });
+map.addGeoJSON(point(gcj, 'GCJ-02 点'), { id: 'crs-gcj02', name: 'GCJ-02 → WGS84', params: { crs: 'GCJ-02' },
+  style: { type: 'circle', circleRadius: 18, circleColor: '#22c55e', circleStrokeColor: '#ffffff', circleStrokeWidth: 2 } });
+btn('查看重投影前后坐标', () => {
+  const wgs = map.reprojectCoord(m, 'EPSG:3857');
+  const back = map.reprojectCoord(gcj, 'GCJ-02');
+  info.textContent = '3857 ' + wgs[0].toFixed(5) + ',' + wgs[1].toFixed(5)
+    + ' ｜ GCJ-02 ' + back[0].toFixed(5) + ',' + back[1].toFixed(5);
+});
+btn('隐藏投影源图层', () => {
+  const hidden = map.getAllLayers().find((l) => l.id === 'crs-3857')?.visible === false;
+  map.setLayerVisible('crs-3857', hidden);
+  map.setLayerVisible('crs-gcj02', hidden);
+  info.textContent = hidden ? '已显示重投影图层' : '已隐藏重投影图层，保留 WGS84 基准点';
+});
+map.flyTo([116.397, 39.908], { height: 12000, pitch: -90 });
+info.textContent = '红=WGS84 基准，蓝=EPSG:3857 重投影，绿=GCJ-02 重投影（同心重合）';
+console.log('Cesium 数据重投影已就绪');`,
+    '三个不同坐标系的北京坐标经重投影后落在同一位置；点击按钮可查看转换前后数值。'),
 ];

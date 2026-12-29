@@ -6,9 +6,10 @@
 
 import * as THREE from 'three';
 import { fromLonLat, toLonLat } from 'ol/proj';
-import type OlMap from 'ol/Map';
 
 import { SdkError, type Bounds, type EventHandler, type LngLat } from '../types';
+import { computeEnuCameraPose } from '../engines/cesium/cesium-overlay-core';
+import { removeOverlayListener, type OverlayHost } from '../shared/overlay-host';
 import type {
   ClippingPlaneOptions,
   InstancedMeshOptions,
@@ -31,10 +32,7 @@ import type {
 import { parseJsonPoints, parseLas, parsePcd, parsePly, type ParsedPointCloud } from './three-parsers';
 import { wktToGeoJson } from '../engines/ol/ol-analysis';
 
-export interface ThreeGeoHost {
-  map: OlMap;
-  emit(event: string, payload?: unknown): void;
-}
+export interface ThreeGeoHost extends OverlayHost {}
 
 interface ObjectEntry {
   id: string;
@@ -85,8 +83,10 @@ export class ThreeGeoExtension {
   initThreeScene(opts: ThreeSceneOptions = {}): ThreeSceneHandle {
     const id = nextId('three-scene', opts.id);
     this.destroySceneObjects();
-    const view = this.host.map.getView();
-    const center = toLonLat(view.getCenter() ?? fromLonLat([116.397, 39.908])) as LngLat;
+    const overlay = this.host.map.getOverlayView?.();
+    const view = this.host.map.getView?.();
+    const center = overlay?.center
+      ?? (view?.getCenter ? toLonLat(view.getCenter() ?? fromLonLat([116.397, 39.908])) as LngLat : [116.397, 39.908] as LngLat);
     this.origin = center;
     this.autoSync = opts.autoSync !== false;
     this.sceneId = id;
@@ -107,6 +107,7 @@ export class ThreeGeoExtension {
       throw new SdkError('CAPABILITY_UNSUPPORTED', '当前环境不支持 WebGL 三维渲染', { cause: err });
     }
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    renderer.setClearColor(0x000000, 0);
     renderer.localClippingEnabled = true;
     container.appendChild(renderer.domElement);
     this.scene = scene;
@@ -148,21 +149,39 @@ export class ThreeGeoExtension {
 
   syncCameraWithMap(): void {
     if (!this.camera || !this.renderer || !this.scene) return;
-    const view = this.host.map.getView();
     const size = this.host.map.getSize() ?? [800, 600];
-    const resolution = view.getResolution() ?? 1;
-    const fov = 45;
-    const height = Math.max(10, (resolution * Math.max(1, size[1])) / (2 * Math.tan((fov * Math.PI) / 360)));
-    const center = toLonLat(view.getCenter() ?? fromLonLat(this.origin)) as LngLat;
-    const c = this.toLocal({ ...center, altitude: 0 });
-    this.camera.fov = fov;
-    this.camera.aspect = size[0] / Math.max(1, size[1]);
-    this.camera.near = Math.max(0.1, height / 10000);
-    this.camera.far = Math.max(100000, height * 20);
-    this.camera.up.set(0, 0, -1);
-    this.camera.position.set(c.x, height, c.z);
-    this.camera.lookAt(c.x, 0, c.z);
-    this.camera.rotateZ(view.getRotation() ?? 0);
+    const overlay = this.host.map.getOverlayView?.();
+    if (overlay?.camera) {
+      // Cesium 三维相机：按真实 ECEF 位姿映射到 ENU 本地坐标，保留俯仰、航向与滚转
+      const pose = computeEnuCameraPose(overlay.camera, this.origin);
+      this.camera.fov = pose.fov;
+      this.camera.aspect = pose.aspect || size[0] / Math.max(1, size[1]);
+      this.camera.near = pose.near;
+      this.camera.far = pose.far;
+      this.camera.up.set(pose.up.x, pose.up.y, pose.up.z);
+      this.camera.position.set(pose.position.x, pose.position.y, pose.position.z);
+      this.camera.lookAt(
+        pose.position.x + pose.direction.x,
+        pose.position.y + pose.direction.y,
+        pose.position.z + pose.direction.z,
+      );
+    } else {
+      const view = this.host.map.getView?.();
+      const resolution = view?.getResolution?.() ?? 1;
+      const fov = 45;
+      const height = Math.max(10, (resolution * Math.max(1, size[1])) / (2 * Math.tan((fov * Math.PI) / 360)));
+      const center = overlay?.center
+        ?? (view?.getCenter ? toLonLat(view.getCenter() ?? fromLonLat(this.origin)) as LngLat : this.origin);
+      const c = this.toLocal({ ...center, altitude: 0 });
+      this.camera.fov = fov;
+      this.camera.aspect = size[0] / Math.max(1, size[1]);
+      this.camera.near = Math.max(0.1, height / 10000);
+      this.camera.far = Math.max(100000, height * 20);
+      this.camera.up.set(0, 0, -1);
+      this.camera.position.set(c.x, height, c.z);
+      this.camera.lookAt(c.x, 0, c.z);
+      this.camera.rotateZ(view?.getRotation?.() ?? 0);
+    }
     this.camera.updateProjectionMatrix();
     this.renderer.setSize(size[0], size[1], false);
     this.composer?.setSize(size[0], size[1]);
@@ -646,7 +665,7 @@ export class ThreeGeoExtension {
       return;
     }
     this.destroySceneObjects();
-    this.host.map.un('postrender', this.postrender);
+    removeOverlayListener(this.host.map, 'postrender', this.postrender);
     if (this.renderer) {
       this.renderer.dispose();
       this.renderer.domElement.remove();

@@ -22,6 +22,10 @@ import type { CesiumEngineOptions } from '../types/cesium';
 
 export * from '../core';
 export { registerTool, CESIUM_CAPABILITY_MATRIX, createCesiumEngine, CesiumEngine, readTilesetVerticalRange };
+export {
+  normalizeCrs, reprojectCoord, reprojectGeometry, reprojectGeoJson,
+  toWgs84FeatureCollection, webMercatorToWgs84, wgs84ToWebMercator,
+} from '../engines/cesium/cesium-reproject';
 export type { CesiumEngineOptions, CesiumCameraState, CesiumCapabilityMatrix } from '../types/cesium';
 export type { CesiumEngineOptionsInternal } from '../engines/cesium/cesium-engine';
 

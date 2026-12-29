@@ -6,6 +6,7 @@ import { parseCoordList, parseCsvWithCoords } from '../../shared/data-parsers';
 import { parseWkt } from '../../shared/wkt-parser';
 import { parseWkb } from '../../shared/wkb-parser';
 import { SdkError } from '../../types/common';
+import { detectFeatureCrs, detectParamCrs, reprojectGeoJson } from './cesium-reproject';
 
 function toFeatureCollection(
   features: GeoJsonFeature[],
@@ -53,10 +54,21 @@ function parseXmlFeatures(xml: string, tagNames: string[]): GeoJsonFeatureCollec
   return toFeatureCollection(features);
 }
 
-/** 异步解析图层数据定义 → GeoJSON FeatureCollection */
+/** 异步解析图层数据定义 → GeoJSON FeatureCollection，并按声明/source crs 重投影到 WGS84 */
 export async function resolveVectorData(
   def: LayerDef,
   fetchImpl: typeof fetch = fetch,
+): Promise<GeoJsonFeatureCollection> {
+  const fc = await parseVectorData(def, fetchImpl);
+  const crs = detectParamCrs(def.params as Record<string, unknown> | undefined)
+    ?? detectFeatureCrs(fc)
+    ?? detectFeatureCrs(def.data);
+  return crs ? reprojectGeoJson(fc, crs) : fc;
+}
+
+async function parseVectorData(
+  def: LayerDef,
+  fetchImpl: typeof fetch,
 ): Promise<GeoJsonFeatureCollection> {
   const type = def.type.toLowerCase();
   const params = (def.params ?? {}) as Record<string, unknown>;

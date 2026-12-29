@@ -12,6 +12,9 @@ import {
   computeViewshed3D, createSceneElevationSampler, lineOfSight3D,
 } from '../src/engines/cesium/cesium-3d';
 import type { CesiumLayerRecord } from '../src/engines/cesium/cesium-layers';
+import {
+  hasExplicitExportResolution, resolveExportResolutionScale, withExportResolution,
+} from '../src/engines/cesium/cesium-export';
 
 function mockViewer(heightAt: (lng: number, lat: number) => number = () => 100) {
   return {
@@ -121,6 +124,67 @@ describe('Cesium 三维分析算法', () => {
   });
 });
 
+describe('Cesium 高分辨率出图', () => {
+  it('解析 scale / resolutionScale / dpi 并钳制安全边界', () => {
+    expect(resolveExportResolutionScale()).toBe(1);
+    expect(resolveExportResolutionScale({ scale: 2 })).toBe(2);
+    expect(resolveExportResolutionScale({ resolutionScale: 3 })).toBe(3);
+    expect(resolveExportResolutionScale({ dpi: 192 })).toBe(2);
+    expect(resolveExportResolutionScale({ scale: 2, resolutionScale: 3, dpi: 96 })).toBe(2);
+    expect(resolveExportResolutionScale({ scale: 99 })).toBe(4);
+    expect(resolveExportResolutionScale({ scale: 0.1 })).toBe(0.5);
+    expect(resolveExportResolutionScale({ scale: Number.NaN })).toBe(1);
+    expect(resolveExportResolutionScale({ scale: -2 })).toBe(1);
+    expect(hasExplicitExportResolution()).toBe(false);
+    expect(hasExplicitExportResolution({ scale: 1 })).toBe(true);
+    expect(hasExplicitExportResolution({ dpi: 192 })).toBe(true);
+  });
+
+  it('取帧期间临时提升分辨率，完成后恢复并重绘', async () => {
+    let resizeCount = 0;
+    let renderCount = 0;
+    const viewer = {
+      resolutionScale: 1,
+      resize() { resizeCount += 1; },
+      scene: { render() { renderCount += 1; } },
+    };
+    const seen: number[] = [];
+    const blob = await withExportResolution(viewer, { scale: 2 }, async () => {
+      seen.push(viewer.resolutionScale);
+      return new Blob(['hi-dpi']);
+    });
+    expect(seen).toEqual([2]);
+    expect(viewer.resolutionScale).toBe(1);
+    expect(resizeCount).toBe(2);
+    expect(renderCount).toBe(2);
+    expect(blob.size).toBe(6);
+  });
+
+  it('默认倍率不扰动 Viewer，取帧异常仍恢复原分辨率', async () => {
+    let resizeCount = 0;
+    const viewer = {
+      resolutionScale: 1.5,
+      resize() { resizeCount += 1; },
+      scene: { render() { /* noop */ } },
+    };
+    await withExportResolution(viewer, {}, async () => { expect(viewer.resolutionScale).toBe(1.5); });
+    expect(resizeCount).toBe(0);
+
+    await expect(withExportResolution(viewer, { dpi: 288 }, async () => {
+      expect(viewer.resolutionScale).toBe(3);
+      throw new Error('capture failed');
+    })).rejects.toThrow('capture failed');
+    expect(viewer.resolutionScale).toBe(1.5);
+    expect(resizeCount).toBe(2);
+
+    const seen: number[] = [];
+    await withExportResolution(viewer, { scale: 1 }, async () => { seen.push(viewer.resolutionScale); });
+    expect(seen).toEqual([1]);
+    expect(viewer.resolutionScale).toBe(1.5);
+    expect(resizeCount).toBe(4);
+  });
+});
+
 describe('Cesium 入口契约', () => {
   it('暴露引擎标识与能力矩阵', () => {
     expect(CESIUM_ENGINE_ID).toBe('cesium');
@@ -130,7 +194,7 @@ describe('Cesium 入口契约', () => {
     expect(CESIUM_CAPABILITY_MATRIX['layer:thematic'].supported).toBe(true);
     expect(CESIUM_CAPABILITY_MATRIX['service:ogc'].supported).toBe(true);
     expect(CESIUM_CAPABILITY_MATRIX['timeline:viewport'].supported).toBe(true);
-    expect(CESIUM_CAPABILITY_MATRIX['interaction:edit'].supported).toBe(false);
+    expect(CESIUM_CAPABILITY_MATRIX['interaction:edit'].supported).toBe(true);
     expect(CESIUM_CAPABILITY_MATRIX['layer:mvt'].supported).toBe(true);
     expect(CESIUM_CAPABILITY_MATRIX['layer:pmtiles'].supported).toBe(true);
   });

@@ -93,7 +93,7 @@ const volume = page.map.cutFillVolume([116.37, 39.88, 116.42, 39.92], { designHe
 
 ## 持续集成
 
-`.github/workflows/ci.yml` 在 push / PR 时依次执行类型检查、393 项单元与契约测试、示例中心与库构建、Playwright Chromium 端到端回归，并上传 E2E 报告。本地若使用系统浏览器，可设置 `PLAYWRIGHT_CHANNEL=msedge`（或 `chrome`）。
+`.github/workflows/ci.yml` 在 push / PR 时依次执行类型检查、427 项单元与契约测试、示例中心与库构建、69 项 Playwright Chromium 端到端回归，并上传 E2E 报告。本地若使用系统浏览器，可设置 `PLAYWRIGHT_CHANNEL=msedge`（或 `chrome`）。
 
 ## 示例中心与配置
 

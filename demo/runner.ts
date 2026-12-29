@@ -176,6 +176,8 @@ const helpers = {
   loadCesium: () => import('../src/cesium'),
   /** 按需加载 ECharts（可选 peer 依赖，未使用图表时不会下载） */
   loadEcharts: () => import('echarts'),
+  /** 按需加载 Three.js / deck.gl 扩展入口（仅三维叠加示例时下载） */
+  loadThree: () => import('../src/three'),
   createMapPage: (_container: HTMLElement | string, config: MapPageConfig): MapPage => {
     page?.destroy();
     page = undefined;

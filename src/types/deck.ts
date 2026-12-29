@@ -11,6 +11,8 @@ export interface DeckLayerOptions {
   container?: HTMLElement;
   /** 是否使用设备像素比 */
   useDevicePixels?: boolean;
+  /** 叠加层指针事件：默认 none，保证底图交互不被遮挡；开启后可接收 deck.gl 拾取 */
+  pointerEvents?: 'auto' | 'none';
   /** 图层不透明度 0~1 */
   opacity?: number;
   /** 是否可拾取 */

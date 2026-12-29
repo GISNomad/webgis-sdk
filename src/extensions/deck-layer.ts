@@ -17,16 +17,13 @@ import {
 } from '@deck.gl/layers';
 import { TileLayer, TripsLayer } from '@deck.gl/geo-layers';
 import { HeatmapLayer, ScreenGridLayer, HexagonLayer } from '@deck.gl/aggregation-layers';
-import type OlMap from 'ol/Map';
 import { toLonLat } from 'ol/proj';
 
 import { SdkError, type EventHandler, type LngLat } from '../types';
 import type { DeckDataInput, DeckDataRecord, DeckLayerHandle, DeckLayerOptions, DeckPickInfo, L7LayerOptions } from '../types/deck';
+import { removeOverlayListener, type OverlayHost, type OverlayHostMap } from '../shared/overlay-host';
 
-export interface DeckHost {
-  map: OlMap;
-  emit(event: string, payload?: unknown): void;
-}
+export interface DeckHost extends OverlayHost {}
 
 interface DeckEntry {
   id: string;
@@ -99,12 +96,12 @@ export class DeckLayerExtension {
     host.map.on('postrender', this.postrender);
   }
 
-  initDeckLayer(_map?: OlMap, opts: DeckLayerOptions = {}): DeckLayerHandle {
+  initDeckLayer(_map?: OverlayHostMap, opts: DeckLayerOptions = {}): DeckLayerHandle {
     const id = nextId('deck', opts.id);
     this.syncView = opts.syncView !== false;
     this.disposeDeck(false);
     const viewport = this.host.map.getViewport();
-    const container = (opts.container as HTMLDivElement | undefined) ?? this.createOverlay(viewport);
+    const container = (opts.container as HTMLDivElement | undefined) ?? this.createOverlay(viewport, opts.pointerEvents);
     this.container = container;
     this.syncMapView();
     const deck = new Deck<MapView>({
@@ -112,6 +109,8 @@ export class DeckLayerExtension {
       views: new MapView({ id: 'map' }),
       viewState: this.viewState,
       useDevicePixels: opts.useDevicePixels ?? true,
+      deviceProps: { webgl: { alpha: true, preserveDrawingBuffer: true } } as never,
+      style: { backgroundColor: 'transparent', pointerEvents: opts.pointerEvents ?? 'none' },
       layers: [],
       getCursor: () => 'grab',
       onHover: (info) => this.dispatch('hover', info),
@@ -129,14 +128,16 @@ export class DeckLayerExtension {
     };
   }
 
-  private createOverlay(viewport?: HTMLElement): HTMLDivElement {
+  private createOverlay(viewport?: HTMLElement, pointerEvents: 'auto' | 'none' = 'none'): HTMLDivElement {
     let el = viewport?.querySelector<HTMLDivElement>('.wgs-deck-overlay');
     if (!el) {
       el = document.createElement('div');
       el.className = 'wgs-deck-overlay';
-      Object.assign(el.style, { position: 'absolute', inset: '0', pointerEvents: 'none', zIndex: '6' });
       viewport?.appendChild(el);
     }
+    Object.assign(el.style, {
+      position: 'absolute', inset: '0', pointerEvents, zIndex: '6', background: 'transparent',
+    });
     return el;
   }
 
@@ -146,15 +147,20 @@ export class DeckLayerExtension {
   }
 
   private syncMapView(): void {
-    const view = this.host.map.getView();
-    const center = toLonLat(view.getCenter() ?? [0, 0]) as LngLat;
-    this.viewState = {
-      longitude: center[0],
-      latitude: center[1],
-      zoom: Math.max(0, view.getZoom() ?? 0),
-      pitch: 0,
-      bearing: -((view.getRotation() ?? 0) * 180) / Math.PI,
-    };
+    const overlay = this.host.map.getOverlayView?.();
+    if (overlay?.deck) {
+      this.viewState = overlay.deck;
+    } else {
+      const view = this.host.map.getView?.();
+      const center = view?.getCenter ? toLonLat(view.getCenter() ?? [0, 0]) as LngLat : ([0, 0] as LngLat);
+      this.viewState = {
+        longitude: center[0],
+        latitude: center[1],
+        zoom: Math.max(0, (view as unknown as { getZoom?: () => number | undefined })?.getZoom?.() ?? 0),
+        pitch: 0,
+        bearing: -((view?.getRotation?.() ?? 0) * 180) / Math.PI,
+      };
+    }
     this.deck?.setProps({ viewState: this.viewState });
   }
 
@@ -497,7 +503,7 @@ export class DeckLayerExtension {
     this.deck?.finalize();
     this.deck = null;
     if (removeOverlay) {
-      this.host.map.un('postrender', this.postrender);
+      removeOverlayListener(this.host.map, 'postrender', this.postrender);
       this.container?.remove();
       this.container = null;
       this.destroyed = true;

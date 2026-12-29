@@ -439,7 +439,7 @@ page.map.setTilesetStyle('buildings', {
 
 | API | 返回 | 说明 |
 |---|---|---|
-| `exportImage(opts?)` | `Promise<Blob>` | 导出 PNG/JPEG；跨域瓦片需 CORS 或代理 |
+| `exportImage(opts?)` | `Promise<Blob>` | 导出 PNG/JPEG，支持 `scale` / `resolutionScale` / `dpi` 高倍率出图并在取帧后恢复；跨域瓦片需 CORS 或代理 |
 | `exportPdf(opts?)` | `Promise<Blob>` | 单页 PDF 1.4，零重型依赖 |
 | `printMap(opts?)` | `void` | 打开新窗口打印当前帧 |
 | `toGeoJSON(layerId)` | `Record<string, unknown>` | 反导矢量图层为 FeatureCollection |
@@ -504,7 +504,12 @@ console.log(flood.floodedAreaM2, flood.legend);
 | `clearData(kind?)` | `number` | 清空图层、某类型或全部矢量要素，返回清除数 |
 | `addLabel(wkt, text, opts?)` | `CesiumLayerRecord` | 按 WKT 生成文字标注 |
 | `highlight(id, opts?)` | `HighlightHandle \| null` | 按要素 id 高亮，返回 `{ id, featureId, clear(), remove() }` |
-| `pickFeature(pixel, opts?)` | `PickedFeature \| null` | 按像素拾取，返回 `{ feature, layerId, geometryType, pixel }` |
+| `pickFeature(pixel, opts?)` | `PickedFeature \| null` | 按像素拾取 Entity，返回 `{ feature, layerId, geometryType, pixel }` |
+| `editFeature(id, opts?)` | `EditFeatureHandle` | 顶点编辑，返回 `{ id, getGeometry(), commit(), cancel(), destroy() }` |
+| `snapToFeature(opts?)` | `SnapHandle` | 顶点/边吸附，返回 `{ id, enable(), disable(), update(), destroy() }` |
+| `pickMvtFeatureAt(pixel, opts?)` | `Promise<PickedFeature \| null>` | 按屏幕像素拾取 MVT/PMTiles 要素，返回含 EPSG:4326 几何的要素 |
+| `setMvtFeatureStyle(layerId, featureId, style?)` | `Promise<boolean>` | 给单个 MVT 要素叠加独立样式（描边/填充/点大小） |
+| `clearMvtFeatureStyle(layerId?, featureId?)` | `void` | 清除单要素或整个图层的独立样式 |
 | `addPopup(lngLat, html, opts?)` | `PopupHandle` | 经纬度位置弹窗，返回 `{ update, setPosition, remove }` |
 | `hoverTooltip(opts?)` | `TooltipHandle` | 悬停提示，支持 `title` 模板、`formatter`、`delay`、`layerIds` |
 | `addContextMenu(items, opts?)` | `ContextMenuHandle` | 右键菜单，自动携带 `lngLat / pixel / originalEvent / feature` |
@@ -759,10 +764,10 @@ createCesiumMapPage('#map-root', {
 |---|---|---|
 | 页面壳 | `createCesiumMapPage`、`updateConfig`、`registerTool`、`destroy`、9 方位工具条、鼠标经纬度、图层面板、明暗主题、4 套预设、`popup`、`ui.slots / cssVars / customCss` | — |
 | 三维图层 | `add3dTiles`、`addI3s`、`addTerrain`、`add4490Imagery`、`setClippingPlanes`、`clearClippingPlanes`、`setTilesetStyle`、`flatten3dTiles`、`tilesetFlood`、`resetTilesetGeometry`、`terrainExaggeration` | 引擎原生 3D Tiles / I3S / 地形 |
-| 影像服务 | `addWms`、`addXyz`、`addWmts`、`addWmtsFromCapabilities`、`getWmtsCapabilities`、`addTms`、`addArcgisRest`、`addTileJson`、`addMvt`、`addPmtiles` | MVT/PMTiles 为 Canvas 栅格化底图，无要素拾取与独立要素样式 |
+| 影像服务 | `addWms`、`addXyz`、`addWmts`、`addWmtsFromCapabilities`、`getWmtsCapabilities`、`addTms`、`addArcgisRest`、`addTileJson`、`addMvt`、`addPmtiles` | MVT/PMTiles 为 Canvas 栅格化底图，支持像素拾取与单要素独立样式，不提供 3D 拉伸 |
 | 数据上图 | `addWkt`、`addWkb`、`addGeoJSON`、`addKml`、`addGpx`、`addCoordList`、`addCsvWithCoords`、`addTopoJSON`、`addShapefile`、`addCustomSource`、`removeFeature`、`clearData` | 底层为 Cesium Entity / CustomDataSource |
 | 服务扩展 | `addWfs`、`wfsTransaction`、`addOgcApiFeatures`、`addOgcApiTiles`、`addOgcApiMaps`、`addOgcApiCoverages`、`addWcs`、`addWps`、`addCsw`、`addServiceBatch`、`getServiceStatus` | — |
-| 图层操作 | `addLayer`、`removeLayer`、`getLayer`、`getAllLayers`、`getLayerTree`、`layerGroup`、`layerSwitch`、`switchBasemap`、显隐/透明度/样式/排序/锁定/过滤/缩放与范围限制/`onLayerEvent`/`getLayerLegend` | `setLayerExtent` 用影像 `rectangle` 或要素可见性近似；`setLayerMinMaxZoom` 按相机高度近似；无 CSS `mix-blend-mode` 混合 |
+| 图层操作 | `addLayer`、`removeLayer`、`getLayer`、`getAllLayers`、`getLayerTree`、`layerGroup`、`layerSwitch`、`switchBasemap`、`layerBlend`、显隐/透明度/样式/排序/锁定/过滤/缩放与范围限制/`onLayerEvent`/`getLayerLegend` | `setLayerExtent` 用影像 `rectangle` 或要素可见性近似；`setLayerMinMaxZoom` 按相机高度近似；`layerBlend` 用 GLSL 后处理实现混合模式，不走 CSS `mix-blend-mode` |
 | 专题图 | `addHeatmap`、`addCluster`、`addChoropleth`、`addGridStat`、`addHexbin`、`addIsoline` | 热力图用 Canvas 瓦片；均输出图例 |
 | 纹理贴图 | `addPatternFill`、`addWktImageTrack`、`addImageOverlay`、`addWktImage`、`addMarkerIcon`、`addSpriteAnimation`、`addVideoOverlay` | — |
 | 动效 | `addFlowLine`、`addPulsePoint`、`addFlyLine`、`addRadarScan`、`addWaterWave`、`pauseEffect`、`resumeEffect` | Entity + `CallbackProperty` 驱动 |
@@ -770,12 +775,13 @@ createCesiumMapPage('#map-root', {
 | 空间分析 | `measureDistance`、`measureArea`、`measureAngle`、`queryByPoint`、`queryByBox`、`buffer`、`queryByCircle`、`queryByPolygon`、`clip`、`intersect`、`union`、`difference`、`nearestPoint` | 距离按椭球大地线、面积按球面公式计算 |
 | 对比编排 | `swipeCompare`、`stopSwipe`、`blinkCompare`、`stopBlink`、`overviewMap`、`insetMap`、`magnifier`、`multiPaneLayout`、`syncMaps`、`differenceHighlight`、`responsiveLayout` | 卷帘仅影像层；辅助 Viewer 受 WebGL 上下文数量限制 |
 | 时间轴 | `createTimeline`、`createViewportTimeline`、`setLayerTimeBinding`、`addTimeSeriesService`、`addMovingFeature`、`addTrajectoryPlayback`、`exportTimelineFrames` | 简易时间轴与 `viewer.clock` 同步 |
-| 视图定位 | `flyTo`、`fitBounds`、`fitToLayer`、`fitToLayers`、`zoomBy`、`setMinMaxZoom`、`rotateView`、`resetRotation`、`getViewState`、`getBounds`、`getCameraState`、`viewHistory`、`lockView`、`unlockView`、`animateAlong`、`showLocation`、`setLocateStyle`、`trackLocation`、`stopTracking`、`followLocation`、`getCurrentPosition`、`addressToCoord`、`coordToAddress` | 坐标系固定 WGS84 大地坐标 |
-| 交互 | `draw`、`hoverTooltip`、`addContextMenu`、`addPopup`、`highlight`、`pickFeature`、`clearMeasurements`、`featureclick` / `selectchange` / `draw:feature` 事件 | 节点拖拽编辑与吸附暂未提供 |
+| 视图定位 | `flyTo`、`fitBounds`、`fitToLayer`、`fitToLayers`、`zoomBy`、`setMinMaxZoom`、`rotateView`、`resetRotation`、`getViewState`、`getBounds`、`getCameraState`、`viewHistory`、`lockView`、`unlockView`、`animateAlong`、`showLocation`、`setLocateStyle`、`trackLocation`、`stopTracking`、`followLocation`、`getCurrentPosition`、`addressToCoord`、`coordToAddress` | 坐标系固定 WGS84 大地坐标；`reprojectCoord` / `reprojectData` 仅做数据重投影，不做任意 2D 投影平面视图 |
+| 交互 | `draw`、`hoverTooltip`、`addContextMenu`、`addPopup`、`highlight`、`pickFeature`、`editFeature`、`snapToFeature`、`clearMeasurements`、`featureclick` / `selectchange` / `draw:feature` / `featurechange` 事件 | 顶点编辑支持点/线/面与 Shift 平移、双击删点；吸附支持顶点/边 |
 | 图表联动 | `addEchartsLayer`、`removeEchartsLayer`、`clearEchartsLayers` | 屏幕像素叠加，不参与 3D Tiles 深度遮挡 |
-| 导出 | `exportImage`、`exportPdf`、`printMap`、`toGeoJSON`、`toWkt`、`toKml`、`getFeaturesInExtent`、`serializeState`、`restoreState` | 出图取当前屏幕帧，可配合 `viewer.resolutionScale` 提高分辨率 |
+| 三维叠加 | `initThreeScene`、`addThreeModel`、`addThreePrimitive`、`addPointCloud`、`addParticleEffect`、`addTubeFlow`、`initDeckLayer`、`addScatterplotLayer`、`addArcLayer`、`addPolygonLayer`、`addGeoJsonLayer`、`getDeckLayer` 等 | 按需 `import 'webgis-sdk/three'` 后可用；独立透明 WebGL 画布叠加，相机按 ECEF→ENU 位姿与 MapView 状态同步，不共享 Cesium 深度缓冲 |
+| 导出 | `exportImage`、`exportPdf`、`printMap`、`toGeoJSON`、`toWkt`、`toKml`、`getFeaturesInExtent`、`serializeState`、`restoreState` | 出图取当前屏幕帧，`exportImage` 支持 `scale` / `dpi` 高 DPI 并在取帧后恢复；不做离屏多图层重排合成 |
 
-未实现的能力（节点编辑与吸附、Three.js / deck.gl 上下文叠加、离屏高 DPI 重渲染、CSS 混合模式、任意 2D 投影平面）会抛带原因与替代提示的 `CAPABILITY_UNSUPPORTED`。
+离屏多图层重排合成（`export:map-composer`）、DOM CSS 混合模式（`layer:blend-css`）和任意 2D 投影平面视图（`view:projection-2d`）仍不支持；需要混合效果用 `layerBlend` 后处理着色器，需要投影坐标用 `reprojectCoord` / `reprojectData` 转换后上图。
 
 ---
 
@@ -864,9 +870,29 @@ handle.setPosition([116.4, 39.91]);
 handle.remove();
 ```
 
-`MapPageConfig.popup` 控制点击矢量要素时自动弹出属性表：`{ enabled, anchor, maxWidth, closeOnMapClick, titleField, fields }`。属性 HTML 做转义防注入。命中要素派发 `featureclick`，事件 payload 为 `{ lngLat, layerId, properties, geometryType }`；关闭弹窗派发 `popupclose`。
+`MapPageConfig.popup` 控制点击矢量要素时自动弹出属性表：`{ enabled, anchor, maxWidth, closeOnMapClick, titleField, fields }`。属性 HTML 做转义防注入。命中要素派发 `featureclick`，事件 payload 为 `{ lngLat, layerId, properties, geometryType }`；命中 MVT/PMTiles 要素时额外带 `featureId` 与 `geometry`；关闭弹窗派发 `popupclose`。
 
-### 12.3 鹰眼与相机姿态
+### 12.3 要素编辑与吸附
+
+```ts
+const snap = page.map.snapToFeature({
+  layerIds: ['buildings'], pixelTolerance: 12, type: 'vertex,edge',
+});
+const edit = page.map.editFeature('building-12', {
+  vertexRadius: 7,
+  allowTranslate: true,
+  onGeometryChange: (geom) => console.log('编辑中', geom),
+  onComplete: (feature) => console.log('已写回', feature),
+});
+// 拖动橙色控制点改顶点；按住 Shift 拖动整体平移；双击顶点删除
+edit.commit(); // 写回源 Entity，派发 featurechange
+// edit.cancel(); // 放弃修改
+snap.destroy();
+```
+
+`editFeature(id, opts)` 支持点、线、面 Entity（含 `CustomDataSource`），`opts.layerId` 可限定所属图层；`allowRemoveVertex: false` 关闭双击删点，`allowTranslate: false` 关闭平移。`snapToFeature(opts)` 对指定图层的顶点与边建立屏幕像素捕捉，顶点优先于边插值，命中时显示绿色指示点；两者可独立使用。 拖拽顶点或整体平移时始终按地表射线反算经纬度，写回时保留原 Entity 样式与高度。
+
+### 12.4 鹰眼与相机姿态
 
 ```ts
 const el = page.map.overviewMap({ enabled: true, collapsed: false, size: [180, 120] });
@@ -879,7 +905,7 @@ page.map.resetRotation();
 
 鹰眼是第二个轻量 `Viewer`，蓝框实时指示主图视野。`flyTo` 支持同时给 `heading` 与 `pitch`，调整俯仰后相机会同步后移以免视锥贴地。
 
-### 12.4 数据反导与状态序列化
+### 12.5 数据反导与状态序列化
 
 ```ts
 const fc = page.map.toGeoJSON('demo-geojson');
@@ -889,13 +915,18 @@ page.map.restoreState(snapshot);
 
 `toGeoJSON` 对非矢量图层抛 `INVALID_CONFIG`；`restoreState` 只恢复快照里仍存在的图层。
 
-### 12.5 测试覆盖
+### 12.6 测试覆盖
 
 | 测试文件 | 覆盖内容 |
 |---|---|
-| `tests/cesium-engine.test.ts` | 能力矩阵、三维图层、分析算法、MVT/PMTiles、WFS/WMS/XYZ、ECharts |
+| `tests/cesium-engine.test.ts` | 能力矩阵、三维图层、分析算法、MVT/PMTiles、WFS/WMS/XYZ、高 DPI 导出、ECharts |
+| `tests/cesium-edit-core.test.ts` | 顶点提取/重组、移动/平移/删点、顶点与边吸附 |
+| `tests/cesium-mvt-pick.test.ts` | MVT 要素拾取、隐藏图层过滤、picking 颜色编解码与单要素样式叠加/清除 |
+| `tests/cesium-overlay-core.test.ts` | ECEF→ENU 相机映射、Three.js 位姿与 deck.gl `MapView` 视图状态推导、相机签名 |
+| `tests/cesium-blend-shader.test.ts` | 16 种后处理 GLSL 生成、W3C 混合公式、透明度合成与瓦片仿射贴图矩阵 |
+| `tests/cesium-reproject.test.ts` | EPSG:3857 / 4490 / GCJ-02 / BD-09 正反算、GeoJSON 自动重投影 |
 | `tests/contracts.test.ts` | `MapEngineApi` 在 Cesium 引擎上的契约断言 |
-| `e2e/cesium-engine.spec.ts` | 示例画布与底图切换、按钮交互、文档切换、无 `pageerror` |
+| `e2e/cesium-engine.spec.ts` | 示例画布与底图切换、按钮交互、高 DPI 导出、顶点编辑与吸附、MVT 要素拾取、Three/deck 透明叠加与相机同步、后处理混合着色器、数据重投影、文档切换、无 `pageerror` |
 | `e2e/echarts.spec.ts` | ECharts 叠加层像素与相机联动 |
 
 ---
@@ -936,7 +967,23 @@ console.log(volume.cutVolume, volume.fillVolume, volume.netVolume);
 
 ### 14.1 导出与反导
 
-`exportImage` 支持 `format: 'image/png' | 'image/jpeg'`、`quality`、`autoDownload`、`filename`，从 WebGL 画布取当前帧；`exportPdf` 用 `src/shared/pdf-writer.ts` 把 JPEG 帧封装成单页 PDF 1.4。提高出图分辨率可在调用前设置 `viewer.resolutionScale`。
+`exportImage` 从 WebGL 画布取当前帧，支持 `format: 'image/png' | 'image/jpeg'`、`quality`、`autoDownload`、`filename`，以及三个等价的高分辨率参数：
+
+| 参数 | 说明 |
+|---|---|
+| `scale` | 相对默认画布的倍率，如 `2` 表示宽高各 2 倍；优先级最高 |
+| `resolutionScale` | `scale` 的别名，与 Cesium `viewer.resolutionScale` 同名 |
+| `dpi` | 以 96 CSS DPI 为基准，`192` 等价于 `scale: 2` |
+
+倍率钳制在 `0.5–4`，非法值回退 `1`。三个参数都不传时按 Viewer 当前 `resolutionScale` 直接取帧；显式传入后才会临时设置分辨率、强制 `resize()` 并重绘，取帧后在 `finally` 中恢复原值并重绘，取帧失败也不会把画面留在高分辨率状态。`exportPdf` / `printMap` 内部复用 `exportImage`，传入相同参数即可输出高清 PDF 或打印帧。
+
+```ts
+const png1x = await page.map.exportImage({ autoDownload: false });
+const png2x = await page.map.exportImage({ scale: 2, autoDownload: false });
+const print300 = await page.map.exportPdf({ dpi: 300, autoDownload: false });
+```
+
+`exportPdf` 用 `src/shared/pdf-writer.ts` 把 JPEG 帧封装成单页 PDF 1.4。高倍率受 GPU 最大帧缓冲限制，超出时浏览器会降低实际画布尺寸；这种用法是提升当前帧的渲染分辨率，不会在离屏画布里重新排布多个图层。
 
 `toWkt(id)` 传要素 id 返回字符串，传图层 id 返回该层全部要素的 WKT 数组（保留 8 位小数）；`toKml(layerId, opts)` 导出 KML；`getFeaturesInExtent(bounds, opts)` 取范围内要素，`properties.layerId` 标明来源。
 
@@ -1060,7 +1107,20 @@ await page.map.addPmtiles('/mock-ogc/sample.pmtiles', { id: 'pm-archive' });
 
 实现位于 `src/engines/cesium/cesium-mvt.ts`：PBF 用 `@mapbox/vector-tile` 解码，样式由 `@maplibre/maplibre-gl-style-spec` 求值，再在 Canvas 上绘制为 `Cesium.ImageryProvider`；PMTiles 通过 HTTP Range 解包归档头与目录。支持表达式、旧式 `stops`、`filter` 与 `layers` 白名单，PNG/JPEG/WebP 归档直接输出。
 
-两个方法都返回 `Promise`，等待样式与归档头就绪。它们是像素底图：不提供要素拾取、独立要素样式热更新或 3D 建筑拉伸，复杂 icon / sprite 排版做了简化。示例：`cesium-mvt`、`cesium-mvt-default`、`cesium-mvt-line`、`cesium-pmtiles`、`cesium-pmtiles-style`。
+两个方法都返回 `Promise`，等待样式与归档头就绪。渲染时同步维护一张颜色编码的 picking canvas 与每瓦片要素索引，因此像素底图也能做要素拾取与独立样式：
+
+```ts
+const hit = await page.map.pickMvtFeatureAt([640, 400], { pixelTolerance: 6 });
+if (hit) {
+  // hit.feature.id 形如 "<layerId>:2/3/1:demo:0"，hit.feature.geometry 为 EPSG:4326
+  await page.map.setMvtFeatureStyle(String(hit.layerId), String(hit.feature.id), {
+    color: '#ef4444', fill: '#f97316', fillOpacity: 0.5, width: 5,
+  });
+}
+page.map.clearMvtFeatureStyle('vector-basemap');
+```
+
+点击 MVT/PMTiles 要素时 `featureclick` 会带出 `featureId` 与 `geometry`。独立样式以屏幕叠加 Entity 实现，不重绘瓦片、不参与 3D 建筑拉伸；复杂 icon / sprite 排版仍做了简化。示例：`cesium-service-mvt`。
 
 ### 15.3 纹理贴图
 
@@ -1154,3 +1214,67 @@ map.removeEchartsLayer(overlay.id);
 | `layer-switch` | 打开图层面板，图层树按 `getLayerTree()` 渲染分组与显隐/透明度控件 |
 
 `PanelsConfig.layerTreeDraggable = true` 时，图层树支持同父级内拖拽排序（调 `sortLayers`）和拖入/拖出分组（调 `layerGroup` / `removeLayer`）；面板监听 `layer:change` 自动刷新，普通显隐与透明度滑块则直接更新，不重绘整棵树。
+
+---
+
+## 17. Three.js / deck.gl 叠加、混合着色器与数据重投影
+
+### 17.1 Three.js / deck.gl 透明叠加与相机同步
+
+按需安装 `three` 与 `@deck.gl/*`，在入口处引入一次扩展包，Cesium 引擎即获得与 OL 同名的扩展 API：
+
+```ts
+import { createCesiumMapPage } from 'webgis-sdk/cesium';
+import 'webgis-sdk/three'; // 注册 ThreeGeoExtension 与 DeckLayerExtension
+
+const page = createCesiumMapPage('#map-root', { engine: 'cesium', preset: 'blank' });
+await page.map.initThreeScene({ transparent: true, autoSync: true });
+const box = await page.map.addThreePrimitive([116.397, 39.908, 0], {
+  shape: 'box', size: 260, color: '#38bdf8', opacity: 0.75,
+});
+await page.map.initDeckLayer({ pointerEvents: 'none' });
+await page.map.addScatterplotLayer([{ position: [116.397, 39.908] }], {
+  getColor: [34, 197, 94, 225], getSize: 240,
+});
+```
+
+实现要点：
+
+- 两层叠加各自使用独立透明 WebGL 画布，默认 `pointer-events: none`，不拦截 Cesium 的拖动、缩放和要素点击；deck.gl 需要自身拾取时可传 `initDeckLayer({ pointerEvents: 'auto' })`。
+- 场景原点取 `initThreeScene` 时的视图中心，本地坐标为 ENU 变体（`+X` 东、`+Y` 天、`-Z` 北，单位米）。
+- `viewer.scene.postRender` 按相机位姿签名触发同步：Three.js 相机由 Cesium ECEF 位置/视线/上向量与 `fovy` 直接换算，保留俯仰、航向与滚转；deck.gl 同步 `longitude / latitude / zoom / pitch / bearing`。
+- 叠加层在独立画布上绘制，不参与 Cesium 3D Tiles 或地形深度遮挡；同一页面叠加多层时受浏览器 WebGL 上下文数量限制。
+
+示例：`cesium-overlay-three-deck`。
+
+### 17.2 混合模式后处理着色器
+
+`layerBlend(id, mode)` 接受与 OL 一致的 16 种模式：`normal`、`multiply`、`screen`、`overlay`、`darken`、`lighten`、`color-dodge`、`color-burn`、`hard-light`、`soft-light`、`difference`、`exclusion`、`hue`、`saturation`、`color`、`luminosity`。
+
+```ts
+map.layerBlend('blend-top', 'multiply'); // 启用后处理混合
+map.layerBlend('blend-top', 'normal');   // 移除后处理，恢复常规叠加
+```
+
+实现路径：主场景隐藏目标影像层作为底图 `colorTexture`；按当前相机读取该影像 Provider 的可见瓦片，经仿射三角分片投影绘制到透明 2D 画布，再同步上传为 `Cesium.Texture` 叠加纹理 `uOverlay`；`Cesium.PostProcessStage` 用 GLSL 按 W3C Compositing and Blending Level 1 公式合成。相机位姿签名变化时节流重绘，同一时刻只允许一个图层参与混合，切换模式复用叠加画布；`normal` 或引擎 `destroy()` 会释放叠加纹理与后处理阶段。矢量图层与 3D Tiles 不参与此通道。
+
+示例：`cesium-blend-shader`。
+
+### 17.3 数据重投影（不做 2D 投影平面视图）
+
+Cesium 场景固定 WGS84 大地坐标，不提供任意 2D 投影平面画布；数据进入引擎前统一重投影到 `EPSG:4326`：
+
+| 源标识 | 处理 |
+|---|---|
+| `EPSG:3857` / `EPSG:900913` / `EPSG:102100` | WebMercator 米精确反算到经纬度（纬度钳制 ±85.05112878°） |
+| `EPSG:4490` / `CGCS2000` | 地理坐标，在 Web 展示精度下与 WGS84 等价 |
+| `GCJ-02` / `BD-09` | 迭代反解到 WGS84，保留第三维高程 |
+| OGC URN / HTTP CRS | 自动提取末段 EPSG 代码 |
+
+```ts
+const [lng, lat] = map.reprojectCoord([12957254.77, 4852582.08], 'EPSG:3857');
+const fc = map.reprojectData(projectedFeatureCollection, 'EPSG:3857');
+map.addGeoJSON(fc, { id: 'reprojected', name: '重投影数据' });
+```
+
+`addGeoJSON` / `addLayer` 等数据入口会从 `params.crs`、`params.srsName`、`params.sourceCrs` 或 GeoJSON 旧版 `crs` 成员自动识别并转换；也可直接通过 `webgis-sdk/cesium` 导出的 `reprojectCoord`、`reprojectData`、`toWgs84FeatureCollection` 在业务侧处理。示例：`cesium-reproject-data`。

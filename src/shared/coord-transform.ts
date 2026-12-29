@@ -54,6 +54,40 @@ export function gcj02ToBd09(coord: LngLat): LngLat {
   return [z * Math.cos(theta), z * Math.sin(theta)];
 }
 
+/** GCJ-02 → WGS84（迭代反解，国内公里级偏移收敛到厘米级） */
+export function gcj02ToWgs84(coord: LngLat): LngLat {
+  const [lng, lat] = coord;
+  if (outOfChina(lng, lat)) return [lng, lat];
+  let wgs: LngLat = [lng, lat];
+  for (let i = 0; i < 8; i++) {
+    const shifted = wgs84ToGcj02(wgs);
+    wgs = [wgs[0] + (lng - shifted[0]), wgs[1] + (lat - shifted[1])];
+    if (Math.abs(lng - shifted[0]) < 1e-8 && Math.abs(lat - shifted[1]) < 1e-8) break;
+  }
+  return wgs;
+}
+
+/** BD-09 → GCJ-02（对本文件 gcj02ToBd09 精确迭代反解） */
+export function bd09ToGcj02(coord: LngLat): LngLat {
+  const [bdLng, bdLat] = coord;
+  const z = Math.hypot(bdLng, bdLat);
+  const theta = Math.atan2(bdLat, bdLng);
+  let x = bdLng;
+  let y = bdLat;
+  for (let i = 0; i < 4; i++) {
+    const r = z + 0.00002 * Math.sin((y * PI * 3000) / 180);
+    const phi = theta + 0.000003 * Math.cos((x * PI * 3000) / 180);
+    x = r * Math.cos(phi);
+    y = r * Math.sin(phi);
+  }
+  return [x - 0.0065, y - 0.006];
+}
+
+/** BD-09 → WGS84 */
+export function bd09ToWgs84(coord: LngLat): LngLat {
+  return gcj02ToWgs84(bd09ToGcj02(coord));
+}
+
 /** WGS84 → 目标坐标系（状态栏展示用） */
 export function transformCoord(coord: LngLat, crs: 'EPSG:4326' | 'GCJ-02' | 'BD-09' | 'CGCS2000'): LngLat {
   if (crs === 'GCJ-02') return wgs84ToGcj02(coord);
