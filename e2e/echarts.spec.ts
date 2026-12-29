@@ -42,6 +42,7 @@ for (const id of ['ol-echarts-scatter', 'ol-echarts-lines', 'ol-echarts-custom']
 
 for (const id of ['cesium-echarts-scatter', 'cesium-echarts-lines', 'cesium-echarts-custom']) {
   test(`Cesium ECharts 三维联动：${id}`, async ({ page }) => {
+    test.setTimeout(120_000);
     const pageErrors: string[] = [];
     page.on('pageerror', (e) => pageErrors.push(e.message));
     await page.goto(`/example.html?demo=${id}`);

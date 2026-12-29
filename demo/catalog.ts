@@ -5,6 +5,7 @@
 
 import { MOCK_VIEWPORT_BODY } from './mock-viewport-body';
 import { CESIUM_EXTRA_CATEGORIES, CESIUM_EXTRA_EXAMPLES } from './cesium-extra';
+import { LEAFLET_EXTRA_CATEGORIES, LEAFLET_EXTRA_EXAMPLES } from './leaflet-extra';
 
 export interface ExampleCategory {
   id: string;
@@ -26,8 +27,8 @@ export interface ExampleItem {
   source: string;
 }
 
-const CESIUM_EXTRA_CATEGORY_MAP = new Map(CESIUM_EXTRA_CATEGORIES.map((c) => [c.id, c]));
-const extraCat = (id: string): ExampleCategory => CESIUM_EXTRA_CATEGORY_MAP.get(id)!;
+const EXTRA_CATEGORY_MAP = new Map([...CESIUM_EXTRA_CATEGORIES, ...LEAFLET_EXTRA_CATEGORIES].map((c) => [c.id, c]));
+const extraCat = (id: string): ExampleCategory => EXTRA_CATEGORY_MAP.get(id)!;
 
 export const CATEGORIES: ExampleCategory[] = [
   // OpenLayers 2D 引擎
@@ -52,11 +53,18 @@ export const CATEGORIES: ExampleCategory[] = [
   { id: 'cesium-effects', engine: 'cesium', name: '纹理与动效', icon: '效', desc: '飞线、脉冲、雷达、流动线、水波、图案填充与精灵动画' },
   extraCat('cesium-extensions'),
   { id: 'cesium-echarts', engine: 'cesium', name: 'ECharts 三维联动', icon: '图', desc: '经纬度实时投影到三维地球画布：涟漪散点、流向线与三维柱图随相机同步' },
+  // Leaflet 2D 引擎
+  extraCat('leaflet-start'),
+  extraCat('leaflet-data'),
+  extraCat('leaflet-services'),
+  extraCat('leaflet-layers'),
+  extraCat('leaflet-interaction'),
 ];
 
 export const CATEGORIES_BY_ENGINE: Record<string, ExampleCategory[]> = {
   ol: CATEGORIES.filter((c) => c.engine === 'ol'),
   cesium: CATEGORIES.filter((c) => c.engine === 'cesium'),
+  leaflet: CATEGORIES.filter((c) => c.engine === 'leaflet'),
 };
 
 let serial = 0;
@@ -1973,6 +1981,8 @@ const CATEGORY_ORDER = new Map(CATEGORIES.map((c, i) => [c.id, i]));
 export const EXAMPLES: ExampleItem[] = [
   ...OL_EXAMPLES.filter((e) => e.engine === 'ol'),
   ...[...OL_EXAMPLES.filter((e) => e.engine === 'cesium'), ...CESIUM_EXTRA_EXAMPLES]
+    .sort((a, b) => (CATEGORY_ORDER.get(a.category) ?? 0) - (CATEGORY_ORDER.get(b.category) ?? 0)),
+  ...LEAFLET_EXTRA_EXAMPLES
     .sort((a, b) => (CATEGORY_ORDER.get(a.category) ?? 0) - (CATEGORY_ORDER.get(b.category) ?? 0)),
 ];
 

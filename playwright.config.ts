@@ -9,7 +9,7 @@ export default defineConfig({
   expect: { timeout: 10_000 },
   fullyParallel: false,
   retries: CI ? 1 : 0,
-  workers: CI ? 2 : 4,
+  workers: 2,
   outputDir: process.env.PLAYWRIGHT_OUTPUT_DIR || 'test-results',
   reporter: CI
     ? [['github'], ['html', { open: 'never' }]]

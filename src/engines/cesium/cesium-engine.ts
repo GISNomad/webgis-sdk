@@ -104,7 +104,7 @@ export const CESIUM_CAPABILITY_MATRIX: CesiumCapabilityMatrix = {
   'layer:pmtiles': { supported: true, note: 'PMTiles Range 解包，MVT 走 Canvas 栅格化并支持要素拾取与单要素样式，栅格归档直出' },
   'overlay:three-deck': { supported: true, note: '通过 webgis-sdk/three 按需加载；透明 WebGL 画布叠加，Three.js 相机按真实 ECEF→ENU 位姿同步，deck.gl 同步 longitude/latitude/zoom/pitch/bearing；勿与 Cesium 深度缓冲混排' },
   'export:map-composer': { supported: false, note: '单 WebGL 上下文无法离屏重排多图层；高 DPI 出图请用 exportImage({ scale / dpi })' },
-  'layer:blend-shader': { supported: true, note: 'PostProcessStage GLSL 后处理实现 16 种 W3C 混合模式；独立辅助 Viewer 提取单影像层，同一时刻仅一个图层参与混合' },
+  'layer:blend-shader': { supported: true, note: 'PostProcessStage GLSL 后处理实现 16 种 W3C 混合模式；可见影像瓦片合成为透明 Canvas 并同步为 Cesium.Texture 叠加纹理，同一时刻仅一个图层参与混合' },
   'layer:blend-css': { supported: false, note: 'WebGL 合成不走 DOM CSS mix-blend-mode；layerBlend 改用后处理着色器等价实现' },
   'view:projection-2d': { supported: false, note: 'Cesium 固定 WGS84 大地坐标，不做任意 2D 投影平面视图；仅补数据重投影（EPSG:3857 / 4490 / CGCS2000 / GCJ-02 / BD-09 → EPSG:4326）' },
   'data:reproject': { supported: true, note: 'reprojectCoord / reprojectData 与图层 crs / srsName 自动重投影到 WGS84' },

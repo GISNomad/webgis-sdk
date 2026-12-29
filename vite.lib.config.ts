@@ -25,6 +25,7 @@ export default defineConfig({
         core: resolve(__dirname, 'src/core/index.ts'), // 零引擎依赖核心
         three: resolve(__dirname, 'src/three/index.ts'),
         cesium: resolve(__dirname, 'src/cesium/index.ts'),
+        leaflet: resolve(__dirname, 'src/leaflet/index.ts'),
       },
       formats: ['es'],
       fileName: (_format, entryName) => `${entryName}.js`,

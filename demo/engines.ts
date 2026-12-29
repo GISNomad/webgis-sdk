@@ -23,6 +23,13 @@ export const ENGINE_OPTIONS: readonly EngineOption[] = [
     docFile: 'api/cesium.md',
     desc: '三维地球引擎：影像 / 3D Tiles / I3S / 地形、通视可视域、挖填方、裁剪压平与三维动效。',
   },
+  {
+    id: 'leaflet',
+    label: 'Leaflet 2D 引擎',
+    short: 'Leaflet 2D',
+    docFile: 'api/leaflet.md',
+    desc: '轻量二维引擎：DOM 瓦片与 SVG 矢量、统一页面壳、OGC 服务、空间分析、卷帘与高 DPI 出图。',
+  },
 ];
 
 export const ENGINE_MAP = new Map(ENGINE_OPTIONS.map((e) => [e.id, e]));

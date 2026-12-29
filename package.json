@@ -28,6 +28,10 @@
       "types": "./dist-lib/types/cesium/index.d.ts",
       "import": "./dist-lib/cesium.js"
     },
+    "./leaflet": {
+      "types": "./dist-lib/types/leaflet/index.d.ts",
+      "import": "./dist-lib/leaflet.js"
+    },
     "./style.css": "./dist-lib/style.css"
   },
   "files": [
@@ -38,7 +42,8 @@
   "sideEffects": [
     "**/*.css",
     "./dist-lib/three.js",
-    "./dist-lib/cesium.js"
+    "./dist-lib/cesium.js",
+    "./dist-lib/leaflet.js"
   ],
   "scripts": {
     "dev": "vite --host 127.0.0.1 --port 5173",
@@ -75,6 +80,7 @@
     "@deck.gl/layers": "^9.4.3",
     "cesium": ">=1.120.0",
     "echarts": ">=5.4.0 <7",
+    "leaflet": "^1.9.4",
     "three": "^0.188.0"
   },
   "peerDependenciesMeta": {
@@ -96,6 +102,9 @@
     "echarts": {
       "optional": true
     },
+    "leaflet": {
+      "optional": true
+    },
     "three": {
       "optional": true
     }
@@ -107,6 +116,7 @@
     "@deck.gl/layers": "^9.4.3",
     "@playwright/test": "^1.66.1",
     "@types/geojson": "^7946.0.16",
+    "@types/leaflet": "^1.9.23",
     "@types/node": "^22.20.8",
     "@types/shpjs": "^3.4.7",
     "@types/three": "^0.188.0",
@@ -114,6 +124,7 @@
     "cesium": "^1.148.1",
     "echarts": "^5.6.0",
     "happy-dom": "^15.11.7",
+    "leaflet": "^1.9.4",
     "three": "^0.188.0",
     "typescript": "^5.7.3",
     "vite": "^6.1.0",

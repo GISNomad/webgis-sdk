@@ -6,6 +6,7 @@ import { mountEngineNav, mountExamplesMenu } from './engine-nav';
 const DOC_LOADERS: Record<string, () => Promise<{ default: string }>> = {
   ol: () => import('../docs/sdk-api.md?raw'),
   cesium: () => import('../docs/api/cesium.md?raw'),
+  leaflet: () => import('../docs/api/leaflet.md?raw'),
 };
 
 type Heading = { id: string; text: string; level: number; element: HTMLElement; searchText: string };

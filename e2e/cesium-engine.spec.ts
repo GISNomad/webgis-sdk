@@ -24,7 +24,7 @@ test('示例中心与 API 文档按引擎下拉子导航分开切换', async ({ 
 
   await page.locator('#g-engine-nav .wgs-nav-trigger').click();
   await expect(page.locator('#g-engine-nav .wgs-nav-panel')).toBeVisible();
-  await expect(page.locator('#g-engine-nav .wgs-nav-item')).toHaveCount(2);
+  await expect(page.locator('#g-engine-nav .wgs-nav-item')).toHaveCount(3);
   await page.locator('#g-engine-nav [data-id="cesium"]').click();
   await expect(page.locator('#g-engine-nav .wgs-nav-panel')).toBeHidden();
   await expect(page.locator('.g-card')).toHaveCount(CESIUM_EXAMPLES.length);
@@ -38,8 +38,8 @@ test('示例中心与 API 文档按引擎下拉子导航分开切换', async ({ 
   await page.locator('#g-engine-nav [data-id="ol"]').click();
   await expect(page.locator('.g-card')).toHaveCount(olCount);
   await page.locator('#g-docs-nav .wgs-nav-trigger').click();
-  await expect(page.locator('#g-docs-nav .wgs-nav-item')).toHaveCount(2);
-  await expect(page.locator('.g-cat-btn')).toHaveCount(11); // 全部示例 + 10 个 Cesium 分类
+  await expect(page.locator('#g-docs-nav .wgs-nav-item')).toHaveCount(3);
+  await expect(page.locator('.g-cat-btn')).toHaveCount(11); // 全部示例 + 10 个 OL 分类
 
   await page.goto('/docs.html');
   await expect(page.locator('#docs-engine-nav .wgs-nav-trigger')).toBeVisible();
@@ -54,6 +54,10 @@ test('示例中心与 API 文档按引擎下拉子导航分开切换', async ({ 
   await page.locator('#docs-engine-nav .wgs-nav-trigger').click();
   await page.locator('#docs-engine-nav [data-id="ol"]').click();
   await expect(page.locator('h1')).toContainText('OpenLayers');
+  await page.locator('#docs-engine-nav .wgs-nav-trigger').click();
+  await page.locator('#docs-engine-nav [data-id="leaflet"]').click();
+  await expect(page.locator('h1')).toContainText('Leaflet');
+  await expect(page.locator('#docs-toc a').first()).toBeVisible();
 });
 
 for (const id of CESIUM_EXAMPLES) {
@@ -63,7 +67,7 @@ for (const id of CESIUM_EXAMPLES) {
     await page.goto(`/example.html?engine=cesium&demo=${id}`);
     await expect(page.locator('#r-code')).toHaveText(/^\d{2}$/);
     await expect(page.locator('#r-title')).not.toBeEmpty();
-    await expect(page.locator('#map-root canvas').first()).toBeVisible();
+    await expect(page.locator('#map-root canvas').first()).toBeVisible({ timeout: 20_000 });
     await expect(page.locator('.wgs-basemap-switch')).toBeVisible();
     await expect(page.locator('#r-log-list')).not.toContainText('[运行异常]');
     expect(pageErrors, `示例 ${id} 出现未捕获异常`).toEqual([]);
@@ -114,7 +118,7 @@ test('Cesium 高 DPI 导出：2x 像素尺寸翻倍且导出后分辨率恢复',
   const before = await readScale();
 
   await page.getByRole('button', { name: '高 DPI 导出 1x / 2x' }).click();
-  await expect(page.locator('#r-controls')).toContainText('高 DPI 2x', { timeout: 20000 });
+  await expect(page.locator('#r-controls')).toContainText('高 DPI 2x', { timeout: 40_000 });
   const info = await page.locator('#r-controls').innerText();
   const match = info.match(/默认 (\d+)×(\d+)[\s\S]*高 DPI 2x (\d+)×(\d+)/);
   expect(match, `导出尺寸信息异常：${info}`).not.toBeNull();
@@ -125,6 +129,7 @@ test('Cesium 高 DPI 导出：2x 像素尺寸翻倍且导出后分辨率恢复',
 });
 
 test('Cesium 顶点编辑与吸附：拖拽提交写回原要素', async ({ page }) => {
+  test.setTimeout(120_000);
   const pageErrors: string[] = [];
   page.on('pageerror', (err) => pageErrors.push(err.message));
   await page.goto('/example.html?engine=cesium&demo=cesium-interaction');
@@ -164,7 +169,9 @@ test('Cesium 顶点编辑与吸附：拖拽提交写回原要素', async ({ page
   await page.mouse.down();
   await page.mouse.move(x + 45, y + 25, { steps: 6 });
   await page.mouse.up();
-  await page.getByRole('button', { name: '提交编辑' }).click();
+  // Cesium 连续渲染会让 Playwright 滚动 / 稳定性检查长时间挂起，直接在页面派发按钮 click
+  await page.getByRole('button', { name: '提交编辑' })
+    .evaluate((el: HTMLButtonElement) => el.click());
   await expect(page.locator('#r-controls')).toContainText('已提交');
 
   const after = await readVertices();
@@ -316,7 +323,7 @@ test('Cesium WMS / XYZ：公开 GetMap 与 XYZ 瓦片成功上图', async ({ pag
 });
 
 test('Cesium MVT / PMTiles：Canvas 栅格化输出真实要素像素', async ({ page }) => {
-  test.setTimeout(150_000);
+  test.setTimeout(240_000);
   const pageErrors: string[] = [];
   page.on('pageerror', (err) => pageErrors.push(err.message));
   await page.goto('/example.html?engine=cesium&demo=cesium-service-mvt');

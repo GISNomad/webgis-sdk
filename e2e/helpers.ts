@@ -13,7 +13,7 @@ export async function getExampleIds(page: Page): Promise<string[]> {
 
 export async function openExample(page: Page, id: string): Promise<void> {
   await page.goto(`/example.html?demo=${id}`);
-  await expect(page.locator('#r-code')).toHaveText(/^\d{2}$/);
+  await expect(page.locator('#r-code')).toHaveText(/^\d{2,3}$/);
   await expect(page.locator('#r-title')).not.toBeEmpty();
   await expect(page.locator('#map-root canvas').first()).toBeVisible();
 }
