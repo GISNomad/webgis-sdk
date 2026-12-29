@@ -15,7 +15,8 @@ const LEAFLET_EXAMPLES = [
   'leaflet-services', 'leaflet-service-wfs', 'leaflet-service-ogc', 'leaflet-service-public-wfs',
   'leaflet-service-eox-wmts', 'leaflet-service-arcgis', 'leaflet-service-ogc-batch', 'leaflet-service-wms-xyz',
   'leaflet-effects-blend', 'leaflet-effects-sprite', 'leaflet-effects-animation', 'leaflet-wkt-quickview',
-  'leaflet-interaction', 'leaflet-select-context', 'leaflet-draw-marker',
+  'leaflet-interaction', 'leaflet-select-context', 'leaflet-draw-marker', 'leaflet-overlay-three-deck',
+  'leaflet-echarts-scatter', 'leaflet-echarts-lines', 'leaflet-echarts-custom',
 ];
 
 test('示例中心与 API 文档切换到 Leaflet 2D 引擎', async ({ page }) => {
@@ -25,7 +26,7 @@ test('示例中心与 API 文档切换到 Leaflet 2D 引擎', async ({ page }) =
   await expect(page.locator('#g-engine-nav .wgs-nav-item')).toHaveCount(3);
   await page.locator('#g-engine-nav [data-id="leaflet"]').click();
   await expect(page.locator('.g-card')).toHaveCount(LEAFLET_EXAMPLES.length);
-  await expect(page.locator('.g-cat-btn')).toHaveCount(10); // 全部示例 + 9 个 Leaflet 分类
+  await expect(page.locator('.g-cat-btn')).toHaveCount(11); // 全部示例 + 10 个 Leaflet 分类
   expect(page.url()).toContain('engine=leaflet');
   const ids = await page.locator('.g-card').evaluateAll((els) => els.map((el) => el.getAttribute('data-id')));
   expect(ids.sort()).toEqual([...LEAFLET_EXAMPLES].sort());
@@ -250,9 +251,13 @@ test('Leaflet 卷帘：pane 铺满视口且 clip-path 真正裁剪公开 WFS 图
   expect(size.w).toBeGreaterThan(200);
   expect(size.h).toBeGreaterThan(200);
   await expect(page.locator('.wgs-swipe-label')).toHaveCount(2);
+  await expect(page.locator('.leaflet-wgs-pane-pub-boua-2-pane')).toHaveCSS('clip-path', 'inset(0px 50% 0px 0px)');
   await expect(page.locator('.leaflet-wgs-pane-pub-lrdl-3-pane')).toHaveCSS('clip-path', 'inset(0px 0px 0px 50%)');
   await page.getByRole('button', { name: '卷帘 30%' }).click();
-  await expect(page.locator('.leaflet-wgs-pane-pub-lrdl-3-pane')).toHaveCSS('clip-path', 'inset(0px 0px 0px 70%)');
+  // 分隔线位于 30% 时，A 只显示左侧 30%、B 从 30% 起向右显示，与分隔线同侧
+  await expect(page.locator('.leaflet-wgs-pane-pub-boua-2-pane')).toHaveCSS('clip-path', 'inset(0px 70% 0px 0px)');
+  await expect(page.locator('.leaflet-wgs-pane-pub-lrdl-3-pane')).toHaveCSS('clip-path', 'inset(0px 0px 0px 30%)');
+  expect(await page.locator('.wgs-swipe-divider').evaluate((el) => (el as HTMLElement).style.left)).toBe('30%');
   await expect(page.locator('#r-controls')).toContainText('卷帘位置 30%');
   await expectNoRuntimeErrors(page, 'leaflet-compare');
 });
@@ -278,4 +283,139 @@ test('Leaflet 图层树与分级填色：面板可见且三档 fillColor 独立�
     (els) => els.slice(0, 3).map((el) => `${el.getAttribute('fill')}/${el.getAttribute('fill-opacity')}`),
   )).toEqual(['#93c5fd/0.55', '#f59e0b/0.55', '#dc2626/0.55']);
   await expectNoRuntimeErrors(page, 'leaflet-thematic-classify');
+});
+
+test('Leaflet 空间分析：400m 缓冲尺度正确，圆选命中面要素且最近点距离为米', async ({ page }) => {
+  await page.goto('/example.html?demo=leaflet-analysis');
+  // 400m 缓冲叠加在原 3.4km 面上，zoom 12 的 SVG 包围盒应在百像素级；若误按 400km 会铺满视口
+  await expect.poll(() => page.locator('.leaflet-container svg path').first().evaluate(
+    (el) => (el as SVGPathElement).getBBox().width,
+  )).toBeGreaterThan(80);
+  const width = await page.locator('.leaflet-container svg path').first().evaluate(
+    (el) => (el as SVGPathElement).getBBox().width,
+  );
+  expect(width).toBeLessThan(220);
+
+  await page.getByRole('button', { name: '半径查询' }).click();
+  await expect(page.locator('#r-controls')).toContainText('2km 内命中 2 个要素');
+
+  await page.getByRole('button', { name: '最近点' }).click();
+  await expect(page.locator('#r-controls')).toContainText(/最近距离：1[0-9]{3} m/);
+  await expectNoRuntimeErrors(page, 'leaflet-analysis');
+});
+
+test('Leaflet 缩放区间与图层锁定：切换 zoom 按 minZoom 显隐规划范围', async ({ page }) => {
+  await page.goto('/example.html?demo=leaflet-layer-legend-control');
+  const zonePane = page.locator('.leaflet-pane[class*="lg-zone"]');
+  await expect(zonePane.locator('path')).toHaveCount(1);
+  await expect(page.locator('.wgs-panel[data-panel="layers"] .wgs-layer-row[data-layer-id="lg-zone"]')).toContainText('规划范围');
+
+  await page.getByRole('button', { name: '缩放到 10（隐藏）' }).click();
+  await expect(zonePane.locator('path')).toHaveCount(0);
+  await expect(page.locator('#r-controls')).toContainText('zoom 10：规划范围因 minZoom=11 隐藏');
+
+  await page.getByRole('button', { name: '缩放到 12（显示）' }).click();
+  await expect(zonePane.locator('path')).toHaveCount(1);
+  await expect(page.locator('#r-controls')).toContainText('zoom 12：规划范围显示且已锁定');
+  await expectNoRuntimeErrors(page, 'leaflet-layer-legend-control');
+});
+
+test('Leaflet 点图层卷帘：circleMarker 归入独立 pane 且拖动分隔线同步裁剪', async ({ page }) => {
+  await page.goto('/example.html?demo=leaflet-compare-swipe');
+  const paneA = page.locator('.leaflet-wgs-pane-lf-swipe-a-2-pane');
+  const paneB = page.locator('.leaflet-wgs-pane-lf-swipe-b-3-pane');
+  await expect(paneA.locator('path')).toHaveCount(18);
+  await expect(paneB.locator('path')).toHaveCount(12);
+  await expect(paneA).toHaveCSS('clip-path', 'inset(0px 50% 0px 0px)');
+  await expect(paneB).toHaveCSS('clip-path', 'inset(0px 0px 0px 50%)');
+
+  await page.evaluate(() => {
+    const d = document.querySelector('.wgs-swipe-divider')!;
+    d.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, clientX: 640, clientY: 400 }));
+    window.dispatchEvent(new PointerEvent('pointermove', { bubbles: true, clientX: 320, clientY: 400 }));
+    window.dispatchEvent(new PointerEvent('pointerup', { bubbles: true }));
+  });
+  await expect(paneA).toHaveCSS('clip-path', 'inset(0px 75% 0px 0px)');
+  await expect(paneB).toHaveCSS('clip-path', 'inset(0px 0px 0px 25%)');
+  await expectNoRuntimeErrors(page, 'leaflet-compare-swipe');
+});
+
+test('Leaflet 弹窗与测角：地标弹窗、实时角度草图与最终夹角', async ({ page }) => {
+  await page.goto('/example.html?demo=leaflet-popup-measure');
+  await page.locator('.leaflet-interactive').first().click();
+  await expect(page.locator('.leaflet-popup-content').last()).toContainText('天安门');
+
+  await page.getByRole('button', { name: '量测方位角' }).click();
+  const box = (await page.locator('.leaflet-container').boundingBox())!;
+  await page.mouse.click(box.x + 500, box.y + 400);
+  await page.mouse.move(box.x + 620, box.y + 460);
+  await expect(page.locator('.leaflet-tooltip')).toHaveCount(1);
+  await page.mouse.click(box.x + 620, box.y + 460);
+  await page.mouse.move(box.x + 700, box.y + 340);
+  await expect(page.locator('.leaflet-tooltip')).toContainText('°');
+  await page.mouse.click(box.x + 700, box.y + 340);
+  await page.mouse.dblclick(box.x + 700, box.y + 340);
+  await expect(page.locator('#r-controls')).toContainText(/方位角：[\d.]+°/);
+  await expect(page.locator('.leaflet-tooltip')).toHaveCount(1);
+  await expectNoRuntimeErrors(page, 'leaflet-popup-measure');
+});
+
+test('Leaflet 图标精灵与渐变标注：注册 SVG 精灵渲染为真实图标', async ({ page }) => {
+  await page.goto('/example.html?demo=leaflet-effects-sprite');
+  const icons = page.locator('img.leaflet-marker-icon');
+  await expect(icons).toHaveCount(3);
+  expect(await icons.first().evaluate((el) => (el as HTMLImageElement).naturalWidth)).toBeGreaterThan(0);
+  expect(await icons.first().getAttribute('src')).toContain('data:image/svg+xml');
+  await expect(page.locator('.wgs-sprite-pin')).toHaveCount(0);
+  await expectNoRuntimeErrors(page, 'leaflet-effects-sprite');
+});
+
+test('Leaflet 上海书签、逐帧导出与轨迹平滑移动', async ({ page }) => {
+  await page.goto('/example.html?demo=leaflet-view-locate');
+  await page.getByRole('button', { name: '回到上海书签' }).click();
+  await expect(page.locator('#r-controls')).toContainText('当前视图：上海 · zoom 10');
+  await page.mouse.move(600, 400);
+  await expect(page.locator('.wgs-statusbar')).toContainText('经度 121.');
+  await expectNoRuntimeErrors(page, 'leaflet-view-locate');
+
+  await page.goto('/example.html?demo=leaflet-frames-export');
+  await page.getByRole('button', { name: '导出当前帧' }).click();
+  await expect(page.locator('#r-controls img')).toHaveCount(1, { timeout: 30_000 });
+  await expect(page.locator('#r-controls')).toContainText('当前帧 PNG');
+  await expectNoRuntimeErrors(page, 'leaflet-frames-export');
+
+  await page.goto('/example.html?demo=leaflet-trajectory');
+  const marker = page.locator('.leaflet-marker-icon').first();
+  const p0 = await marker.evaluate((el) => (el as HTMLElement).style.transform);
+  await page.getByRole('button', { name: '播放 / 暂停' }).click();
+  await page.waitForTimeout(400);
+  const p1 = await marker.evaluate((el) => (el as HTMLElement).style.transform);
+  expect(p1).not.toBe(p0);
+  await expect(page.locator('#r-controls')).toContainText(/轨迹进度 [1-9]%/);
+  await expectNoRuntimeErrors(page, 'leaflet-trajectory');
+});
+
+test('Leaflet WMS / XYZ / TMS：WMS 与 TMS 瓦片真实上图', async ({ page }) => {
+  await page.goto('/example.html?demo=leaflet-services');
+  await expect(page.locator('#r-controls')).toContainText('WMS 与 TMS 独立可见');
+  await expect.poll(() => page.locator('img.leaflet-tile').count()).toBeGreaterThan(0);
+  await page.getByRole('button', { name: '仅显示 TMS' }).click();
+  await expect(page.locator('.leaflet-pane[class*="tms-tiles"] img.leaflet-tile').first()).toBeVisible();
+  await expect(page.locator('.leaflet-pane[class*="wms-topo"] img.leaflet-tile')).toHaveCount(0);
+  await page.getByRole('button', { name: '仅显示 WMS' }).click();
+  await expect(page.locator('.leaflet-pane[class*="wms-topo"] img.leaflet-tile').first()).toBeVisible({ timeout: 20_000 });
+  await expectNoRuntimeErrors(page, 'leaflet-services');
+});
+
+test('Leaflet 扩展联动：Three.js / deck.gl 透明画布与 ECharts 地理图层', async ({ page }) => {
+  await page.goto('/example.html?demo=leaflet-overlay-three-deck');
+  await expect(page.locator('.wgs-three-overlay canvas').first()).toBeVisible({ timeout: 30_000 });
+  await expect(page.locator('.wgs-deck-overlay').first()).toBeVisible({ timeout: 30_000 });
+  await expect(page.locator('#r-controls')).toContainText('Three.js 几何体 + deck.gl 散点与弧线已透明叠加');
+  await expectNoRuntimeErrors(page, 'leaflet-overlay-three-deck');
+
+  await page.goto('/example.html?demo=leaflet-echarts-scatter');
+  await expect(page.locator('.wgs-echarts-overlay canvas').first()).toBeVisible({ timeout: 30_000 });
+  await expect(page.locator('#r-controls')).toContainText('拖动地图观察 ECharts 散点随视图同步');
+  await expectNoRuntimeErrors(page, 'leaflet-echarts-scatter');
 });

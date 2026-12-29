@@ -8,6 +8,8 @@
 .wgs-map .leaflet-container {
   position: absolute;
   inset: 0;
+  z-index: 0;
+  isolation: isolate;
   width: 100%;
   height: 100%;
   font-family: inherit;
@@ -24,6 +26,17 @@
 .wgs-map .leaflet-pane[class*='wgs-pane-'] {
   width: 100%;
   height: 100%;
+}
+
+/* 铺满视口的空 pane 不能拦截下层要素的鼠标事件；仅具体图元接收交互 */
+.wgs-map .leaflet-pane[class*='wgs-pane-'] {
+  pointer-events: none;
+}
+.wgs-map .leaflet-pane[class*='wgs-pane-'] .leaflet-interactive,
+.wgs-map .leaflet-pane[class*='wgs-pane-'] .leaflet-marker-icon,
+.wgs-map .leaflet-pane[class*='wgs-pane-'] img.leaflet-tile,
+.wgs-map .leaflet-pane[class*='wgs-pane-'] .leaflet-image-layer {
+  pointer-events: auto;
 }
 
 /* 卷帘裁剪容器：两个图层堆叠时的上层裁剪区 */

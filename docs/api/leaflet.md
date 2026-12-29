@@ -304,12 +304,13 @@ page.map.addGeoJSON(data, { id: 'spots', name: '样点', style });
 | `setLayerStyle(id, style)` / `setLayerFilter(id, filter)` | 样式规则或表达式；过滤接受函数或 `LayerFilterExpr`，过滤后重建 `L.geoJSON` |
 | `setLayerZIndex(id, z)` / `sortLayers(order)` | 调整独立 pane 的 `z-index` 与排序 |
 | `moveLayerUp` / `moveLayerDown` / `moveLayerToTop` / `moveLayerToBottom` | 单图层顺序操作 |
-| `setLayerMinMaxZoom(id, min, max)` / `setLayerExtent(id, bounds)` | 缩放区间与范围限制 |
+| `setLayerMinMaxZoom(id, min, max)` / `setLayerExtent(id, bounds)` | 缩放区间与范围限制；`minZoom/maxZoom` 对瓦片与矢量图层均生效，随 `zoomend` 自动挂载/卸载 |
 | `lockLayer(id)` / `unlockLayer(id)` | 锁定标记，阻止通过页面壳变更样式 |
 | `layerGroup(name, ids)` / `getLayerGroup(id)` | 图层编组；句柄支持 `setVisible / setOpacity / addLayer / removeLayer / layerIds` |
 | `layerSwitch(config)` / `onLayerEvent(id, event, cb)` / `getLayerLegend(id)` | 互斥切换、图层事件订阅与图例读取 |
 | `addVectorFeatures(layerId, features)` / `removeFeature(id, layerId?)` / `clearData(kind?)` | 要素增删改与批量清理 |
 | `layerBlend(id, mode)` | 图层 pane 的 CSS `mix-blend-mode`，支持 16 种 W3C 模式 |
+| `sprites.register(name, spec)` / `sprites.registerAll(map)` | 命名图标精灵注册表，支持内联 SVG / URL / 雪碧图切片；矢量样式通过 `iconImage: 'sprite://名称'` 引用，渲染为真实图标图层 |
 
 ### 5.4 对比编排
 
@@ -334,8 +335,8 @@ page.map.addGeoJSON(data, { id: 'spots', name: '样点', style });
 | `measureDistance` / `measureArea` / `measureAngle` / `clearMeasurements()` | 点击采点、双击结束，回调 `onSuccess(text)` |
 | `queryByPoint(lng, lat, opts?)` / `queryByBox(bounds, opts?)` | 点选与框选，发出 `selectchange` |
 | `pickFeature(pixel, opts?)` | 按容器像素拾取最近矢量要素，`opts.hitTolerance` 控制容差 |
-| `buffer(wkt, distance, opts?)` / `clip` / `intersect` / `union` / `difference` | 复用 `shared/geometry-analysis` 纯算法，返回 GeoJSON |
-| `queryByCircle(center, radius, opts?)` / `queryByPolygon(wkt, opts?)` / `nearestPoint(point, features, opts?)` | 空间查询与最近要素 |
+| `buffer(wkt, distance, opts?)` / `clip` / `intersect` / `union` / `difference` | 缓冲与布尔运算返回 GeoJSON；`distance` 默认米（`opts.units` 可改单位） |
+| `queryByCircle(center, radius, opts?)` / `queryByPolygon(wkt, opts?)` / `nearestPoint(point, features, opts?)` | 空间查询与最近要素；半径与返回距离均默认米 |
 | `exportImage(opts?)` / `exportPdf(opts?)` | Canvas + SVG 合成高 DPI PNG/JPEG/PDF |
 | `serializeState()` / `restoreState(state)` | 视图状态快照与恢复 |
 | `toGeoJSON(id)` / `toWkt(id)` / `toKml(id, opts?)` / `getFeaturesInExtent(bounds, opts?)` | 要素反导与范围检索 |
@@ -431,7 +432,7 @@ await page.map.addWmtsFromCapabilities(cap.url, 's2cloudless-2020_3857', { id: '
 
 ### 8.1 实现原理
 
-Leaflet 的瓦片与矢量都在 DOM 中按 pane 分层渲染，卷帘对每个参与图层所在 pane 设置 `clip-path: inset(...)`（纵向或横向），并在容器上叠加可拖动的蓝色分隔线与 `labelA / labelB` 标签。Leaflet 默认 pane 尺寸为 0，引擎样式表将 `.leaflet-map-pane` 与自定义 pane 铺满视口，保证裁剪百分比按画布计算；与 WebGL 引擎不同，DOM 图层不共享深度缓冲，瓦片与 SVG 矢量都能直接参与卷帘。
+Leaflet 的瓦片与矢量（含 `circleMarker` 点要素）都在 DOM 中按独立 pane 分层渲染，卷帘对 A 层施加 `inset(0 (100-position)% 0 0)`、对 B 层施加 `inset(0 0 0 position%)`（横向时上下对应），即 A 占左/上、B 占右/下，与可拖动分隔线同侧；容器叠加蓝色分隔线与 `labelA / labelB` 标签。Leaflet 默认 pane 尺寸为 0，引擎样式表将 `.leaflet-map-pane` 与自定义 pane 铺满视口，保证裁剪百分比按画布计算；与 WebGL 引擎不同，DOM 图层不共享深度缓冲，瓦片与 SVG 矢量都能直接参与卷帘。
 
 ### 8.2 控制器与事件
 
@@ -483,9 +484,9 @@ ctrl.stop(); // 或 page.map.stopSwipe()
 | 交互 | `addPopup`、`hoverTooltip`、`addContextMenu`、`pickFeature`、`selectMode`、`draw`、`drawTool`、`highlight`、`featureclick` / `featurehover` / `selectchange` 事件 | `editFeature`、`snapToFeature` |
 | WKT 工具 | `transformWkt`、`getWktBounds`、`getWktPoints`、`getWktArea`、`getWktLength` | — |
 | 导出 | `exportImage`、`exportPdf`、`toGeoJSON`、`toWkt`、`toKml`、`getFeaturesInExtent`、`serializeState`、`restoreState` | — |
-| 样式与效果 | `SimpleStyleSpec`、`LayerStyleSpec` 子集、表达式求值、16 种 CSS `mix-blend-mode`、`divIcon` 文字标注 | 图案渐变填充、canvas 动效 |
+| 样式与效果 | `SimpleStyleSpec`、`LayerStyleSpec` 子集、表达式求值、16 种 CSS `mix-blend-mode`、`sprites` 图标精灵注册表与 `sprite://` 引用、`divIcon` 文字标注 | 图案渐变填充、canvas 动效 |
 | 专题图与大数据 | — | `layer:thematic`、`layer:mvt`、`layer:pmtiles` |
-| 三维与扩展 | — | `layer:3d-tiles`、`layer:terrain`、`overlay:three-deck`、`overlay:echarts`、`view:geocode`、`data:reproject` |
+| 三维与扩展 | `overlay:three-deck`（按需 `webgis-sdk/three`）、`overlay:echarts`（`addEchartsLayer` 地理坐标系联动） | `layer:3d-tiles`、`layer:terrain`、`view:geocode`、`data:reproject` |
 
 数据坐标转换可在上图前调用 `webgis-sdk/core` 的 `transformCoord` 或在 WKT 工具中使用 `transformWkt`。
 
@@ -548,7 +549,30 @@ DOM 图层通过 pane 的 `style.mixBlendMode` 支持 16 种 W3C Compositing and
 
 ### 12.6 测试覆盖
 
-单元测试：`tests/leaflet-engine.test.ts`（工具、能力矩阵、图层、视图、事件、绘制与分析）、`tests/leaflet-catalog.test.ts`（示例中心与文档注册，校验 9 类 53 项完整注册）。端到端：`e2e/leaflet-engine.spec.ts` 覆盖全部 53 个 Leaflet 示例默认运行、页面壳层级与图层树、矢量表达式、属性过滤与混合模式、弹窗提示、绘制实时过程、公开 WFS 卷帘、高 DPI 导出、空间分析等闭环。
+单元测试：`tests/leaflet-engine.test.ts`（工具、能力矩阵、图层、视图、事件、绘制与分析）、`tests/leaflet-catalog.test.ts`（示例中心与文档注册，校验 10 类 57 项完整注册）。端到端：`e2e/leaflet-engine.spec.ts` 覆盖全部 57 个 Leaflet 示例默认运行、页面壳层级与图层树、矢量表达式、属性过滤与混合模式、弹窗与测角、绘制实时过程、公开 WFS 卷帘、高 DPI 导出、空间分析、图标精灵与 ECharts 联动等闭环。
+
+### 12.7 Three.js / deck.gl 与 ECharts 联动
+
+按需安装 `three` 与 `@deck.gl/*`，在入口引入一次 `webgis-sdk/three` 注册扩展类；Leaflet 引擎通过 `OverlayHost` 适配层提供视口尺寸、ENU 平面视图与 deck.gl `MapView` 视图状态，透明 WebGL 画布叠在 Leaflet 图层之上并随 `move / zoom` 同步：
+
+```ts
+import 'webgis-sdk/three';
+await map.initThreeScene({ transparent: true, autoSync: true });
+await map.addThreePrimitive([116.397, 39.908, 0], { shape: 'box', size: 220, color: '#38bdf8' });
+await map.initDeckLayer({ pointerEvents: 'none' });
+await map.addScatterplotLayer([{ position: [116.397, 39.908] }], { getColor: [34, 197, 94, 225], getSize: 220 });
+```
+
+ECharts 联动由共享 `wgsGeo` 坐标系桥接实现，随地图平移缩放实时重绘：
+
+```ts
+import * as echarts from 'echarts';
+const layer = await map.addEchartsLayer(option, { echarts, interactive: true });
+layer.setOption(nextOption);
+map.removeEchartsLayer(layer.id);
+```
+
+`page.destroy()` 会一并释放 Three.js 场景、deck.gl 实例与 ECharts 图层。
 
 ---
 
@@ -574,7 +598,7 @@ const buf = page.map.buffer('POINT(116.397 39.908)', 500);
 
 ## 15. Demo 入口与示例清单
 
-示例中心选择「Leaflet 2D 引擎」，共 53 项，按页面壳、数据、分析、图层、编排、视图导出、服务、效果与扩展 9 类组织，运行页通过 `loadLeaflet()` 按需加载引擎分包：
+示例中心选择「Leaflet 2D 引擎」，共 57 项，按页面壳、数据、分析、图层、编排、视图导出、服务、效果、扩展与 ECharts 联动 10 类组织，运行页通过 `loadLeaflet()` 按需加载引擎分包：
 
 | 分类 | 示例 ID |
 |---|---|
@@ -586,6 +610,7 @@ const buf = page.map.buffer('POINT(116.397 39.908)', 500);
 | 视图 · 导出 | `leaflet-export`、`leaflet-view-locate`、`leaflet-popup-measure`、`leaflet-frames-export`、`leaflet-trajectory`、`leaflet-timeline-filter`、`leaflet-map-composer`、`leaflet-view-history` |
 | OGC 与公开服务 | `leaflet-services`、`leaflet-service-wfs`、`leaflet-service-ogc`、`leaflet-service-public-wfs`、`leaflet-service-eox-wmts`、`leaflet-service-arcgis`、`leaflet-service-ogc-batch`、`leaflet-service-wms-xyz` |
 | 混合与标注效果 | `leaflet-effects-blend`、`leaflet-effects-sprite`、`leaflet-effects-animation`、`leaflet-wkt-quickview` |
-| 交互与扩展 | `leaflet-interaction`、`leaflet-select-context`、`leaflet-draw-marker` |
+| 交互与扩展 | `leaflet-interaction`、`leaflet-select-context`、`leaflet-draw-marker`、`leaflet-overlay-three-deck` |
+| ECharts 联动 | `leaflet-echarts-scatter`、`leaflet-echarts-lines`、`leaflet-echarts-custom` |
 
 入口示例：`example.html?engine=leaflet&demo=leaflet-page-shell`、`example.html?engine=leaflet&demo=leaflet-compare`、`example.html?engine=leaflet&demo=leaflet-draw-marker`。

@@ -84,6 +84,7 @@ export class LeafletInteractionController {
   private tooltipEl?: HTMLElement;
   private contextEl?: HTMLElement;
   private measureLayer?: L.LayerGroup;
+  private measureCleanup?: () => void;
   private seq = 0;
 
   constructor(private readonly deps: LeafletInteractionDeps) {}
@@ -240,74 +241,112 @@ export class LeafletInteractionController {
 
   // ---------- 量测 ----------
   private startMeasure(mode: 'distance' | 'area' | 'angle', opts: Record<string, unknown> = {}): { destroy(): void } {
-    this.measureLayer?.remove();
+    this.clearMeasurements();
     const layer = L.layerGroup().addTo(this.deps.map);
     this.measureLayer = layer;
     const points: LngLat[] = [];
     const markers: L.Marker[] = [];
-    let shape: L.Polyline | L.Polygon | undefined;
+    let confirmed: L.Polyline | L.Polygon | undefined;
+    let preview: L.Polyline | L.Polygon | undefined;
     let label: L.Tooltip | undefined;
     let finished = false;
+
+    const angleText = (pts: LngLat[]): string => {
+      const a = bearing(pts[1], pts[0]);
+      const b = bearing(pts[1], pts[2]);
+      const diff = Math.abs(a - b) % 360;
+      return `${Math.min(diff, 360 - diff).toFixed(1)}°`;
+    };
+    const measureText = (pts: LngLat[], cursor?: LngLat): string => {
+      if (mode === 'angle') {
+        if (pts.length >= 3) return angleText(pts);
+        if (pts.length === 2 && cursor) return angleText([pts[0], pts[1], cursor]);
+        return '依次点击三点';
+      }
+      const all = cursor ? [...pts, cursor] : pts;
+      if (mode === 'area') {
+        return formatArea(all.length >= 3 ? polygonArea({ type: 'Polygon', coordinates: [[...all, all[0]]] }) : 0);
+      }
+      return formatDistance(all.slice(1).reduce((acc, p, i) => acc + haversine(all[i], p), 0));
+    };
+    const render = (cursor?: LngLat): void => {
+      confirmed?.remove();
+      preview?.remove();
+      confirmed = undefined;
+      preview = undefined;
+      if (points.length >= 2) {
+        confirmed = mode === 'area' && points.length >= 3
+          ? L.polygon(points.map(toLatLng), { color: '#2563eb', weight: 2, fillOpacity: 0.15 }).addTo(layer)
+          : L.polyline(points.map(toLatLng), { color: '#2563eb', weight: 2 }).addTo(layer);
+      }
+      if (!finished && cursor && points.length >= 1) {
+        const draft = [...points, cursor];
+        preview = mode === 'area' && points.length >= 2
+          ? L.polygon([...draft, points[0]].map(toLatLng), {
+            color: '#2563eb', weight: 2, dashArray: '6,4', fillOpacity: 0.08,
+          }).addTo(layer)
+          : L.polyline(draft.map(toLatLng), { color: '#2563eb', weight: 2, dashArray: '6,4' }).addTo(layer);
+      }
+      // 单一 sticky tooltip：跟随光标实时显示距离 / 面积 / 夹角，不残留旧 DOM
+      const anchor = cursor ?? points[points.length - 1];
+      if (anchor) {
+        if (!label) {
+          label = L.tooltip({ sticky: true, permanent: true, direction: 'top', offset: [0, -12] })
+            .setLatLng(toLatLng(anchor)).addTo(this.deps.map);
+        } else {
+          label.setLatLng(toLatLng(anchor));
+        }
+        label.setContent(measureText(points, cursor));
+      }
+    };
     const finish = (): void => {
       if (finished) return;
       finished = true;
       this.deps.map.off('click', onClick);
       this.deps.map.off('dblclick', finish);
-      let text = '';
-      if (mode === 'distance') {
-        const total = points.slice(1).reduce((acc, p, i) => acc + haversine(points[i], p), 0);
-        text = formatDistance(total);
-      } else if (mode === 'area') {
-        text = formatArea(points.length >= 3 ? polygonArea({ type: 'Polygon', coordinates: [[...points, points[0]]] }) : 0);
-      } else if (points.length >= 3) {
-        const a = bearing(points[1], points[0]);
-        const b = bearing(points[1], points[2]);
-        const diff = Math.abs(a - b) % 360;
-        text = `${(Math.min(diff, 360 - diff)).toFixed(1)}°`;
-      }
+      this.deps.map.off('mousemove', onMove);
+      render();
+      const text = mode === 'angle' && points.length < 3 ? '' : measureText(points);
       (opts.onSuccess as ((t: string) => void) | undefined)?.(text);
     };
     const onClick: L.LeafletMouseEventHandlerFn = (evt) => {
       if (finished) return;
       L.DomEvent.stopPropagation(evt);
+      if (points.length) {
+        const prev = this.deps.map.latLngToContainerPoint(toLatLng(points[points.length - 1]));
+        if (prev.distanceTo(evt.containerPoint) < 3) return;
+      }
       const ll = fromLatLng(evt.latlng);
       points.push(ll);
       markers.push(L.marker(toLatLng(ll), { icon: L.divIcon({ className: 'wgs-measure-dot', html: '' }) }).addTo(layer));
-      shape?.remove();
-      if (mode === 'area' && points.length >= 3) {
-        shape = L.polygon(points.map(toLatLng), { color: '#2563eb', weight: 2, fillOpacity: 0.15 }).addTo(layer);
-      } else if (points.length >= 2) {
-        shape = L.polyline(points.map(toLatLng), { color: '#2563eb', weight: 2 }).addTo(layer);
-      }
-      label?.remove();
-      if (shape) {
-        shape.bindTooltip('', { sticky: true, permanent: true });
-        const tip = shape.getTooltip() as L.Tooltip | undefined;
-        tip?.openTooltip();
-        label = tip;
-        const total = points.slice(1).reduce((acc, p, i) => acc + haversine(points[i], p), 0);
-        tip?.setContent(mode === 'area'
-          ? formatArea(points.length >= 3 ? polygonArea({ type: 'Polygon', coordinates: [[...points, points[0]]] }) : 0)
-          : formatDistance(total));
-      }
+      render();
+    };
+    const onMove: L.LeafletMouseEventHandlerFn = (evt) => {
+      if (!finished) render(fromLatLng(evt.latlng));
     };
     this.deps.map.on('click', onClick);
     this.deps.map.on('dblclick', finish);
-    return {
+    this.deps.map.on('mousemove', onMove);
+    const handle = {
       destroy: () => {
         finished = true;
         this.deps.map.off('click', onClick);
         this.deps.map.off('dblclick', finish);
+        this.deps.map.off('mousemove', onMove);
+        label?.remove();
         layer.remove();
         if (this.measureLayer === layer) this.measureLayer = undefined;
+        if (this.measureCleanup === handle.destroy) this.measureCleanup = undefined;
       },
     };
+    this.measureCleanup = handle.destroy;
+    return handle;
   }
 
   measureDistance(opts?: Record<string, unknown>): { destroy(): void } { return this.startMeasure('distance', opts); }
   measureArea(opts?: Record<string, unknown>): { destroy(): void } { return this.startMeasure('area', opts); }
   measureAngle(opts?: Record<string, unknown>): { destroy(): void } { return this.startMeasure('angle', opts); }
-  clearMeasurements(): void { this.measureLayer?.remove(); this.measureLayer = undefined; }
+  clearMeasurements(): void { this.measureCleanup?.(); }
 
   // ---------- 查询与拾取 ----------
   queryByPoint(lng: number, lat: number, opts: Record<string, unknown> = {}): unknown[] {

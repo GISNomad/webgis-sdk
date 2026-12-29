@@ -87,7 +87,7 @@ export function analyzeBuffer(
   distance: number,
   opts: BufferOptions = {},
 ): GeoJsonFeatureCollection {
-  const units = opts.units ?? 'kilometers';
+  const units = opts.units ?? 'meters';
   const steps = opts.steps ?? 16;
   const result = turfBuffer(toTurfGeometry(geometry) as never, distance, { units, steps }) as
     | Feature<Polygon | MultiPolygon>
@@ -161,7 +161,7 @@ export function findNearestFeature(
   features: Array<{ feature: GeoJsonFeature; layerId?: string }>,
   opts: NearestPointOptions = {},
 ): NearestPointResult | null {
-  const units = opts.units ?? 'kilometers';
+  const units = opts.units ?? 'meters';
   let best: NearestPointResult | null = null;
   for (const item of features) {
     const positions = collectPositions(item.feature.geometry);

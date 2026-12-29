@@ -28,7 +28,7 @@ export interface AnalysisOptions {
 }
 
 export interface BufferOptions extends AnalysisOptions {
-  /** 默认 kilometers，支持 turf 距离单位 */
+  /** 默认 meters，支持 turf 距离单位 */
   units?: 'meters' | 'kilometers' | 'miles' | 'nauticalmiles' | 'degrees' | 'radians' | 'inches' | 'yards' | 'feet';
   /** 缓冲圆弧分段数，默认 16 */
   steps?: number;
@@ -47,7 +47,7 @@ export interface SpatialQueryOptions {
 
 export interface NearestPointResult {
   feature: GeoJsonFeature;
-  /** 距离，单位与 opts.units 一致（默认 kilometers） */
+  /** 距离，单位与 opts.units 一致（默认 meters） */
   distance: number;
   /** 最近点坐标 [lng, lat] */
   coordinates: LngLat;

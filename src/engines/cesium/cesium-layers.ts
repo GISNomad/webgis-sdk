@@ -339,7 +339,7 @@ export class CesiumLayerManager {
       }
       case 'wms': {
         const layers = String(params.LAYERS ?? params.layers ?? params.layer ?? '');
-        // 对齐 OL addWms 参数约定：大写 WMS 参数（VERSION/CRS/SRS/STYLES/FORMAT/TRANSPARENT 等）一并透传
+        // 大写 WMS 标准参数（VERSION/CRS/SRS/STYLES/FORMAT/TRANSPARENT 等）一并透传
         const extra: Record<string, unknown> = {};
         for (const [key, value] of Object.entries(params)) {
           if (/^[A-Z_]+$/.test(key) && value !== undefined && key !== 'LAYERS') {

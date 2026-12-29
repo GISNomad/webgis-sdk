@@ -10,6 +10,7 @@ import type {
   LayerFilterExpr, LayerGroupHandle, LayerTreeNode, LegendItem,
   StyleInput, StyleRuleFn,
 } from '../../types';
+import type { SpriteRegistry } from '../../types/style';
 import { SdkError } from '../../types/common';
 import { parseCsvWithCoords, parseCoordList } from '../../shared/data-parsers';
 import { parseWkt } from '../../shared/wkt-parser';
@@ -51,6 +52,7 @@ export interface LeafletLayerRecord {
 export interface LeafletLayerManagerDeps {
   map: L.Map;
   bus: EventBus;
+  sprites?: SpriteRegistry;
   onBounds?: (bounds: Bounds) => void;
 }
 
@@ -148,7 +150,8 @@ export class LeafletLayerManager {
     const name = `wgs-pane-${rec.id.replace(/[^a-zA-Z0-9_-]/g, '_')}-${++this.paneSeq}`;
     const pane = this.deps.map.createPane(name);
     pane.style.zIndex = String(paneZIndex(rec.zIndex));
-    pane.style.pointerEvents = 'auto';
+    // 铺满视口的 pane 只作为裁剪容器，命中测试交给具体图元（由 leaflet.css 控制）
+    pane.style.pointerEvents = 'none';
     rec.pane = name;
     return name;
   }
@@ -183,7 +186,7 @@ export class LeafletLayerManager {
       record.error = err instanceof Error ? err.message : String(err);
       this.deps.bus.emit('error', { id, error: record.error });
     }
-    if (!record.visible && record.layer) this.deps.map.removeLayer(record.layer);
+    this.applyZoomRange(this.deps.map.getZoom());
     this.deps.bus.emit('layer:change', { action: 'add', id });
     this.deps.bus.emit('layer:added', { id, def });
     return record;
@@ -361,17 +364,34 @@ export class LeafletLayerManager {
     if (rec.geojson) this.deps.map.removeLayer(rec.geojson);
     rec.features = fc.features;
     rec.bounds = rec.bounds ?? boundsOfGeoJson(fc);
-    const styleFn = (feature?: GeoJsonFeature): ReturnType<typeof styleToPathOptions> => {
-      const zoom = this.deps.map.getZoom();
-      const resolved = styleResolver.resolve(rec.style ?? {}, feature, zoom);
-      return styleToPathOptions(resolved);
-    };
+    const resolveFn = (feature?: GeoJsonFeature) =>
+      styleResolver.resolve(rec.style ?? {}, feature, this.deps.map.getZoom());
+    const styleFn = (feature?: GeoJsonFeature): ReturnType<typeof styleToPathOptions> =>
+      styleToPathOptions(resolveFn(feature));
     const geo = L.geoJSON(fc as unknown as GeoJSON.GeoJsonObject, {
       pane: opts.pane,
       style: (feature) => styleFn(feature as unknown as GeoJsonFeature),
       pointToLayer: (feature, latlng) => {
-        const s = styleFn(feature as unknown as GeoJsonFeature);
+        const resolved = resolveFn(feature as unknown as GeoJsonFeature);
+        const resolvedAny = resolved as unknown as Record<string, unknown>;
+        const iconRef = typeof resolvedAny.iconImage === 'string' ? resolvedAny.iconImage : '';
+        if (iconRef.startsWith('sprite://')) {
+          const src = this.deps.sprites?.resolve(iconRef.slice('sprite://'.length));
+          if (src) {
+            const rawSize = resolvedAny.iconSize;
+            const size: [number, number] = typeof rawSize === 'number'
+              ? [Math.max(1, rawSize), Math.max(1, rawSize)] : [24, 32];
+            const anchor: [number, number] = resolvedAny.iconAnchor === 'bottom'
+              ? [size[0] / 2, size[1]] : [size[0] / 2, size[1] / 2];
+            return L.marker(latlng, {
+              pane: opts.pane,
+              icon: L.icon({ iconUrl: src, iconSize: size, iconAnchor: anchor }),
+            });
+          }
+        }
+        const s = styleToPathOptions(resolved);
         return L.circleMarker(latlng, {
+          pane: opts.pane,
           radius: Number(s.radius ?? 7),
           ...s,
         });
@@ -399,7 +419,7 @@ export class LeafletLayerManager {
     rec.geojson = geo;
     rec.layer = geo;
     this.applyOpacity(rec);
-    if (rec.visible) this.deps.map.addLayer(geo);
+    if (rec.visible && this.inZoomRange(rec, this.deps.map.getZoom())) this.deps.map.addLayer(geo);
     if (rec.bounds) this.deps.onBounds?.(rec.bounds);
   }
 
@@ -412,6 +432,13 @@ export class LeafletLayerManager {
     }
     const pane = rec.pane ?? 'overlayPane';
     this.mountGeoJson(rec, { type: 'FeatureCollection', features: rec.features }, { pane });
+  }
+
+  /** 精灵异步就绪后重建矢量图层，使 sprite:// 图标生效 */
+  refreshSprites(): void {
+    for (const rec of this.records.values()) {
+      if (rec.kind === 'vector') this.remountVector(rec);
+    }
   }
 
   clearBasemap(): void {
@@ -433,14 +460,34 @@ export class LeafletLayerManager {
     return true;
   }
 
+  private inZoomRange(rec: LeafletLayerRecord, zoom: number): boolean {
+    return (rec.minZoom === undefined || zoom >= rec.minZoom)
+      && (rec.maxZoom === undefined || zoom <= rec.maxZoom);
+  }
+
+  /** 按当前缩放同步图层挂载状态；瓦片与矢量统一受 minZoom / maxZoom 约束 */
+  applyZoomRange(zoom: number): void {
+    let changed = false;
+    for (const rec of this.records.values()) {
+      if (!rec.layer) continue;
+      const shouldBeOnMap = rec.visible && this.inZoomRange(rec, zoom);
+      const onMap = this.deps.map.hasLayer(rec.layer);
+      if (shouldBeOnMap && !onMap) {
+        this.deps.map.addLayer(rec.layer);
+        changed = true;
+      } else if (!shouldBeOnMap && onMap) {
+        this.deps.map.removeLayer(rec.layer);
+        changed = true;
+      }
+    }
+    if (changed) this.deps.bus.emit('layer:change', { action: 'zoom-range', zoom });
+  }
+
   setVisible(id: string, visible: boolean): void {
     const rec = this.records.get(id);
     if (!rec) return;
     rec.visible = visible;
-    if (rec.layer) {
-      if (visible && !this.deps.map.hasLayer(rec.layer)) this.deps.map.addLayer(rec.layer);
-      if (!visible && this.deps.map.hasLayer(rec.layer)) this.deps.map.removeLayer(rec.layer);
-    }
+    this.applyZoomRange(this.deps.map.getZoom());
     this.deps.bus.emit('layer:change', { action: 'visible', id });
   }
 

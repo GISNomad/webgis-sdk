@@ -16,10 +16,12 @@ import type {
 } from '../../types';
 import type { CswQuery, WpsHandle } from '../../types/service-ext';
 import type { WmtsCapabilitiesInfo } from '../../types/services';
+import type { SpriteRegistry } from '../../types/style';
 import type { LeafletCapabilityEntry, LeafletCapabilityMatrix, LeafletEngineOptions } from '../../types/leaflet';
 import { SdkError } from '../../types/common';
 import { resolveBasemapOptionKey, OFFLINE_GRID_ID } from '../../shared/basemap-presets';
 import { transformCoord } from '../../shared/coord-transform';
+import { createSpriteRegistry } from '../../shared/sprite-registry';
 import {
   analyzeBuffer, analyzeGeometryOp, buildCircleGeometry, collectPositions,
   featureIntersects, findNearestFeature, toFeatureCollection,
@@ -36,6 +38,8 @@ import {
   blobToDataUrl, downloadBlob, EventBus, fromLatLng, fromLatLngBounds, isBounds,
   isLngLat, mergeBounds, toLatLng, toLatLngBounds,
 } from './leaflet-utils';
+import { createLeafletEcharts, type LeafletEchartsApi } from './leaflet-echarts';
+import { createLeafletOverlayExtensions, type LeafletOverlayExtensionApi } from './leaflet-overlay';
 
 /** Leaflet 引擎已实现能力矩阵，供文档与宿主探测 */
 export const LEAFLET_CAPABILITY_MATRIX: LeafletCapabilityMatrix = {
@@ -46,7 +50,7 @@ export const LEAFLET_CAPABILITY_MATRIX: LeafletCapabilityMatrix = {
   'layer:control': { supported: true, note: '样式规则 / 要素过滤 / 缩放范围 / 图层树与分组 / 独立 pane 排序' },
   'view:flyTo': { supported: true },
   'view:fitBounds': { supported: true },
-  'view:rotate': { supported: false, note: 'Leaflet 固定正北，无地图旋转；如需旋转视图请使用 OL 引擎' },
+  'view:rotate': { supported: false, note: 'Leaflet 固定正北，不支持地图旋转' },
   'view:history': { supported: false, note: '暂未提供 viewHistory / lockView / animateAlong' },
   'measure:distance': { supported: true, note: '球面大地线距离' },
   'measure:area': { supported: true, note: '球面多边形面积' },
@@ -62,8 +66,8 @@ export const LEAFLET_CAPABILITY_MATRIX: LeafletCapabilityMatrix = {
   'export:image': { supported: true, note: 'Canvas + SVG 合成导出 PNG / JPEG / PDF，支持高 DPI scale' },
   'composition:overviewMap': { supported: false, note: '鹰眼 / 多窗格 / 放大镜待后续批次' },
   'timeline:basic': { supported: false, note: '时间轴待后续批次' },
-  'overlay:three-deck': { supported: false, note: 'Three.js / deck.gl 叠加待后续批次' },
-  'overlay:echarts': { supported: false, note: 'ECharts 联动待后续批次' },
+  'overlay:three-deck': { supported: true, note: '按需加载 webgis-sdk/three，透明画布叠加并同步 Leaflet 视图' },
+  'overlay:echarts': { supported: true, note: 'ECharts 地理坐标系联动，随地图移动/缩放实时重绘' },
   'layer:mvt': { supported: false, note: 'MVT / PMTiles 矢量瓦片待后续批次' },
   'layer:3d-tiles': { supported: false, note: '三维引擎专属能力，Leaflet 不支持' },
   'layer:terrain': { supported: false, note: '三维引擎专属能力，Leaflet 不支持' },
@@ -96,11 +100,16 @@ const asDef = (v: Record<string, unknown>): Partial<LayerDef> => v as unknown as
 
 let seq = 0;
 
+export interface LeafletEngine extends LeafletOverlayExtensionApi {}
+
 export class LeafletEngine {
   readonly map: L.Map;
+  readonly sprites: SpriteRegistry = createSpriteRegistry();
   readonly bus = new EventBus();
   private readonly layers: LeafletLayerManager;
   private readonly interaction: LeafletInteractionController;
+  private readonly echartsApi: LeafletEchartsApi;
+  private readonly overlayFacade: { api: LeafletOverlayExtensionApi; dispose(): void };
   private readonly bookmarks = new Map<string, { center: LngLat; zoom: number }>();
   private swipeState: SwipeState | null = null;
   private blinkTimer: ReturnType<typeof setInterval> | null = null;
@@ -124,11 +133,13 @@ export class LeafletEngine {
     const deps: LeafletLayerManagerDeps = {
       map: this.map,
       bus: this.bus,
+      sprites: this.sprites,
       onBounds: (b) => {
         if (opts.autoFit !== false && !opts.view?.center) this.fitBounds(b);
       },
     };
     this.layers = new LeafletLayerManager(deps);
+    this.sprites.onReady(() => { if (!this.destroyed) this.layers.refreshSprites(); });
     this.interaction = new LeafletInteractionController({
       map: this.map,
       mapHost,
@@ -137,12 +148,20 @@ export class LeafletEngine {
       addVectorFeatures: (layerId, features) => this.addVectorFeatures(layerId, features),
       setVectorLayer: (layerId, features, opts) => this.setVectorLayer(layerId, features, opts),
     });
+    this.overlayFacade = createLeafletOverlayExtensions(
+      this.map, mapHost, (event, payload) => this.bus.emit(event, payload),
+    );
+    Object.assign(this, this.overlayFacade.api);
+    this.echartsApi = createLeafletEcharts({ map: this.map, container: mapHost });
     this.bindEvents();
     if (view?.bounds) this.fitBounds(view.bounds, 0);
     requestAnimationFrame(() => { if (!this.destroyed) this.map.invalidateSize(); });
   }
 
   private bindEvents(): void {
+    this.map.on('zoomend', () => {
+      if (!this.destroyed) this.layers.applyZoomRange(this.map.getZoom());
+    });
     this.map.on('click', (evt: L.LeafletMouseEvent) => {
       this.bus.emit('click', { lngLat: fromLatLng(evt.latlng) });
     });
@@ -180,8 +199,13 @@ export class LeafletEngine {
   flyTo(target: LngLat | Bounds, opts: Record<string, unknown> = {}): void {
     if (isBounds(target)) { this.fitBounds(target, Number(opts.padding ?? 0)); return; }
     if (!isLngLat(target)) return;
-    if (opts.zoom !== undefined) this.map.flyTo(toLatLng(target), Number(opts.zoom), { duration: Number(opts.duration ?? 0.6) });
-    else this.map.panTo(toLatLng(target), { animate: true, duration: Number(opts.duration ?? 0.6) });
+    const ll = toLatLng(target);
+    if (opts.animate === false) {
+      this.map.setView(ll, opts.zoom !== undefined ? Number(opts.zoom) : this.map.getZoom(), { animate: false });
+      return;
+    }
+    if (opts.zoom !== undefined) this.map.flyTo(ll, Number(opts.zoom), { duration: Number(opts.duration ?? 0.6) });
+    else this.map.panTo(ll, { animate: true, duration: Number(opts.duration ?? 0.6) });
   }
   fitBounds(bounds: Bounds, padding = 0): void {
     if (!isBounds(bounds)) return;
@@ -287,6 +311,7 @@ export class LeafletEngine {
     const t = rec.layer as unknown as { setMinZoom?: (z: number) => unknown; setMaxZoom?: (z: number) => unknown };
     t.setMinZoom?.(min); t.setMaxZoom?.(max);
     rec.minZoom = min; rec.maxZoom = max;
+    this.layers.applyZoomRange(this.map.getZoom());
   }
   setLayerExtent(id: string, bounds: Bounds | null): void {
     const rec = this.layers.get(id);
@@ -569,7 +594,10 @@ export class LeafletEngine {
     let position = Math.max(0, Math.min(100, Number(opts.position ?? 50)));
     const horizontal = opts.orientation === 'horizontal';
     const apply = (): void => {
-      const pct = `${100 - position}%`;
+      // 与分隔线同侧：A 只显示左/上 position%，B 只显示右/下 (100 - position)%
+      const pct = `${position}%`;
+      const rest = `${100 - position}%`;
+      if (paneA) paneA.style.clipPath = horizontal ? `inset(0 0 ${rest} 0)` : `inset(0 ${rest} 0 0)`;
       if (paneB) paneB.style.clipPath = horizontal ? `inset(${pct} 0 0 0)` : `inset(0 0 0 ${pct})`;
       if (paneA && opts.bringToFront !== false && paneB) paneA.style.zIndex = String(Number(paneB.style.zIndex) - 1);
       this.bus.emit('swipechange', { position, orientation: opts.orientation ?? 'vertical' });
@@ -640,6 +668,7 @@ export class LeafletEngine {
     this.swipeState = {
       controller,
       restore: () => {
+        if (paneA) paneA.style.clipPath = '';
         if (paneB) paneB.style.clipPath = '';
         divider?.remove();
         for (const l of labels) l.remove();
@@ -676,6 +705,8 @@ export class LeafletEngine {
     this.bus.emit('blinkchange', { active: false });
   }
   addBookmark(name: string): unknown {
+    // 停止进行中的飞行动画，避免把半途插值坐标存为书签
+    this.map.stop();
     const c = this.map.getCenter();
     this.bookmarks.set(name, { center: [c.lng, c.lat], zoom: this.map.getZoom() });
     return { name, count: this.bookmarks.size };
@@ -829,9 +860,10 @@ export class LeafletEngine {
       if (opts.layerIds && !opts.layerIds.includes(rec.id)) continue;
       if (rec.kind !== 'vector' || !rec.features) continue;
       for (const f of rec.features) {
+        // 用完整几何与查询圆/多边形求交，避免面、线要素只用首个顶点判断而漏检
+        if (!featureIntersects(f, geom)) continue;
         const pts = collectPositions(f.geometry);
-        const feature = toFeatureCollection([{ ...f, geometry: { type: 'Point', coordinates: pts[0] ?? [0, 0] } }]).features[0];
-        if (featureIntersects(feature, geom)) out.push({ id: f.id, layerId: rec.id, lngLat: pts[0], properties: f.properties });
+        out.push({ id: f.id, layerId: rec.id, lngLat: pts[0] ?? [0, 0], properties: f.properties });
       }
     }
     return out;
@@ -911,11 +943,19 @@ export class LeafletEngine {
   /** 诊断用：导出能力矩阵中已实现的条目 */
   getCapabilityEntry(key: string): LeafletCapabilityEntry | undefined { return LEAFLET_CAPABILITY_MATRIX[key]; }
 
+  // ---------- ECharts 地理联动 ----------
+  addEchartsLayer = (option: Record<string, unknown>, opts?: Parameters<LeafletEchartsApi['addEchartsLayer']>[1]) =>
+    this.echartsApi.addEchartsLayer(option, opts);
+  removeEchartsLayer = (id: string): boolean => this.echartsApi.removeEchartsLayer(id);
+  clearEchartsLayers = (): void => this.echartsApi.clearEchartsLayers();
+
   destroy(): void {
     if (this.destroyed) return;
     this.destroyed = true;
     this.stopSwipe();
     this.stopBlink();
+    this.echartsApi.clearEchartsLayers();
+    this.overlayFacade.dispose();
     this.bus.clear();
     this.map.remove();
   }

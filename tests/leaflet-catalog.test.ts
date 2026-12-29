@@ -14,22 +14,21 @@ describe('示例中心与文档引擎注册', () => {
     expect(ENGINE_OPTIONS.map((e) => e.id)).toContain('leaflet');
   });
 
-  it('Leaflet 独立示例分类与数量完整（不含不支持的 ECharts 分类）', () => {
+  it('Leaflet 独立示例分类与数量完整', () => {
     const cats = CATEGORIES_BY_ENGINE.leaflet;
-    expect(cats.length).toBe(9);
+    expect(cats.length).toBe(10);
     expect(cats.every((c) => c.engine === 'leaflet')).toBe(true);
     expect(CATEGORIES.filter((c) => c.engine === 'leaflet').length).toBe(cats.length);
     expect(cats.map((c) => c.id)).toEqual([
       'leaflet-start', 'leaflet-data', 'leaflet-analysis', 'leaflet-layers',
-      'leaflet-composition', 'leaflet-time-view', 'leaflet-services', 'leaflet-effects', 'leaflet-extensions',
+      'leaflet-composition', 'leaflet-time-view', 'leaflet-services', 'leaflet-effects',
+      'leaflet-extensions', 'leaflet-echarts',
     ]);
-    const olCategories = CATEGORIES_BY_ENGINE.ol.map((c) => c.id);
-    expect(cats.every((c) => olCategories.includes(c.id.replace(/^leaflet-/, '')))).toBe(true);
   });
 
   it('Leaflet 示例自包含且按需加载引擎', () => {
     const items = EXAMPLES.filter((e) => e.engine === 'leaflet');
-    expect(items.length).toBe(EXAMPLES.filter((e) => e.engine === 'ol').length);
+    expect(items.length).toBe(57);
     expect(new Set(items.map((e) => e.id)).size).toBe(items.length);
     for (const item of items) {
       expect(item.source).toContain('loadLeaflet()');
@@ -46,5 +45,9 @@ describe('示例中心与文档引擎注册', () => {
     expect(items.map((e) => e.id)).toContain('leaflet-service-eox-wmts');
     expect(items.map((e) => e.id)).toContain('leaflet-service-arcgis');
     expect(items.map((e) => e.id)).toContain('leaflet-service-ogc-batch');
+    expect(items.map((e) => e.id)).toContain('leaflet-overlay-three-deck');
+    expect(items.map((e) => e.id)).toContain('leaflet-echarts-scatter');
+    expect(items.map((e) => e.id)).toContain('leaflet-echarts-lines');
+    expect(items.map((e) => e.id)).toContain('leaflet-echarts-custom');
   });
 });

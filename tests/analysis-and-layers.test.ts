@@ -63,6 +63,23 @@ describe('几何分析', () => {
     expect(result.features[0].properties?.analysis).toBe('buffer');
   });
 
+  it('buffer 与 nearestPoint 默认使用米制，400m 缓冲不会放大成 400km', () => {
+    const engine = makeEngine();
+    const buf = engine.buffer('POINT(116.4 39.9)', 400);
+    const ring = (buf.features[0].geometry?.coordinates as number[][][])[0];
+    const lats = ring.map((p) => p[1]);
+    const latSpan = Math.max(...lats) - Math.min(...lats);
+    // 400m 对应纬度跨度约 0.0072°；若按 400km 计算会超过 7°
+    expect(latSpan).toBeGreaterThan(0.005);
+    expect(latSpan).toBeLessThan(0.01);
+    expect(buf.features[0].properties?.units).toBe('meters');
+
+    const near = engine.nearestPoint([116.4005, 39.9005], POINTS.features);
+    expect(near?.feature.id).toBe('p1');
+    expect(near?.distance).toBeGreaterThan(60);
+    expect(near?.distance).toBeLessThan(90);
+  });
+
   it('queryByCircle 按半径筛选要素', () => {
     const engine = makeEngine();
     engine.addGeoJSON(POINTS, { id: 'pts' });

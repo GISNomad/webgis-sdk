@@ -5,7 +5,7 @@
  */
 
 import * as THREE from 'three';
-import { fromLonLat, toLonLat } from 'ol/proj';
+import { lonLatToMercator, mercatorToLonLat } from '../shared/web-mercator';
 
 import { SdkError, type Bounds, type EventHandler, type LngLat } from '../types';
 import { computeEnuCameraPose } from '../engines/cesium/cesium-overlay-core';
@@ -86,7 +86,7 @@ export class ThreeGeoExtension {
     const overlay = this.host.map.getOverlayView?.();
     const view = this.host.map.getView?.();
     const center = overlay?.center
-      ?? (view?.getCenter ? toLonLat(view.getCenter() ?? fromLonLat([116.397, 39.908])) as LngLat : [116.397, 39.908] as LngLat);
+      ?? (view?.getCenter ? mercatorToLonLat(view.getCenter() ?? lonLatToMercator([116.397, 39.908])) : [116.397, 39.908] as LngLat);
     this.origin = center;
     this.autoSync = opts.autoSync !== false;
     this.sceneId = id;
@@ -171,7 +171,7 @@ export class ThreeGeoExtension {
       const fov = 45;
       const height = Math.max(10, (resolution * Math.max(1, size[1])) / (2 * Math.tan((fov * Math.PI) / 360)));
       const center = overlay?.center
-        ?? (view?.getCenter ? toLonLat(view.getCenter() ?? fromLonLat(this.origin)) as LngLat : this.origin);
+        ?? (view?.getCenter ? mercatorToLonLat(view.getCenter() ?? lonLatToMercator(this.origin)) : this.origin);
       const c = this.toLocal({ ...center, altitude: 0 });
       this.camera.fov = fov;
       this.camera.aspect = size[0] / Math.max(1, size[1]);

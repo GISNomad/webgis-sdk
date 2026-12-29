@@ -405,7 +405,7 @@ page.map.setTilesetStyle('buildings', {
 | API | 返回 | 说明 |
 |---|---|---|
 | `queryByPoint(lng, lat)` / `queryByBox(bounds)` | `unknown[]` | 矢量要素查询 |
-| `buffer(wkt, distance, opts?)` | `GeoJsonFeatureCollection` | 缓冲区，`opts.units` 默认 `kilometers` |
+| `buffer(wkt, distance, opts?)` | `GeoJsonFeatureCollection` | 缓冲区，`distance` 默认米，`opts.units` 可改单位 |
 | `queryByCircle(center, radius, opts?)` | `unknown[]` | 圆选查询 |
 | `queryByPolygon(wkt, opts?)` | `unknown[]` | 多边形查询 |
 | `clip(a, clipRegion, opts?)` | `GeoJsonFeatureCollection` | 几何裁剪 |

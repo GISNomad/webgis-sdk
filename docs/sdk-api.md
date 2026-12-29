@@ -284,7 +284,7 @@ const style: StyleRuleFn = (feature) => ({
 | `getViewState()` | `{ center, zoom, scale, resolution }` | 视图状态（状态栏数据源） |
 | `measureDistance(opts?)` / `measureArea(opts?)` | `void` | 交互测距/测面，结果经 `onSuccess` 回调 |
 | `queryByPoint(lng, lat)` / `queryByBox(bounds)` | `GeoJsonFeature[]` | 矢量要素查询 |
-| `buffer(wkt, distance, opts?)` | `GeoJsonFeatureCollection` | · 缓冲区（`opts.units` 默认 `kilometers`、`opts.steps`、`opts.addToMap`） |
+| `buffer(wkt, distance, opts?)` | `GeoJsonFeatureCollection` | · 缓冲区（`distance` 默认米，`opts.units` 可改单位、`opts.steps`、`opts.addToMap`） |
 | `queryByCircle(center, radius, opts?)` | `GeoJsonFeature[]` | · 圆选查询（`radius` 默认米，`opts.units` 可改单位） |
 | `queryByPolygon(wkt, opts?)` | `GeoJsonFeature[]` | · 多边形查询 |
 | `clip(a, clipRegion, opts?)` | `GeoJsonFeatureCollection` | · 几何裁剪（保留交区） |

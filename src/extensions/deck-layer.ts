@@ -17,7 +17,7 @@ import {
 } from '@deck.gl/layers';
 import { TileLayer, TripsLayer } from '@deck.gl/geo-layers';
 import { HeatmapLayer, ScreenGridLayer, HexagonLayer } from '@deck.gl/aggregation-layers';
-import { toLonLat } from 'ol/proj';
+import { mercatorToLonLat } from '../shared/web-mercator';
 
 import { SdkError, type EventHandler, type LngLat } from '../types';
 import type { DeckDataInput, DeckDataRecord, DeckLayerHandle, DeckLayerOptions, DeckPickInfo, L7LayerOptions } from '../types/deck';
@@ -152,7 +152,7 @@ export class DeckLayerExtension {
       this.viewState = overlay.deck;
     } else {
       const view = this.host.map.getView?.();
-      const center = view?.getCenter ? toLonLat(view.getCenter() ?? [0, 0]) as LngLat : ([0, 0] as LngLat);
+      const center = view?.getCenter ? mercatorToLonLat(view.getCenter() ?? [0, 0]) : ([0, 0] as LngLat);
       this.viewState = {
         longitude: center[0],
         latitude: center[1],

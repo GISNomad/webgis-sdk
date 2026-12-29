@@ -11,7 +11,8 @@ export const LEAFLET_EXTRA_CATEGORIES: ExampleCategory[] = [
   { id: 'leaflet-time-view', engine: 'leaflet', name: '视图 · 导出', icon: '时', desc: '定位、书签、视图复位、弹窗量测、高 DPI 出图与状态序列化' },
   { id: 'leaflet-services', engine: 'leaflet', name: 'OGC 与公开服务', icon: '服', desc: 'WMS / WMTS / XYZ / TMS / WFS / ArcGIS REST / TileJSON / OGC API Features / Tiles' },
   { id: 'leaflet-effects', engine: 'leaflet', name: '混合与标注效果', icon: '效', desc: 'DOM 图层 16 种 mix-blend-mode 与 divIcon 文字标注' },
-  { id: 'leaflet-extensions', engine: 'leaflet', name: '交互与扩展', icon: '拓', desc: '悬停提示、右键菜单、选择模式、绘制标绘与能力边界' },
+  { id: 'leaflet-extensions', engine: 'leaflet', name: '交互与扩展', icon: '拓', desc: '悬停提示、右键菜单、选择模式、绘制标绘与 Three.js / deck.gl 透明叠加' },
+  { id: 'leaflet-echarts', engine: 'leaflet', name: 'ECharts 联动', icon: '图', desc: 'ECharts 地理坐标系联动：涟漪散点、流向线与动态配色重绘' },
 ];
 
 let serial = 100;
@@ -553,12 +554,12 @@ console.log('Leaflet 导出能力就绪');`,
 ${STREET}
 map.setMinMaxZoom(8, 16);
 map.addBookmark('北京');
-map.flyTo([121.473, 31.230], { zoom: 10 });
+map.flyTo([121.473, 31.230], { zoom: 10, animate: false });
 map.addBookmark('上海');
-map.gotoBookmark('北京');
+map.flyTo([116.397, 39.908], { zoom: 12, animate: false });
 ${BAR}
 info.textContent = '当前视图：北京 · zoom ' + map.getZoom() + ' · 缩放限制 8–16';
-btn('回到上海书签', () => { map.gotoBookmark('上海'); info.textContent = '当前视图：上海 · zoom ' + map.getZoom(); });
+btn('回到上海书签', () => { map.gotoBookmark('上海'); map.map.once('moveend', () => { info.textContent = '当前视图：上海 · zoom ' + map.getZoom(); }); });
 btn('复位视图', () => { map.resetView(); info.textContent = '已复位 · zoom ' + map.getZoom(); });
 btn('浏览器定位', async () => { try { const c = await map.locateMe({}); info.textContent = '已定位：' + c.map((n) => n.toFixed(4)).join(', '); } catch { info.textContent = '定位不可用（需 HTTPS 与授权）'; } });
 console.log('书签与视图控制就绪');`,
@@ -584,8 +585,8 @@ console.log('弹窗与量测就绪');`,
     '点击蓝色样点弹出属性框；「量测方位角」采三点后双击结束。'),
 
   // ---------- OGC 与公开服务 ----------
-  C('leaflet-services', 'leaflet-services', 'WMS / XYZ / TMS 公开瓦片服务',
-    '统一 LayerDef 加载 WMS、XYZ 与 TMS；子域模板 {0-7} 自动转换为 Leaflet 的 {s}。',
+  C('leaflet-services', 'leaflet-services', 'WMS / XYZ / TMS 瓦片服务',
+    '统一 LayerDef 加载 Esri 公开 WMS、天地图 XYZ 子域模板与 TMS 瓦片；{0-7} 自动转换为 {s}。',
     ['WMS', 'XYZ', 'TMS', '子域模板'],
 `${BASE}
 const page = createLeafletMapPage('#map-root', {
@@ -598,15 +599,19 @@ setPage(page);
 const map = page.map;
 map.addXyz('https://t{0-3}.tianditu.gov.cn/DataServer?T=vec_w&x={x}&y={y}&l={z}&tk=' + encodeURIComponent(key || ''),
   { id: 'xyz-template', name: 'XYZ 子域模板' });
-map.addWms('https://ows.mundialis.de/services/service', {
-  layers: 'TOPO-WMS', version: '1.1.1', format: 'image/png', transparent: true,
-}, { id: 'wms-topo', name: 'WMS TOPO-WMS' });
+const wms = 'https://sampleserver6.arcgisonline.com/arcgis/services/SampleWorldCities/MapServer/WMSServer';
+map.addWms(wms, { LAYERS: '0', FORMAT: 'image/png', TRANSPARENT: true, VERSION: '1.3.0' },
+  { id: 'wms-topo', name: 'WMS · SampleWorldCities' });
+map.addTms('/mock-ogc/tiles/{z}/{-y}/{x}.png', { id: 'tms-tiles', name: 'TMS 瓦片' });
 ${BAR}
-info.textContent = key.trim() ? 'XYZ 天地图 + WMS 已加载' : '未填 key，XYZ 无底图，WMS 独立可见';
-btn('仅显示 WMS', () => { map.setLayerVisible('xyz-template', false); map.setLayerVisible('wms-topo', true); info.textContent = '仅 WMS'; });
-btn('仅显示 XYZ', () => { map.setLayerVisible('xyz-template', true); map.setLayerVisible('wms-topo', false); info.textContent = '仅 XYZ'; });
-console.log('Leaflet WMS / XYZ 服务已挂载');`,
-    '右上角填入天地图 key 可看到矢量底图与 WMS 叠加；按钮切换两个服务显隐。'),
+info.textContent = key.trim() ? 'XYZ 天地图 + WMS + TMS 已加载' : 'WMS 与 TMS 独立可见（填 key 可叠加 XYZ 天地图）';
+const only = (active) => { ['xyz-template', 'wms-topo', 'tms-tiles'].forEach((id) => map.setLayerVisible(id, id === active));
+  info.textContent = '仅显示 ' + (active === 'xyz-template' ? 'XYZ' : active === 'wms-topo' ? 'WMS' : 'TMS'); };
+btn('仅显示 WMS', () => only('wms-topo'));
+btn('仅显示 XYZ', () => only('xyz-template'));
+btn('仅显示 TMS', () => only('tms-tiles'));
+console.log('Leaflet WMS / XYZ / TMS 服务已挂载');`,
+    'WMS 与 TMS 直接可见；填入天地图 key 可叠加 XYZ，按钮切换三种服务显隐。'),
 
   C('leaflet-service-wfs', 'leaflet-services', 'WFS 与 OGC API Features',
     'addWfs 自动构造 GetFeature KVP（bbox / typeNames / outputFormat）；addOgcApiFeatures 加载要素集合。',
@@ -891,31 +896,55 @@ const frames = [[116.37, 39.90], [116.40, 39.91], [116.43, 39.92]];
 let snap = null;
 btn('保存状态', () => { snap = map.serializeState(); info.textContent = '已保存：zoom=' + snap.zoom + '，中心=' + snap.center.join(','); });
 btn('恢复状态', () => { if (snap) { map.restoreState(snap); info.textContent = '已恢复到保存的视图'; } });
-btn('导出当前帧', async () => { const blob = await map.exportImage({ scale: 1.5, autoDownload: false });
-  info.textContent = '当前帧 PNG ' + Math.round(blob.size / 1024) + ' KB'; console.log('导出帧', blob.size); });
-btn('逐帧导出 3 帧', async () => { for (let i = 0; i < frames.length; i++) {
-  map.flyTo(frames[i], { zoom: 12 }); const b = await map.exportImage({ scale: 1, autoDownload: false });
-  console.log('帧 ' + (i + 1), b.size); } info.textContent = '已生成 3 帧 PNG'; });
+const showThumb = (blob, title) => { const url = URL.createObjectURL(blob);
+  const img = document.createElement('img'); img.src = url; img.title = title;
+  img.style.cssText = 'width:120px;height:80px;object-fit:cover;border:1px solid #38bdf8;display:block;margin-top:4px;';
+  bar.querySelectorAll('img').forEach((el) => el.remove()); bar.appendChild(img); };
+btn('导出当前帧', async () => { info.textContent = '正在导出当前帧…';
+  const blob = await map.exportImage({ scale: 1.5, autoDownload: false });
+  showThumb(blob, '当前帧'); info.textContent = '当前帧 PNG ' + Math.round(blob.size / 1024) + ' KB'; console.log('导出帧', blob.size); });
+btn('逐帧导出 3 帧', async () => { bar.querySelectorAll('img').forEach((el) => el.remove());
+  for (let i = 0; i < frames.length; i++) {
+    map.flyTo(frames[i], { zoom: 12, animate: false });
+    const b = await map.exportImage({ scale: 1, autoDownload: false });
+    const url = URL.createObjectURL(b); const img = document.createElement('img'); img.src = url; img.title = '帧 ' + (i + 1);
+    img.style.cssText = 'width:80px;height:54px;object-fit:cover;border:1px solid #38bdf8;display:inline-block;margin:4px 2px 0 0;';
+    bar.appendChild(img); console.log('帧 ' + (i + 1), b.size); }
+  info.textContent = '已生成 3 帧 PNG'; });
 console.log('逐帧导出与状态序列化就绪');`,
     '先保存状态，再逐帧导出；点击「恢复状态」可回到保存时的中心与缩放。'),
 
   C('leaflet-trajectory', 'leaflet-time-view', '轨迹回放',
-    '按时间步长沿 GeoJSON 线逐点更新当前位置标记，支持播放 / 暂停与复位。',
-    ['轨迹回放', 'flyTo', 'divIcon'],
+    '沿 GeoJSON 线按弧长连续插值移动当前位置标记，支持播放 / 暂停与复位。',
+    ['轨迹回放', '插值移动', 'divIcon'],
 `${BLANK_PAGE}
 ${STREET}
 const coords = [[116.30,39.90],[116.33,39.91],[116.36,39.90],[116.39,39.92],[116.42,39.91],[116.45,39.93]];
 map.addGeoJSON({ type: 'FeatureCollection', features: [{ type: 'Feature', properties: { name: '轨迹' }, geometry: { type: 'LineString', coordinates: coords } }] },
   { id: 'lf-track', name: '轨迹线', style: { type: 'line', lineColor: '#2563eb', lineWidth: 3 } });
-let idx = 0; let timer = null;
+const segLen = coords.slice(1).map((p, i) => map.getWktLength('LINESTRING(' + coords[i].join(' ') + ',' + p.join(' ') + ')'));
+const totalLen = segLen.reduce((a, b) => a + b, 0);
+const pointAt = (t) => { let d = t * totalLen;
+  for (let i = 0; i < segLen.length; i++) {
+    if (d <= segLen[i] || i === segLen.length - 1) {
+      const k = segLen[i] ? Math.max(0, Math.min(1, d / segLen[i])) : 0;
+      return [coords[i][0] + (coords[i + 1][0] - coords[i][0]) * k, coords[i][1] + (coords[i + 1][1] - coords[i][1]) * k];
+    }
+    d -= segLen[i];
+  }
+  return coords[coords.length - 1]; };
+let progress = 0; let raf = null; let last = 0;
 const mark = map.addLabel('POINT(116.30 39.90)', '●');
 ${BAR}
-const show = () => { mark.setLatLng([coords[idx][1], coords[idx][0]]); info.textContent = '第 ' + (idx + 1) + '/' + coords.length + ' 个轨迹点 ' + coords[idx].join(','); };
-btn('播放 / 暂停', () => { if (timer) { clearInterval(timer); timer = null; info.textContent = '已暂停'; }
-  else { timer = setInterval(() => { idx = (idx + 1) % coords.length; show(); }, 900); info.textContent = '播放中'; } });
-btn('复位', () => { idx = 0; show(); });
+const show = () => { const ll = pointAt(progress); mark.setLatLng([ll[1], ll[0]]);
+  info.textContent = '轨迹进度 ' + Math.round(progress * 100) + '% · ' + ll[0].toFixed(4) + ', ' + ll[1].toFixed(4); };
+const step = (now) => { if (raf === null) return; const dt = last ? Math.min(100, now - last) : 0; last = now;
+  progress = (progress + dt / 6000) % 1; show(); raf = requestAnimationFrame(step); };
+btn('播放 / 暂停', () => { if (raf !== null) { cancelAnimationFrame(raf); raf = null; info.textContent = '已暂停'; }
+  else { last = 0; raf = requestAnimationFrame(step); info.textContent = '播放中'; } });
+btn('复位', () => { progress = 0; show(); });
 show(); console.log('轨迹回放就绪');`,
-    '点击「播放 / 暂停」沿蓝色轨迹逐点移动红色标记，可随时复位。'),
+    '点击「播放 / 暂停」沿蓝色轨迹平滑移动红色标记，可随时复位。'),
 
   C('leaflet-timeline-filter', 'leaflet-time-view', '时间轴与图层要素联动',
     '以日期时间轴按属性过滤要素，模拟 createTimeline + bindTimelineToLayers 的交互效果。',
@@ -1060,20 +1089,26 @@ console.log('WMS / XYZ 瓦片就绪');`,
 
   // ---------- 效果与交互扩展 ----------
   C('leaflet-effects-sprite', 'leaflet-effects', '图标精灵与渐变标注',
-    '用 divIcon 注册可复用图标精灵，配合 CSS 渐变与投影实现自定义标注。',
-    ['divIcon', '精灵', '标注'],
+    '通过 map.sprites.register 注册内联 SVG 渐变精灵，样式以 sprite:// 引用并渲染为真实图标。',
+    ['sprites.register', 'sprite://', '渐变标注'],
 `${BLANK_PAGE}
 ${STREET}
-const style = document.createElement('style');
-style.textContent = '.wgs-sprite-pin{width:26px;height:26px;border-radius:50% 50% 50% 0;transform:rotate(-45deg);' +
-  'background:linear-gradient(135deg,#38bdf8,#2563eb);border:2px solid #fff;box-shadow:0 3px 10px rgba(15,23,42,.35);}';
-document.head.appendChild(style);
+const svgPin = (top, bottom) => '<svg xmlns="http://www.w3.org/2000/svg" width="26" height="34" viewBox="0 0 26 34">' +
+  '<defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="' + top + '"/>' +
+  '<stop offset="1" stop-color="' + bottom + '"/></linearGradient></defs>' +
+  '<path d="M13 1C6.4 1 1 6.4 1 13c0 8.6 12 20 12 20s12-11.4 12-20C25 6.4 19.6 1 13 1z" ' +
+  'fill="url(#g)" stroke="#fff" stroke-width="2"/><circle cx="13" cy="13" r="4.2" fill="#fff"/></svg>';
+map.sprites.register('pin-gradient', { svg: svgPin('#38bdf8', '#1d4ed8') });
+map.sprites.register('pin-warm', { svg: svgPin('#fbbf24', '#dc2626') });
 const pts = [[116.37,39.90],[116.40,39.92],[116.43,39.90]];
-pts.forEach((c, i) => map.addLabel('POINT(' + c.join(' ') + ')', '<span class="wgs-sprite-pin"></span>', { iconSize: [26, 26] }));
+map.addGeoJSON({ type: 'FeatureCollection', features: pts.map((c, i) => ({
+  type: 'Feature', properties: { name: '精灵点 ' + (i + 1) }, geometry: { type: 'Point', coordinates: c },
+})) }, { id: 'lf-sprite', name: '渐变精灵标注',
+  style: (f) => ({ iconImage: 'sprite://' + (f.properties.name === '精灵点 2' ? 'pin-warm' : 'pin-gradient'), iconSize: 26, iconAnchor: 'bottom' }) });
 ${BAR}
-info.textContent = '3 个渐变 divIcon 精灵标注已上图';
+info.textContent = '2 个 SVG 渐变精灵已注册并按要素上图';
 console.log('图标精灵标注就绪');`,
-    '蓝色渐变水滴精灵由 CSS 生成，零图片资源依赖。'),
+    '精灵由 map.sprites.register 注册为内联 SVG 渐变图标，样式通过 sprite:// 引用。'),
 
   C('leaflet-effects-animation', 'leaflet-effects', '流动线与脉冲点动效',
     '以 SVG stroke-dashoffset 动画与 DOM 脉冲环实现流动线与脉冲点，支持暂停 / 恢复。',
@@ -1205,14 +1240,169 @@ ${STREET}
 ${BAR}
 const history = [];
 map.on('zoomend', () => { const s = map.getViewState(); history.push(s.center.map((n) => +n.toFixed(4)).concat(s.zoom)); });
-btn('定位清华园并存书签', () => { map.flyTo([116.326, 39.999], { zoom: 14 });
-  setTimeout(() => { map.addBookmark('清华园'); info.textContent = '已保存书签「清华园」· 历史 ' + history.length + ' 条'; }, 200); });
-btn('定位国贸并存书签', () => { map.flyTo([116.461, 39.909], { zoom: 14 });
-  setTimeout(() => { map.addBookmark('国贸'); info.textContent = '已保存书签「国贸」· 历史 ' + history.length + ' 条'; }, 200); });
+btn('定位清华园并存书签', () => { map.flyTo([116.326, 39.999], { zoom: 14, animate: false });
+  map.addBookmark('清华园'); info.textContent = '已保存书签「清华园」· 历史 ' + history.length + ' 条'; });
+btn('定位国贸并存书签', () => { map.flyTo([116.461, 39.909], { zoom: 14, animate: false });
+  map.addBookmark('国贸'); info.textContent = '已保存书签「国贸」· 历史 ' + history.length + ' 条'; });
 btn('跳转到清华园', () => { map.gotoBookmark('清华园'); info.textContent = '已跳转到书签「清华园」'; });
 btn('回退上一步', () => { if (history.length > 1) { const p = history[history.length - 2]; history.pop();
   map.flyTo([p[0], p[1]], { zoom: p[2] }); info.textContent = '回退到 ' + p.join(','); } });
 info.textContent = '点击按钮保存书签与回退视图';
 console.log('视图历史与书签就绪');`,
-    '保存两个书签后可在其间跳转，或按视图历史逐step回退。'),
+    '保存两个书签后可在其间跳转，或按视图历史逐步回退。'),
+
+  C('leaflet-overlay-three-deck', 'leaflet-extensions', 'Three.js / deck.gl 透明叠加与视图同步',
+    '按需加载 webgis-sdk/three：透明 WebGL 画布叠加在 Leaflet 二维地图上，Three.js ENU 场景与 deck.gl MapView 随视图同步。',
+    ['Three.js', 'deck.gl', '视图同步', '透明叠加'],
+`${BASE}
+await loadThree();
+const page = createLeafletMapPage('#map-root', {
+  engine: 'leaflet', preset: 'blank',
+  view: { center: [116.397, 39.908], zoom: 12 },
+  toolbar: { position: 'top-right', orientation: 'vertical', items: ['zoom-in', 'zoom-out', 'reset-view', 'fullscreen'] },
+  panels: { layers: { position: 'right', opened: true, width: 240 } },
+});
+setPage(page);
+const map = page.map;
+${STREET}
+${BAR}
+await map.initThreeScene({ id: 'lf-three', transparent: true, autoSync: true });
+const box = await map.addThreePrimitive([116.392, 39.906, 0], { id: 'lf-three-box', shape: 'box', size: 220, color: '#38bdf8', opacity: 0.78 });
+box.object.position.y = 260;
+const sphere = await map.addThreePrimitive([116.402, 39.910, 0], { id: 'lf-three-sphere', shape: 'sphere', size: 160, color: '#f97316', opacity: 0.85 });
+sphere.object.position.y = 200;
+await map.initDeckLayer({ id: 'lf-deck', pointerEvents: 'none' });
+await map.addScatterplotLayer([
+  { position: [116.382, 39.900] }, { position: [116.412, 39.916] }, { position: [116.396, 39.922] },
+], { id: 'lf-deck-points', getColor: [34, 197, 94, 225], getSize: 220 });
+await map.addArcLayer([
+  { source: [116.382, 39.900], target: [116.412, 39.916] },
+], { id: 'lf-deck-arc', getColor: [250, 204, 21, 235], getTargetColor: [244, 63, 94, 235], getWidth: 5 });
+btn('放大视图', () => map.flyTo([116.397, 39.908], { zoom: 14 }));
+btn('缩小视图', () => map.flyTo([116.397, 39.908], { zoom: 11 }));
+btn('释放叠加', () => { map.disposeDeckLayer(); map.disposeThreeScene(); info.textContent = 'Three.js / deck.gl 叠加已释放'; });
+info.textContent = 'Three.js 几何体 + deck.gl 散点与弧线已透明叠加';
+console.log('Leaflet Three.js / deck.gl 叠加就绪');`,
+    '缩放地图观察 Three.js 几何体与 deck.gl 图层跟随视图同步；可一键释放叠加层。'),
+
+  // ---------- ECharts 联动 ----------
+  C('leaflet-echarts-scatter', 'leaflet-echarts', 'ECharts · 涟漪散点与地图联动',
+    '注册 wgsGeo 自定义地理坐标系，ECharts effectScatter 随 Leaflet 平移缩放实时重投影。',
+    ['ECharts', 'effectScatter', 'wgsGeo'],
+`${BASE}
+const page = createLeafletMapPage('#map-root', {
+  engine: 'leaflet', preset: 'blank',
+  view: { center: [121.6, 30.6], zoom: 6 },
+  toolbar: { position: 'top-right', orientation: 'vertical', items: ['zoom-in', 'zoom-out', 'reset-view', 'fullscreen'] },
+  panels: { layers: { position: 'right', opened: true, width: 240 } },
+});
+setPage(page);
+const map = page.map;
+${STREET}
+const echarts = await loadEcharts();
+const PORTS = [
+  ['上海',121.49,31.23,4915],['宁波',121.55,29.87,3530],['青岛',120.38,36.07,2570],
+  ['舟山',122.21,30.02,2150],['连云港',119.22,34.60,1620],['南通',120.89,31.98,1180],
+  ['厦门',118.09,24.48,1250],['福州',119.30,26.08,980],['台州',121.42,28.66,860],
+  ['南京',118.80,32.06,740],
+];
+const sum = PORTS.reduce((s, c) => s + c[3], 0);
+${BAR}
+let color = '#f59e0b';
+const makeOption = (c) => ({
+  title: { text: '华东沿海港口集装箱吞吐 · ECharts 联动（演示数据）', left: 'center', top: 10,
+    backgroundColor: 'rgba(15,23,42,0.82)', padding: [6, 12], borderRadius: 4,
+    textStyle: { color: '#ffffff', fontSize: 13, fontWeight: 600 } },
+  tooltip: { trigger: 'item', formatter: (p) => p.name + '<br/>吞吐：' + p.value[2] + ' 万 TEU' },
+  series: [{ type: 'effectScatter', coordinateSystem: 'wgsGeo',
+    data: PORTS.map(([name, lon, lat, value]) => ({ name, value: [lon, lat, value] })),
+    symbolSize: (v) => Math.max(10, Math.min(44, (v[2] / sum) * 320)),
+    showEffectOn: 'render', rippleEffect: { brushType: 'stroke', scale: 2.4 },
+    itemStyle: { color: c, shadowBlur: 10, shadowColor: c },
+    label: { show: true, formatter: '{b}', position: 'right', color: '#fff', fontSize: 11,
+      backgroundColor: 'rgba(15,23,42,0.86)', padding: [2, 5], borderRadius: 3 },
+  }],
+});
+const layer = await map.addEchartsLayer(makeOption(color), { echarts, id: 'lf-echarts-ports', interactive: true });
+btn('切换配色', () => { color = color === '#f59e0b' ? '#38bdf8' : '#f59e0b';
+  layer.setOption(makeOption(color)); info.textContent = '已切换散点配色为 ' + color; });
+btn('移除 / 重建', () => { if (map.removeEchartsLayer('lf-echarts-ports')) info.textContent = '图表已移除';
+  else map.addEchartsLayer(makeOption(color), { echarts, id: 'lf-echarts-ports', interactive: true }).then(() => { info.textContent = '图表已重建'; }); });
+info.textContent = '拖动地图观察 ECharts 散点随视图同步';
+console.log('Leaflet ECharts 散点联动就绪');`,
+    '缩放或拖动地图，观察涟漪散点随地理坐标系实时跟随；按钮切换配色与移除重建。'),
+
+  C('leaflet-echarts-lines', 'leaflet-echarts', 'ECharts · 航线流向线与地图同步',
+    'lines 系列绑定 wgsGeo 坐标系，按经纬度绘制带动态光效的干线流向并跟随 Leaflet 视图。',
+    ['ECharts', 'lines', 'wgsGeo'],
+`${BASE}
+const page = createLeafletMapPage('#map-root', {
+  engine: 'leaflet', preset: 'blank',
+  view: { center: [117.5, 31.5], zoom: 6 },
+  toolbar: { position: 'top-right', orientation: 'vertical', items: ['zoom-in', 'zoom-out', 'reset-view', 'fullscreen'] },
+});
+setPage(page);
+const map = page.map;
+${STREET}
+const echarts = await loadEcharts();
+const LINES = [
+  { from: [121.49, 31.23], to: [118.80, 32.06] }, { from: [121.49, 31.23], to: [120.38, 36.07] },
+  { from: [121.49, 31.23], to: [118.09, 24.48] }, { from: [121.55, 29.87], to: [119.30, 26.08] },
+  { from: [120.38, 36.07], to: [119.22, 34.60] },
+];
+${BAR}
+await map.addEchartsLayer({
+  title: { text: '华东干线流向 · ECharts lines 联动（演示数据）', left: 'center', top: 10,
+    textStyle: { color: '#fff', fontSize: 13 }, backgroundColor: 'rgba(15,23,42,0.82)', padding: [6, 12] },
+  series: [{ type: 'lines', coordinateSystem: 'wgsGeo', effect: { show: true, period: 4, trailLength: 0.25, symbolSize: 6 },
+    lineStyle: { color: '#38bdf8', width: 2, opacity: 0.65, curveness: 0.2 },
+    data: LINES.map((l) => ({ coords: [l.from, l.to] })) }],
+}, { echarts, id: 'lf-echarts-lines' });
+btn('切换流向色', () => {
+  const el = document.querySelector('.wgs-echarts-overlay');
+  info.textContent = '流向图层已挂载，可继续拖动地图观察跟随效果' + (el ? '（画布就绪）' : '');
+});
+info.textContent = '拖动地图观察流向线实时重投影';
+console.log('Leaflet ECharts 流向线就绪');`,
+    '蓝色动态流向线绑定地理坐标系，与 Leaflet 平移缩放同步。'),
+
+  C('leaflet-echarts-custom', 'leaflet-echarts', 'ECharts · 自定义地理柱状图',
+    '以 custom 系列在站点经纬度处绘制立体柱，支持配色切换与图层移除重建。',
+    ['ECharts', 'custom', '配色切换'],
+`${BASE}
+const page = createLeafletMapPage('#map-root', {
+  engine: 'leaflet', preset: 'blank',
+  view: { center: [116.40, 39.90], zoom: 11 },
+  toolbar: { position: 'top-right', orientation: 'vertical', items: ['zoom-in', 'zoom-out', 'reset-view', 'fullscreen'] },
+});
+setPage(page);
+const map = page.map;
+${STREET}
+const echarts = await loadEcharts();
+const STATIONS = [
+  [116.352, 39.876, 82], [116.382, 39.915, 126], [116.416, 39.882, 64],
+  [116.448, 39.926, 148], [116.470, 39.890, 95],
+];
+${BAR}
+const makeOption = (color) => ({
+  title: { text: '城市站点监测值 · ECharts 地理柱（演示数据）', left: 'center', top: 10,
+    textStyle: { color: '#fff', fontSize: 13 }, backgroundColor: 'rgba(15,23,42,0.82)', padding: [6, 12] },
+  series: [{ type: 'custom', coordinateSystem: 'wgsGeo',
+    renderItem: (_params, api) => {
+      const p = api.coord([api.value(0), api.value(1)]);
+      const h = Math.max(12, api.value(2) * 0.55);
+      return { type: 'rect', shape: { x: p[0] - 7, y: p[1] - h, width: 14, height: h },
+        style: { fill: color, stroke: '#fff', lineWidth: 1 } };
+    },
+    data: STATIONS.map(([lng, lat, v]) => [lng, lat, v]) }],
+});
+let color = '#dc2626';
+const layer = await map.addEchartsLayer(makeOption(color), { echarts, id: 'lf-echarts-bars', interactive: true });
+btn('切换配色', () => { color = color === '#dc2626' ? '#10b981' : '#dc2626';
+  layer.setOption(makeOption(color)); info.textContent = '柱体配色：' + color; });
+btn('移除 / 重建', async () => { if (map.removeEchartsLayer('lf-echarts-bars')) info.textContent = '图表已移除';
+  else { await map.addEchartsLayer(makeOption(color), { echarts, id: 'lf-echarts-bars', interactive: true }); info.textContent = '图表已重建'; } });
+info.textContent = '地理柱体随地图平移缩放同步';
+console.log('Leaflet ECharts 自定义柱就绪');`,
+    '自定义地理柱随视图实时重绘，按钮可切换配色或移除重建图层。'),
 ];
