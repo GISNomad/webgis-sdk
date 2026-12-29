@@ -40,6 +40,21 @@ describe('样式归一化（SimpleStyleSpec → LayerStyleSpec）', () => {
     const spec = { type: 'line' as const, lineColor: '#ff0000', lineWidth: 4 };
     expect(normalizeStyle(spec)).toEqual(spec);
   });
+
+  it('扁平字段样式保留所有字段并按字段推断类型', () => {
+    const spec = normalizeStyle({
+      fillColor: ['case', ['<', ['get', 'pop'], 200], '#93c5fd', '#dc2626'],
+      fillOpacity: 0.55,
+      fillOutlineColor: '#1e293b',
+    } as never);
+    expect(spec.type).toBe('fill');
+    expect(spec.fillColor).toEqual(['case', ['<', ['get', 'pop'], 200], '#93c5fd', '#dc2626']);
+    expect(spec.fillOpacity).toBe(0.55);
+
+    const resolved = styleResolver.resolve(spec, { ...feature, properties: { pop: 120 } });
+    expect(resolved.fillColor).toBe('#93c5fd');
+    expect(styleResolver.resolve(spec, feature).fillColor).toBe('#dc2626');
+  });
 });
 
 describe('样式表达式求值', () => {

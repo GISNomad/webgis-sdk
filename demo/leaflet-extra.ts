@@ -1,4 +1,4 @@
-/** Leaflet 2D 引擎示例：分类与 OpenLayers 逐项对应，按需加载 webgis-sdk/leaflet */
+/** Leaflet 2D 引擎独立示例集：9 大类 53 项，按需加载 webgis-sdk/leaflet */
 
 import type { ExampleCategory, ExampleItem } from './catalog';
 
@@ -32,14 +32,15 @@ const page = createLeafletMapPage('#map-root', {
   engine: 'leaflet', preset: 'blank',
   view: { center: [116.397, 39.908], zoom: 12 },
   toolbar: { position: 'top-right', orientation: 'vertical', items: ['zoom-in', 'zoom-out', 'reset-view', 'fullscreen'] },
+  panels: { layers: { position: 'right', opened: true, width: 240 } },
 });
 setPage(page);
 const map = page.map;`;
 
 export const LEAFLET_EXTRA_EXAMPLES: ExampleItem[] = [
-  // ---------- 快速入门 · 页面壳（对应 OL start） ----------
+  // ---------- 快速入门 · 页面壳 ----------
   C('leaflet-page-shell', 'leaflet-start', 'Leaflet 配置化页面壳与底图切换',
-    '与 OL / Cesium 同构的 createLeafletMapPage：统一工具条、状态栏、图层树与底图切换；按需加载 leaflet 分包。',
+    'createLeafletMapPage 页面壳：工具条、状态栏、图层树与底图切换；按需加载 leaflet 分包。',
     ['createLeafletMapPage', '页面壳', '底图切换'],
 `${BASE}
 const page = createLeafletMapPage('#map-root', {
@@ -64,6 +65,7 @@ console.log('Leaflet 页面壳已就绪，左上角可切换底图');`,
 const page = createLeafletMapPage('#map-root', {
   engine: 'leaflet', preset: 'blank',
   view: { center: [116.397, 39.908], zoom: 11 },
+  panels: { layers: { position: 'right', opened: true, width: 240 } },
 });
 setPage(page);
 ${BAR}
@@ -78,6 +80,7 @@ console.log('Leaflet 零配置页面已就绪');`,
 const page = createLeafletMapPage('#map-root', {
   engine: 'leaflet', preset: 'blank',
   view: { center: [116.397, 39.908], zoom: 11 },
+  panels: { layers: { position: 'right', opened: true, width: 240 } },
 });
 setPage(page);
 const positions = ['top-right', 'left', 'bottom-center', 'top-left'];
@@ -104,6 +107,7 @@ btn('切换工具条方位', () => { info.textContent = '工具条方位：' + p
 const page = createLeafletMapPage('#map-root', {
   engine: 'leaflet', preset: 'blank',
   view: { center: [116.397, 39.908], zoom: 11 },
+  panels: { layers: { position: 'right', opened: true, width: 240 } },
 });
 setPage(page);
 const formats = ['decimal', 'dms', 'utm'];
@@ -158,6 +162,7 @@ console.log('Leaflet 主题与预设就绪');`,
 const page = createLeafletMapPage('#map-root', {
   engine: 'leaflet', preset: 'blank',
   view: { center: [116.397, 39.908], zoom: 11 },
+  panels: { layers: { position: 'right', opened: true, width: 240 } },
 });
 setPage(page);
 page.map.addWkt('POINT(116.397 39.908)', { id: 'anchor', name: '锚点', style: { circleRadius: 10, circleColor: '#2563eb' } });
@@ -202,6 +207,7 @@ const page = createLeafletMapPage('#map-root', {
   view: { center: [116.397, 39.908], zoom: 13 },
   toolbar: { position: 'top-right', grouped: true,
     items: ['zoom-in', 'zoom-out', '-', 'leaflet-back-beijing', 'fullscreen'] },
+  panels: { layers: { position: 'right', opened: true, width: 240 } },
 });
 setPage(page);
 ${BAR}
@@ -232,7 +238,7 @@ info.textContent = '插槽已挂载：' + badge.dataset.wgsSlot;
 console.log('插槽已挂载：', badge.dataset.wgsSlot);`,
     '工具条右上角出现紫色「Leaflet 业务插槽」标签，强调色由 ui.cssVars 驱动。'),
 
-  // ---------- 数据解析与上图（对应 OL data） ----------
+  // ---------- 数据解析与上图 ----------
   C('leaflet-data-vector', 'leaflet-data', 'GeoJSON 样式表达式 / CSV / WKT / TopoJSON',
     '复用 shared/style-resolver 表达式求值：按属性插值点半径、条件着色、面填充与标注。',
     ['GeoJSON', 'CSV', 'WKT', 'TopoJSON', '样式 Schema'],
@@ -241,6 +247,7 @@ const page = createLeafletMapPage('#map-root', {
   engine: 'leaflet', preset: 'blank',
   view: { center: [116.397, 39.908], zoom: 12 },
   toolbar: { position: 'top-right', orientation: 'vertical', items: ['zoom-in', 'zoom-out', 'reset-view', 'fullscreen'] },
+  panels: { layers: { position: 'right', opened: true, width: 240 } },
 });
 setPage(page);
 const map = page.map;
@@ -345,7 +352,7 @@ btn('画布容差拾取', () => { pickMode = true; info.textContent = '请在画
 console.log('像素拾取就绪，点击地图上的矢量要素');`,
     '点击蓝色样点，左上角显示命中要素名称与图层 ID，右下角日志输出 pickFeature 结果。'),
 
-  // ---------- 空间分析与 WKT 工具（对应 OL analysis） ----------
+  // ---------- 空间分析与 WKT 工具 ----------
   C('leaflet-analysis', 'leaflet-analysis', '缓冲 / 布尔运算 / 空间查询',
     '复用 shared/geometry-analysis 的 Turf 核心算法，结果以 GeoJSON 返回并可上图。',
     ['buffer', 'difference', 'queryByCircle', 'nearestPoint'],
@@ -354,6 +361,7 @@ const page = createLeafletMapPage('#map-root', {
   engine: 'leaflet', preset: 'blank',
   view: { center: [116.397, 39.908], zoom: 12 },
   toolbar: { position: 'top-right', orientation: 'vertical', items: ['zoom-in', 'zoom-out', 'reset-view', 'fullscreen'] },
+  panels: { layers: { position: 'right', opened: true, width: 240 } },
 });
 setPage(page);
 const map = page.map;
@@ -393,7 +401,7 @@ btn('查看四至与节点数', () => {
 console.log('WKT 几何工具就绪');`,
     '默认显示球面面积与长度；按钮可查看四至、节点数和 GCJ-02 转换结果。'),
 
-  // ---------- 图层操作（对应 OL layers） ----------
+  // ---------- 图层操作 ----------
   C('leaflet-layer-ops', 'leaflet-layers', '样式规则 / 过滤 / 图层组 / CSS 混合模式',
     'setLayerStyle、setLayerFilter、layerGroup 与 layerBlend（DOM 图层 mix-blend-mode）。',
     ['setLayerStyle', 'setLayerFilter', 'layerGroup', 'layerBlend'],
@@ -402,7 +410,7 @@ const page = createLeafletMapPage('#map-root', {
   engine: 'leaflet', preset: 'blank',
   view: { center: [116.397, 39.908], zoom: 12 },
   toolbar: { position: 'top-right', orientation: 'vertical', items: ['zoom-in', 'zoom-out', 'reset-view', 'fullscreen'] },
-  panels: { layers: { position: 'right', opened: true } },
+  panels: { layers: { position: 'right', opened: true, width: 240 } },
 });
 setPage(page);
 const map = page.map;
@@ -471,15 +479,16 @@ btn('锁定 / 解锁红点', () => {
 console.log('图层排序与锁定就绪');`,
     '蓝色面仅在 zoom 10–15 显示；按钮调整红点 pane 顺序并测试锁定标记。'),
 
-  // ---------- 地图编排（对应 OL composition） ----------
+  // ---------- 地图编排 ----------
   C('leaflet-compare', 'leaflet-composition', '公开 WFS 真实数据卷帘',
-    '复现 OL 的公开 WFS 卷帘：左侧天地图 BOUA 行政区划面，右侧 LRDL 公路，两图层均来自公开服务，独立 pane + clip-path 裁剪。',
+    '天地图公开 WFS 真实数据卷帘：左侧 BOUA 行政区划面，右侧 LRDL 公路，独立 pane + clip-path 裁剪。',
     ['swipeCompare', '公开 WFS', 'BOUA vs LRDL'],
 `${BASE}
 const page = createLeafletMapPage('#map-root', {
   engine: 'leaflet', preset: 'blank',
   view: { center: [116.397, 39.908], zoom: 10 },
   toolbar: { position: 'top-right', orientation: 'vertical', items: ['zoom-in', 'zoom-out', 'reset-view', 'fullscreen'] },
+  panels: { layers: { position: 'right', opened: true, width: 240 } },
 });
 setPage(page);
 const map = page.map;
@@ -503,7 +512,7 @@ btn('闪烁对比', () => { swipe.stop(); map.blinkCompare('pub-boua', 'pub-lrdl
 console.log('公开 WFS 卷帘已启用，当前 ' + swipe.getPosition() + '%');`,
     '拖动蓝色分隔线或点击按钮改变卷帘位置；两侧均为天地图公开 WFS 真实要素。'),
 
-  // ---------- 视图 · 导出（对应 OL time-view） ----------
+  // ---------- 视图 · 导出 ----------
   C('leaflet-export', 'leaflet-time-view', '高 DPI 出图 / 状态序列化 / PDF',
     'exportImage({ scale }) 用 Canvas + SVG 合成瓦片与矢量，支持 2x 高 DPI；serializeState / restoreState 往返。',
     ['exportImage', 'exportPdf', 'serializeState'],
@@ -512,6 +521,7 @@ const page = createLeafletMapPage('#map-root', {
   engine: 'leaflet', preset: 'blank',
   view: { center: [116.397, 39.908], zoom: 12 },
   toolbar: { position: 'top-right', orientation: 'vertical', items: ['zoom-in', 'zoom-out', 'reset-view', 'fullscreen'] },
+  panels: { layers: { position: 'right', opened: true, width: 240 } },
 });
 setPage(page);
 const map = page.map;
@@ -573,7 +583,7 @@ btn('清除量测', () => { map.clearMeasurements(); info.textContent = '量测�
 console.log('弹窗与量测就绪');`,
     '点击蓝色样点弹出属性框；「量测方位角」采三点后双击结束。'),
 
-  // ---------- OGC 与公开服务（对应 OL services） ----------
+  // ---------- OGC 与公开服务 ----------
   C('leaflet-services', 'leaflet-services', 'WMS / XYZ / TMS 公开瓦片服务',
     '统一 LayerDef 加载 WMS、XYZ 与 TMS；子域模板 {0-7} 自动转换为 Leaflet 的 {s}。',
     ['WMS', 'XYZ', 'TMS', '子域模板'],
@@ -582,6 +592,7 @@ const page = createLeafletMapPage('#map-root', {
   engine: 'leaflet', preset: 'blank',
   view: { center: [116.397, 39.908], zoom: 10 },
   toolbar: { position: 'top-right', orientation: 'vertical', items: ['zoom-in', 'zoom-out', 'reset-view', 'fullscreen'] },
+  panels: { layers: { position: 'right', opened: true, width: 240 } },
 });
 setPage(page);
 const map = page.map;
@@ -632,7 +643,7 @@ btn('恢复全部', () => { ['lf-wmts', 'lf-arcgis', 'lf-tilejson', 'lf-ogc-tile
 console.log('WMTS / ArcGIS / TileJSON / OGC API Tiles 就绪');`,
     'TileJSON 与 OGC API Tiles 当前按瓦片 URL 模板加载；可切换显隐对比不同瓦片源。'),
 
-  // ---------- 混合与标注效果（对应 OL effects） ----------
+  // ---------- 混合与标注效果 ----------
   C('leaflet-effects-blend', 'leaflet-effects', 'DOM 混合模式与文字标注',
     '16 种 W3C mix-blend-mode 直接作用于图层 pane；divIcon 标注以 DOM 渲染，无需 WebGL 后处理。',
     ['layerBlend', 'mix-blend-mode', 'addLabel'],
@@ -650,7 +661,7 @@ btn('切换混合模式', () => { i++; const m = modes[i % modes.length]; map.la
 console.log('Leaflet DOM 混合模式与标注就绪');`,
     '点击「切换混合模式」循环 16 种 W3C 模式，观察橙色面与街道底图的实时混合。'),
 
-  // ---------- 交互与扩展（对应 OL extensions） ----------
+  // ---------- 交互与扩展 ----------
   C('leaflet-interaction', 'leaflet-extensions', '弹窗 / 悬停提示 / 量测 / 绘制',
     '页面壳工具条联动的统一交互：featureclick 弹窗、量测距离与面积、绘制标绘并写回图层。',
     ['addPopup', 'hoverTooltip', 'measureDistance', 'draw'],
@@ -660,6 +671,7 @@ const page = createLeafletMapPage('#map-root', {
   view: { center: [116.397, 39.908], zoom: 13 },
   toolbar: { position: 'top-right', orientation: 'vertical', grouped: true,
     items: ['zoom-in', 'zoom-out', 'measure-distance', 'measure-area', 'draw', 'fullscreen'] },
+  panels: { layers: { position: 'right', opened: true, width: 240 } },
 });
 setPage(page);
 const map = page.map;
@@ -702,7 +714,7 @@ btn('退出选择模式', () => { map.selectMode('none'); info.textContent = '�
 console.log('右键菜单 / 选择模式 / 绘制就绪');`,
     '点选样点输出选中数量，右键弹出菜单；「绘制多边形」写回 lf-drawn 图层。'),
 
-  // ---------- 对齐 OL 53 项体系 · 数据与空间分析 ----------
+  // ---------- 数据与空间分析 ----------
   C('leaflet-data-wkb', 'leaflet-data', 'WKB 二进制几何',
     '按 WKB 规范解析 little-endian Point / LineString / Polygon 并上图，不依赖外部依赖。',
     ['WKB', '二进制几何'],
@@ -795,9 +807,9 @@ info.textContent = '分级填色：蓝 <200 / 橙 200–500 / 红 >500；右侧�
 console.log('分级专题图就绪');`,
     '三个面按 pop 属性自动分色，右侧图层树展开可查看分级图例。'),
 
-  // ---------- 对齐 OL 53 项 · 地图编排 ----------
+  // ---------- 地图编排 ----------
   C('leaflet-compare-swipe', 'leaflet-composition', '卷帘对比（可拖轴与方向切换）',
-    '复现 OL compare-swipe：两组示意要素层经独立 pane + clip-path 卷帘，支持竖向/横向与拖动分隔线。',
+    '两组示意要素层经独立 pane + clip-path 卷帘，支持竖向/横向与拖动分隔线。',
     ['swipeCompare', 'orientation', '可拖轴'],
 `${BLANK_PAGE}
 const fcA = { type: 'FeatureCollection', features: Array.from({ length: 18 }, (_, i) => ({ type: 'Feature', properties: { name: 'A-' + i }, geometry: { type: 'Point', coordinates: [116.32 + (i % 6) * 0.03, 39.87 + Math.floor(i / 6) * 0.03] } })) };
@@ -867,7 +879,7 @@ mini.map.addWkt('POLYGON((116.36 39.88,116.44 39.88,116.44 39.94,116.36 39.94,11
 console.log('画中画跟随就绪');`,
     '平移或缩放主图，右下角画中画自动跟随并缩三级显示周边范围。'),
 
-  // ---------- 对齐 OL 53 项 · 视图与导出 ----------
+  // ---------- 视图与导出 ----------
   C('leaflet-frames-export', 'leaflet-time-view', '逐帧导出与状态序列化',
     '沿固定视角序列逐帧 exportImage 生成缩略图，并用 serializeState / restoreState 完整往返。',
     ['exportImage', 'serializeState', 'restoreState'],
@@ -939,9 +951,9 @@ info.textContent = '当前出图 DPI：' + dpi;
 console.log('在线制图出图就绪');`,
     '切换 DPI 后分别导出 PNG 与 PDF，可在控制台查看生成文件大小。'),
 
-  // ---------- 对齐 OL 53 项 · 公开 OGC 服务复现 ----------
+  // ---------- 公开 OGC 服务 ----------
   C('leaflet-service-public-wfs', 'leaflet-services', '天地图公开 WFS（无需 key）',
-    '复现 OL service-public-wfs：WFS 2.0 GeoJSON 直接加载 TDTService:LRDL 公路要素，bbox 自动带 epsg:4326。',
+    'WFS 2.0 GeoJSON 直接加载 TDTService:LRDL 公路要素，bbox 自动带 epsg:4326。',
     ['WFS 2.0', '公开服务', '无需 key'],
 `${BLANK_PAGE}
 const url = 'https://gisserver.tianditu.gov.cn/TDTService/wfs';
@@ -958,7 +970,7 @@ console.log('天地图公开 WFS 已发起');`,
     '无需 key 加载国家基础地理信息中心公开 WFS 2.0 公路要素。'),
 
   C('leaflet-service-eox-wmts', 'leaflet-services', 'EOX WMTS Capabilities 测试',
-    '复现 OL service-eox-wmts：解析 EOX 公开 WMTS Capabilities，按 REST 模板加载 s2cloudless 图层。',
+    '解析 EOX 公开 WMTS Capabilities，按 REST 模板加载 s2cloudless 图层。',
     ['WMTS 1.0.0', 'EOX', 'Capabilities'],
 `${BLANK_PAGE}
 const capUrl = 'https://tiles.maps.eox.at/wmts/1.0.0/WMTSCapabilities.xml';
@@ -982,7 +994,7 @@ try {
     '仅本地协议联调使用，不用于对外发布底图；需遵守 EOX 署名与非商业许可。'),
 
   C('leaflet-service-arcgis', 'leaflet-services', 'ArcGIS WMS + WFS 测试',
-    '复现 OL service-arcgis：WMS 1.3.0 GetMap 与 WFS 1.1.0 GML3.1.1 城市点要素解析。',
+    'WMS 1.3.0 GetMap 与 WFS 1.1.0 GML3.1.1 城市点要素解析。',
     ['WMS 1.3.0', 'WFS 1.1.0', 'GML3.1.1'],
 `${BLANK_PAGE}
 const wms = 'https://sampleserver6.arcgisonline.com/arcgis/services/SampleWorldCities/MapServer/WMSServer';
@@ -1001,7 +1013,7 @@ console.log('ArcGIS WMS + WFS 已发起');`,
     'WFS 使用 1.1.0 + GML3.1.1 + featureNS，返回的 GML 要素由 Leaflet 协议解析器转为 GeoJSON。'),
 
   C('leaflet-service-ogc-batch', 'leaflet-services', 'OGC API / TMS / TileJSON / CSW / WPS',
-    '复现 OL service-ogc-batch：addServiceBatch 并发调度 5 项服务，单选切换并展示 CSW 目录与 WPS 执行结果。',
+    'addServiceBatch 并发调度 5 项服务，单选切换并展示 CSW 目录与 WPS 执行结果。',
     ['addServiceBatch', 'CSW', 'WPS'],
 `${BLANK_PAGE}
 const services = [
@@ -1046,7 +1058,7 @@ btn('切换 WMS 显隐', () => { const on = map.getLayer('lf-wms').visible; map.
 console.log('WMS / XYZ 瓦片就绪');`,
     '点击左上角按钮切换 WMS 叠加层显隐，观察与 XYZ 底图的叠合效果。'),
 
-  // ---------- 对齐 OL 53 项 · 效果与交互扩展 ----------
+  // ---------- 效果与交互扩展 ----------
   C('leaflet-effects-sprite', 'leaflet-effects', '图标精灵与渐变标注',
     '用 divIcon 注册可复用图标精灵，配合 CSS 渐变与投影实现自定义标注。',
     ['divIcon', '精灵', '标注'],
@@ -1088,7 +1100,7 @@ console.log('动效就绪');`,
     '虚线沿路径持续流动、中心点红色脉冲扩散；点击按钮可暂停或恢复动画。'),
 
   C('leaflet-draw-marker', 'leaflet-extensions', '交互绘制标绘（点 / 线 / 面 / 圆 / 矩形）',
-    '复现 OL draw-marker：draw 显示 mousemove 实时草图与顶点，支持 5 种类型、撤销、清空与 WKT 导出。',
+    'draw 显示 mousemove 实时草图与顶点，支持 5 种类型、撤销、清空与 WKT 导出。',
     ['draw', '实时预览', 'undo', 'toWkt'],
 `${BLANK_PAGE}
 ${STREET}

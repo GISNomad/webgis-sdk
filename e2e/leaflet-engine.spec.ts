@@ -267,3 +267,15 @@ test('Leaflet 公开 OGC 服务：天地图 WFS 与本地 OGC 批量调度', asy
   await expect(page.locator('#r-controls')).toContainText('批量 5/5', { timeout: 30_000 });
   await expectNoRuntimeErrors(page, 'leaflet-service-ogc-batch');
 });
+
+test('Leaflet 图层树与分级填色：面板可见且三档 fillColor 独立生效', async ({ page }) => {
+  await page.goto('/example.html?demo=leaflet-thematic-classify');
+  const panel = page.locator('.wgs-panel[data-panel="layers"]');
+  await expect(panel).toHaveAttribute('data-open', 'true');
+  await expect(panel.locator('.wgs-layer-row')).toHaveCount(3);
+
+  await expect.poll(() => page.locator('.leaflet-container svg path').evaluateAll(
+    (els) => els.slice(0, 3).map((el) => `${el.getAttribute('fill')}/${el.getAttribute('fill-opacity')}`),
+  )).toEqual(['#93c5fd/0.55', '#f59e0b/0.55', '#dc2626/0.55']);
+  await expectNoRuntimeErrors(page, 'leaflet-thematic-classify');
+});

@@ -20,6 +20,17 @@ const EXPRESSION_OPS = new Set([
   '>', '>=', '<', '<=', '==', '!=', 'all', 'any', '!',
 ]);
 
+/** 扁平样式字段：无需嵌套 fill/stroke/point 即可直接书写并参与表达式求值 */
+const FLAT_STYLE_FIELDS = [
+  'fillColor', 'fillOpacity', 'fillOutlineColor', 'fillPattern', 'fillGradient',
+  'lineColor', 'lineWidth', 'lineOpacity', 'lineDasharray', 'lineDash', 'lineCap', 'lineJoin', 'linePattern', 'lineGradient',
+  'circleRadius', 'circleColor', 'circleStrokeColor', 'circleStrokeWidth',
+  'iconImage', 'iconSize', 'textField', 'textColor', 'textSize', 'textFont', 'textHaloColor', 'textHaloWidth', 'textAnchor',
+  'heatmapWeight', 'heatmapIntensity', 'heatmapRadius', 'heatmapColor',
+  'fillExtrusionColor', 'fillExtrusionHeight', 'fillExtrusionBase', 'fillExtrusionOpacity',
+  'color', 'weight', 'radius',
+];
+
 function isExpression(node: unknown): node is StyleExpression<unknown> {
   return (
     Array.isArray(node) &&
@@ -233,6 +244,21 @@ export function normalizeStyle(input: LayerStyleSpec | SimpleStyleSpec): LayerSt
       iconImage: s.point.icon,
       iconSize: s.point.iconSize,
     };
+  }
+  // 扁平字段样式（如 { fillColor: ['case', ...], fillOpacity: 0.55 }）：
+  // 按字段推断 type 并完整保留，避免数据驱动表达式被兜底分支丢弃。
+  const flat = input as Record<string, unknown>;
+  if (FLAT_STYLE_FIELDS.some((key) => key in flat)) {
+    const type = flat.heatmapWeight !== undefined || flat.heatmapColor !== undefined || flat.heatmapRadius !== undefined
+      ? 'heatmap'
+      : flat.fillExtrusionHeight !== undefined || flat.fillExtrusionColor !== undefined
+        ? 'fill-extrusion'
+        : flat.fillColor !== undefined || flat.fillOpacity !== undefined || flat.fillOutlineColor !== undefined
+          ? 'fill'
+          : flat.lineColor !== undefined || flat.lineWidth !== undefined || flat.lineDasharray !== undefined || flat.lineDash !== undefined
+            ? 'line'
+            : 'circle';
+    return { type, ...flat } as unknown as LayerStyleSpec;
   }
   return { type: 'circle', opacity: s.opacity, visibility: s.visibility };
 }

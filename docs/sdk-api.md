@@ -635,7 +635,7 @@ createMapPage('#map-root', {
 | WKT 工具 | `transformWkt`、`getWktBounds`、`getWktPoints`、`getWktArea`、`getWktLength` | — |
 | 导出 | `exportImage`、`exportPdf`、`printMap`、`toGeoJSON`、`toWkt`、`toKml`、`getFeaturesInExtent`、`serializeState`、`restoreState` | — |
 | 样式 | `SimpleStyleSpec`、`LayerStyleSpec` 子集、表达式求值、OL 样式映射、命名图标精灵（`sprite://`）、线性/径向渐变填充、程序化与图片图案填充 | — |
-| 引擎划分 | 本页覆盖 `webgis-sdk/ol`（默认入口）与 OL 上的 `webgis-sdk/three` 扩展；三维 API 见 `docs/api/cesium.md` | Leaflet / MapLibre 尚未实现 |
+| 引擎划分 | 本页覆盖 `webgis-sdk/ol`（默认入口）与 OL 上的 `webgis-sdk/three` 扩展；Cesium 三维 API 见 `docs/api/cesium.md`，Leaflet 二维 API 见 `docs/api/leaflet.md` | MapLibre 尚未实现 |
 
 ---
 

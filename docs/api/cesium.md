@@ -1221,7 +1221,7 @@ map.removeEchartsLayer(overlay.id);
 
 ### 17.1 Three.js / deck.gl 透明叠加与相机同步
 
-按需安装 `three` 与 `@deck.gl/*`，在入口处引入一次扩展包，Cesium 引擎即获得与 OL 同名的扩展 API：
+按需安装 `three` 与 `@deck.gl/*`，在入口处引入一次扩展包，Cesium 引擎即获得三维扩展 API：
 
 ```ts
 import { createCesiumMapPage } from 'webgis-sdk/cesium';
@@ -1249,7 +1249,7 @@ await page.map.addScatterplotLayer([{ position: [116.397, 39.908] }], {
 
 ### 17.2 混合模式后处理着色器
 
-`layerBlend(id, mode)` 接受与 OL 一致的 16 种模式：`normal`、`multiply`、`screen`、`overlay`、`darken`、`lighten`、`color-dodge`、`color-burn`、`hard-light`、`soft-light`、`difference`、`exclusion`、`hue`、`saturation`、`color`、`luminosity`。
+`layerBlend(id, mode)` 接受 16 种 W3C Compositing and Blending Level 1 模式：`normal`、`multiply`、`screen`、`overlay`、`darken`、`lighten`、`color-dodge`、`color-burn`、`hard-light`、`soft-light`、`difference`、`exclusion`、`hue`、`saturation`、`color`、`luminosity`。
 
 ```ts
 map.layerBlend('blend-top', 'multiply'); // 启用后处理混合

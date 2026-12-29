@@ -1,4 +1,4 @@
-/** Cesium 3D 引擎扩展示例：与 OpenLayers 示例分类逐项对应，按需加载 webgis-sdk/cesium */
+/** Cesium 3D 引擎独立示例集：按需加载 webgis-sdk/cesium */
 
 import type { ExampleCategory, ExampleItem } from './catalog';
 import { MOCK_VIEWPORT_BODY } from './mock-viewport-body';
@@ -25,7 +25,7 @@ const btn = (text, fn) => { const b = document.createElement('button'); b.classN
 
 export const CESIUM_EXTRA_EXAMPLES: ExampleItem[] = [
 
-  // ---------- 三维场景与页面壳（对应 OL start） ----------
+  // ---------- 三维场景与页面壳 ----------
   C('cesium-page-blank', 'cesium-start', 'Cesium 零配置极简页面',
     'blank 预设只保留三维画布与统一底图切换器，不预置业务图层；通过 view 直接定位。',
     ['blank', '底图切换', '按需引入'],
@@ -39,7 +39,7 @@ console.log('零配置页面已就绪，左上角可切换天地图矢量 / 影�
     '默认不加载业务图层；填写右上角天地图 key 后，左上角下拉可切换在线底图。'),
 
   C('cesium-page-config', 'cesium-start', '工具条 / 主题 / 运行时更新 / 自定义工具',
-    '与 OL 同构的配置化页面壳：9 方位工具条、状态栏经纬度格式、明暗主题、updateConfig 与 registerTool。',
+    '配置化三维页面壳：9 方位工具条、状态栏经纬度格式、明暗主题、updateConfig 与 registerTool。',
     ['registerTool', 'updateConfig', '明暗主题'],
 `const { createCesiumMapPage } = await loadCesium();
 registerTool({
@@ -64,9 +64,9 @@ btn('工具条移到左侧', () => page.updateConfig({ toolbar: { position: 'lef
 console.log('Cesium 页面壳配置化能力就绪');`,
     '点击右上角「回到北京」自定义工具验证 registerTool；按钮可切换主题与工具条位置。'),
 
-  // ---------- 数据解析与上图（对应 OL data） ----------
+  // ---------- 数据解析与上图 ----------
   C('cesium-data-vector', 'cesium-data', 'GeoJSON 样式 Schema / CSV / 坐标数组 / TopoJSON',
-    '与 OL 一致的数据解析入口，样式规则函数与表达式映射为 Cesium Entity 样式。',
+    'Cesium 数据解析入口，样式规则函数与表达式映射为 Entity 样式。',
     ['GeoJSON', 'CSV', 'TopoJSON', '样式 Schema'],
 `const { createCesiumMapPage } = await loadCesium();
 const page = createCesiumMapPage('#map-root', {
@@ -181,9 +181,9 @@ btn('高亮 / 取消高亮', () => {
 });
 console.log('拾取与高亮就绪');`),
 
-  // ---------- 空间分析与专题图（对应 OL analysis） ----------
+  // ---------- 空间分析与专题图 ----------
   C('cesium-analysis-vector', 'cesium-analysis', '缓冲 / 布尔运算 / 空间查询 / 等值线',
-    '与 OL 复用同一套 Turf 核心算法：缓冲、并差交、圆选与多边形查询，并叠加规则栅格等值线。',
+    'Turf 核心算法驱动的缓冲、并差交、圆选与多边形查询，并叠加规则栅格等值线。',
     ['缓冲', '布尔运算', '空间查询', '等值线'],
 `const { createCesiumMapPage } = await loadCesium();
 const page = createCesiumMapPage('#map-root', {
@@ -305,9 +305,9 @@ btn('4490 影像瓦片', () => { const h = map.add4490Imagery('/mock-ogc/tiles/{
 console.log('3D Tiles 裁剪 / 压平 / 淹没与 atglobe 借鉴能力就绪');`,
     '默认加载本机郑州 3D Tiles（/local-3dtiles，可用 WEBGIS_LOCAL_3DTILES 覆盖），缺失时回退离线模拟盒体；验证 ENU 裁剪、压平与淹没。'),
 
-  // ---------- 三维图层与服务 / 图层操作（对应 OL layers） ----------
+  // ---------- 三维图层与服务 / 图层操作 ----------
   C('cesium-layer-ops', 'cesium-layers', '样式规则 / 过滤 / 锁定 / 图例 / 图层组与排序',
-    '与 OL 同构的图层树操作：样式规则、属性过滤、锁定、图例、分组、排序、级别限制与范围控制。',
+    '三维图层树操作：样式规则、属性过滤、锁定、图例、分组、排序、级别限制与范围控制。',
     ['样式规则', '图层过滤', '图层组', '图例'],
 `const { createCesiumMapPage } = await loadCesium();
 const page = createCesiumMapPage('#map-root', {
@@ -373,7 +373,7 @@ btn('查看原生对象', () => log({ viewer: Boolean(map.viewer), cesium: Boole
 info.textContent = '模拟 3D Tiles 与斜四边形 WKT 快视图已加载';
 console.log('Cesium 三维图层就绪');`),
 
-  // ---------- 地图编排（对应 OL composition） ----------
+  // ---------- 地图编排 ----------
   C('cesium-compare', 'cesium-composition', '影像卷帘 / 闪烁对比',
     'Cesium 原生 splitPosition 影像卷帘（可拖轴）与 blinkCompare 闪烁对比，明确说明仅影像层参与。',
     ['卷帘', '闪烁对比', 'splitPosition'],
@@ -400,7 +400,7 @@ console.log('卷帘与闪烁对比就绪');`,
     'Cesium 卷帘基于 scene.splitPosition，仅对影像层生效；3D Tiles 与 Entity 不参与左右分屏。'),
 
   C('cesium-layout', 'cesium-composition', '多窗格联动 / 差异高亮 / 画中画 / 放大镜 / 鹰眼',
-    '与 OL 对应的编排能力：多 Viewer 分屏同步、几何差异高亮、画中画、放大镜与全局鹰眼。',
+    '三维编排能力：多 Viewer 分屏同步、几何差异高亮、画中画、放大镜与全局鹰眼。',
     ['多窗格', '差异高亮', '画中画', '鹰眼'],
 `const { createCesiumMapPage } = await loadCesium();
 const page = createCesiumMapPage('#map-root', {
@@ -428,7 +428,7 @@ btn('清理编排图层', () => { panes?.remove(); inset?.remove(); mag?.remove(
 console.log('编排能力就绪（注意浏览器 WebGL 上下文数量限制）');`,
     '每个辅助视图使用独立 Cesium Viewer，受浏览器 WebGL 上下文上限约束，不宜一次性创建过多。'),
 
-  // ---------- 时序 · 视图 · 导出（对应 OL time-view） ----------
+  // ---------- 时序 · 视图 · 导出 ----------
   C('cesium-timeline', 'cesium-time-view', '时间轴 / 图层时间绑定 / 视口大数据时间轴',
     '简易时间轴与 viewer.clock 同步，图层按时间字段累积显隐；视口时间轴按相机范围检索 10 万条模拟数据。',
     ['createTimeline', 'setLayerTimeBinding', 'createViewportTimeline'],
@@ -463,7 +463,7 @@ btn('视口大数据时间轴', () => {
 });
 btn('销毁视口时间轴', () => { vTimeline?.destroy(); vTimeline = null; info.textContent = '已销毁'; });
 console.log('时间轴绑定与视口时间轴就绪');`,
-    '视口时间轴与 OL 共用同一核心组件，按 Cesium 相机视锥与地表交区域检索数据。'),
+    '视口时间轴按 Cesium 相机视锥与地表交区域检索数据。'),
 
   C('cesium-trajectory', 'cesium-time-view', '轨迹回放 / 移动要素 / 沿线动画',
     '时间轴插值移动 Entity、轨迹回放与相机沿路径漫游，全部由内置时间戳点集驱动。',
@@ -602,7 +602,7 @@ btn('导出 KML / WKT', () => {
 bar.appendChild(out);
 console.log('视图与导出能力就绪');`),
 
-  // ---------- OGC 与公开服务（对应 OL services） ----------
+  // ---------- OGC 与公开服务 ----------
   C('cesium-service-ogc', 'cesium-services', 'WMTS Capabilities / WFS-T / TMS / WCS / WPS / CSW / 批量服务',
     '基于本地模拟 OGC 端点完整跑通 Cesium 侧服务能力，含 WMTS 解析、事务、元数据与批量加载。',
     ['WMTS Capabilities', 'WFS-T', 'CSW / WPS', 'addServiceBatch'],
@@ -644,7 +644,7 @@ btn('批量服务加载', async () => {
 console.log('Cesium 本地模拟 OGC 服务就绪');`),
 
   C('cesium-service-public', 'cesium-services', '公开 WFS 真实数据 / TileJSON / OGC API Features',
-    '天地图公开 WFS（无需 key）与本地模拟 TileJSON / OGC API / 影像卷帘，与 OL 服务实测一一对应。',
+    '天地图公开 WFS（无需 key）与本地模拟 TileJSON / OGC API / 影像卷帘服务。',
     ['公开 WFS', 'TileJSON', 'OGC API Features'],
 `const { createCesiumMapPage } = await loadCesium();
 const page = createCesiumMapPage('#map-root', {
@@ -892,9 +892,9 @@ btn('清除要素高亮', () => {
 console.log('MVT / PMTiles 示例就绪');`,
     'MVT 采用 Canvas 栅格化输出，支持 Mapbox/MapLibre 表达式与旧式 stops；picking canvas 支持像素拾取与单要素独立样式，不做 3D 拉伸。'),
 
-  // ---------- 纹理与动效（对应 OL effects） ----------
+  // ---------- 纹理与动效 ----------
   C('cesium-effects-anim', 'cesium-effects', '流动线 / 脉冲 / 飞线 / 雷达 / 水波',
-    '与 OL 同名的五种基础动效在三维场景中一一对应，支持统一暂停 / 恢复。',
+    '流动线、脉冲点、飞线、雷达扫描与水波五种三维动效，支持统一暂停 / 恢复。',
     ['流动线', '脉冲点', '飞线', '雷达', '水波'],
 `const { createCesiumMapPage } = await loadCesium();
 const page = createCesiumMapPage('#map-root', {
@@ -940,7 +940,7 @@ for (const [key, label] of Object.entries(labels)) {
 }
 console.log('五种基础动效已启动');`),
 
-  // ---------- 交互与三维扩展（对应 OL extensions） ----------
+  // ---------- 交互与三维扩展 ----------
   C('cesium-interaction', 'cesium-extensions', '悬停提示 / 右键菜单 / 绘制 / 编辑吸附 / 量测',
     '悬停提示、右键菜单、交互绘制、顶点编辑与吸附、空间量测，以及仍不支持项说明。',
     ['悬停', '右键菜单', '绘制', '编辑吸附', '量测'],
@@ -1012,7 +1012,7 @@ btn('能力边界', () => {
 console.log('Cesium 交互、编辑吸附与能力边界示例就绪');`,
     '顶点编辑支持顶点/边吸附、Shift 平移与双击删点；selectMode 与 mix-blend-mode 不支持的原因见 API 文档。'),
 
-  // ---------- ECharts 三维联动（对应 OL echarts） ----------
+  // ---------- ECharts 三维联动 ----------
   C('cesium-echarts-scatter', 'cesium-echarts', 'ECharts · 三维涟漪散点（清洁能源装机）',
     '经纬度由 Cesium 世界坐标实时投影到三维画布，ECharts effectScatter 随相机旋转、缩放、倾斜同步。',
     ['ECharts', 'effectScatter', '三维贴地'],

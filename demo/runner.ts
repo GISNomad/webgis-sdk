@@ -112,9 +112,10 @@ function createPage(config: Record<string, unknown> = {}): MapPage {
     // 壳页面由 layerSwitch 创建可切换底图，其余示例直接加载默认底图
     basemap: isShellDemo ? { id: 'none', switcher: false, options: [] } : buildBasemap(key),
     layers: [],
-    panels: isShellDemo
-      ? { layers: { position: 'right', opened: false }, layerTreeDraggable: true }
-      : { layers: false },
+    panels: {
+      layers: { position: 'right', opened: true, width: 240 },
+      ...(isShellDemo ? { layerTreeDraggable: true } : {}),
+    },
     popup: isShellDemo ? { enabled: true, maxWidth: 300, titleField: 'name' } : { enabled: false },
     toolbar: {
       position: 'top-right',

@@ -451,8 +451,15 @@ export class LeafletLayerManager {
       return;
     }
     rec.geojson?.eachLayer((child) => {
-      const path = child as unknown as { setStyle?: (s: L.PathOptions) => unknown; options?: L.PathOptions };
-      path.setStyle?.({ opacity: rec.opacity, fillOpacity: rec.opacity * 0.6 });
+      const path = child as unknown as { setStyle?: (s: L.PathOptions) => unknown; options?: L.PathOptions & Record<string, unknown> };
+      const opts = path.options;
+      if (!opts) return;
+      // 以首次挂载时的样式透明度为基准等比缩放，避免覆盖要素自定义 fillOpacity 或重复乘算
+      const baseOpacity = typeof opts.__wgsBaseOpacity === 'number' ? opts.__wgsBaseOpacity : (opts.opacity ?? 1);
+      const baseFillOpacity = typeof opts.__wgsBaseFillOpacity === 'number' ? opts.__wgsBaseFillOpacity : (opts.fillOpacity ?? 0.6);
+      opts.__wgsBaseOpacity = baseOpacity;
+      opts.__wgsBaseFillOpacity = baseFillOpacity;
+      path.setStyle?.({ opacity: baseOpacity * rec.opacity, fillOpacity: baseFillOpacity * rec.opacity });
     });
   }
 

@@ -14,7 +14,7 @@ describe('示例中心与文档引擎注册', () => {
     expect(ENGINE_OPTIONS.map((e) => e.id)).toContain('leaflet');
   });
 
-  it('Leaflet 独立示例分类与 OpenLayers 对齐（不含不支持的 ECharts 分类）', () => {
+  it('Leaflet 独立示例分类与数量完整（不含不支持的 ECharts 分类）', () => {
     const cats = CATEGORIES_BY_ENGINE.leaflet;
     expect(cats.length).toBe(9);
     expect(cats.every((c) => c.engine === 'leaflet')).toBe(true);

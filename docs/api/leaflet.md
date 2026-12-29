@@ -548,7 +548,7 @@ DOM 图层通过 pane 的 `style.mixBlendMode` 支持 16 种 W3C Compositing and
 
 ### 12.6 测试覆盖
 
-单元测试：`tests/leaflet-engine.test.ts`（工具、能力矩阵、图层、视图、事件、绘制与分析）、`tests/leaflet-catalog.test.ts`（示例中心与文档注册，校验与 OL 同为 53 项）。端到端：`e2e/leaflet-engine.spec.ts` 覆盖全部 53 个 Leaflet 示例默认运行、页面壳层级、矢量表达式、属性过滤与混合模式、弹窗提示、绘制实时过程、公开 WFS 卷帘、高 DPI 导出、空间分析等闭环。
+单元测试：`tests/leaflet-engine.test.ts`（工具、能力矩阵、图层、视图、事件、绘制与分析）、`tests/leaflet-catalog.test.ts`（示例中心与文档注册，校验 9 类 53 项完整注册）。端到端：`e2e/leaflet-engine.spec.ts` 覆盖全部 53 个 Leaflet 示例默认运行、页面壳层级与图层树、矢量表达式、属性过滤与混合模式、弹窗提示、绘制实时过程、公开 WFS 卷帘、高 DPI 导出、空间分析等闭环。
 
 ---
 
@@ -574,7 +574,7 @@ const buf = page.map.buffer('POINT(116.397 39.908)', 500);
 
 ## 15. Demo 入口与示例清单
 
-示例中心选择「Leaflet 2D 引擎」，共 53 项（与 OL 示例数量一致），按页面壳、数据、分析、图层、编排、视图导出、服务、效果与扩展 9 类组织，运行页通过 `loadLeaflet()` 按需加载引擎分包：
+示例中心选择「Leaflet 2D 引擎」，共 53 项，按页面壳、数据、分析、图层、编排、视图导出、服务、效果与扩展 9 类组织，运行页通过 `loadLeaflet()` 按需加载引擎分包：
 
 | 分类 | 示例 ID |
 |---|---|
