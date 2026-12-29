@@ -48,9 +48,26 @@ export function installMockOgc(): void {
     const url = typeof input === 'string'
       ? input
       : input instanceof Request ? input.url : input.toString();
-    if (!url.startsWith('/mock-ogc/wfs')) return nativeFetch(input, init);
-
     const parsed = new URL(url, window.location.origin);
+    const path = parsed.pathname;
+
+    // OGC API Features：/mock-ogc/ogc/<collection>/items 或 /collections/<collection>/items
+    if (path.startsWith('/mock-ogc/ogc/') && path.endsWith('/items')) {
+      const payload = {
+        type: 'FeatureCollection',
+        features: MOCK_FEATURES.slice(0, 6).map((f) => ({
+          ...f,
+          properties: { name: f.properties?.name, pop: Number(f.properties?.value) },
+        })),
+      };
+      return Promise.resolve(new Response(JSON.stringify(payload), {
+        status: 200,
+        headers: { 'Content-Type': 'application/geo+json' },
+      }));
+    }
+
+    if (!path.startsWith('/mock-ogc/wfs')) return nativeFetch(input, init);
+
     if (init?.method === 'POST') {
       const body = typeof init.body === 'string' ? init.body : '';
       const inserted = (body.match(/<(?:wfs:)?Insert(?:\s[^>]*)?>/g) ?? []).length;

@@ -1,0 +1,32 @@
+/**
+ * Leaflet 二维引擎样式
+ * 引入官方 leaflet.css 并约束画布铺满页面壳容器。
+ */
+
+@import 'leaflet/dist/leaflet.css';
+
+.wgs-map .leaflet-container {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  font-family: inherit;
+  background: #f1f5f9;
+}
+
+.wgs-page[data-theme='dark'] .wgs-map .leaflet-container {
+  background: #0f172a;
+}
+
+/* 地图 pane 与自定义 pane 铺满视口：Leaflet 默认 pane 尺寸为 0，
+ * clip-path 百分比会按 0×0 计算导致卷帘失效；先给 map-pane 尺寸，子 pane 的 100% 才有效 */
+.wgs-map .leaflet-map-pane,
+.wgs-map .leaflet-pane[class*='wgs-pane-'] {
+  width: 100%;
+  height: 100%;
+}
+
+/* 卷帘裁剪容器：两个图层堆叠时的上层裁剪区 */
+.wgs-leaflet-swipe-clip {
+  clip-path: inset(0 0 0 var(--wgs-swipe-position, 50%));
+}

@@ -358,10 +358,14 @@ export class OlEffectsController implements EffectController {
         const zIndex = layer.getZIndex();
         container.style.zIndex = zIndex === undefined ? '' : String(zIndex);
         if (ctx) {
-          ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
-          ctx.clearRect(0, 0, size[0], size[1]);
           const entry = this.entries.get(id);
-          if (entry && !entry.paused && draw) draw(ctx, frame, nowMs());
+          // 暂停时冻结最后一帧：不清空、不重绘，避免 pause 之后 OL 追加的 map.render()
+          // 把画布擦成空白或产生额外一帧像素变化。
+          if (entry && !entry.paused) {
+            ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
+            ctx.clearRect(0, 0, size[0], size[1]);
+            if (draw) draw(ctx, frame, nowMs());
+          }
         }
         return container;
       },

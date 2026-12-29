@@ -53,12 +53,16 @@ export const CATEGORIES: ExampleCategory[] = [
   { id: 'cesium-effects', engine: 'cesium', name: '纹理与动效', icon: '效', desc: '飞线、脉冲、雷达、流动线、水波、图案填充与精灵动画' },
   extraCat('cesium-extensions'),
   { id: 'cesium-echarts', engine: 'cesium', name: 'ECharts 三维联动', icon: '图', desc: '经纬度实时投影到三维地球画布：涟漪散点、流向线与三维柱图随相机同步' },
-  // Leaflet 2D 引擎
+  // Leaflet 2D 引擎（与 OpenLayers 分类逐项对应，不含不支持的 ECharts 分类）
   extraCat('leaflet-start'),
   extraCat('leaflet-data'),
-  extraCat('leaflet-services'),
+  extraCat('leaflet-analysis'),
   extraCat('leaflet-layers'),
-  extraCat('leaflet-interaction'),
+  extraCat('leaflet-composition'),
+  extraCat('leaflet-time-view'),
+  extraCat('leaflet-services'),
+  extraCat('leaflet-effects'),
+  extraCat('leaflet-extensions'),
 ];
 
 export const CATEGORIES_BY_ENGINE: Record<string, ExampleCategory[]> = {

@@ -9,7 +9,7 @@ WebGIS 前端 SDK 能力 API（规格 + TypeScript 契约 + OpenLayers / Cesium 
 - 在线制图出图：`createMapComposer`（参考 ol-ext PrintDialog 的幅面/比例尺/图例/指北针/经纬网/水印，实时预览与 PNG/JPEG/PDF 导出，示例 `example.html?demo=map-composer`）
 - OL 2D 剩余能力：网格统计 `addGridStat` / 六边形聚合 `addHexbin` / 等值线与等值面 `addIsoline`、命名图标精灵（`sprite://`）、渐变与图案填充、页面壳 `ui.slots` / `ui.cssVars` / `ui.customCss` 自定义插槽
 - 地形高程分析 D14–D18：`lineOfSight` / `profile` / `floodSimulate` / `slopeAspect` / `skyline`，业务通过 `setElevationProvider` 注入 DEM（示例 `example.html?demo=terrain-analysis`）
-- 当前范围：OL 引擎全量能力完成；Cesium 三维引擎已实现（按需入口 `webgis-sdk/cesium`，支持 3D Tiles / I3S / 地形、三维通视、可视域、挖填方与三维动效）；Leaflet 2D 引擎已实现第一批（按需入口 `webgis-sdk/leaflet`，复用统一页面壳与核心算法，含瓦片/矢量图层、交互、卷帘与高 DPI 出图）；MapLibre 预留同构扩展位
+- 当前范围：OL 引擎全量能力完成；Cesium 三维引擎已实现（按需入口 `webgis-sdk/cesium`，支持 3D Tiles / I3S / 地形、三维通视、可视域、挖填方与三维动效）；Leaflet 2D 引擎已实现并按 OL 分类对齐 53 项独立示例与完整 API 文档（按需入口 `webgis-sdk/leaflet`，复用统一页面壳与核心算法，含瓦片/矢量/公开 OGC 服务复现、绘制实时过程、图层操作、真实裁剪卷帘与高 DPI 出图）；MapLibre 预留同构扩展位
 - 按需引用：`three` / `@deck.gl/*` / `cesium` / `leaflet` / `echarts` 均为 optional peerDependency，纯 OL 用户不会安装到这些包；`shpjs`、`ol-mapbox-style`、`pmtiles` 由 OL 入口动态 import 拆包；ECharts 联动仅在调用 `addEchartsLayer` 时按需加载
 
 ```bash
@@ -18,7 +18,7 @@ npm run dev      # 启动示例中心：http://127.0.0.1:5173
 npm run build    # 类型检查 + 示例中心构建 + 库产物构建
 npm run build:lib    # 仅构建库产物（dist-lib/）
 npm run build:demo   # 仅构建示例中心（dist/）
-npm test         # 契约与能力测试矩阵（Vitest，440 项）
+npm test         # 契约与能力测试矩阵（Vitest，445 项）
 npm run test:e2e # 浏览器端到端回归（Playwright，首次需 npx playwright install chromium）
 ```
 
@@ -69,7 +69,7 @@ const png: Blob = await map.exportImage({ autoDownload: false });
 | `webgis-sdk/core` | 零引擎依赖契约、样式解析、地形/专题图纯算法、页面壳 | 无 |
 | `webgis-sdk/three` | `ThreeGeoExtension` / `DeckLayerExtension` 与点云解析；导入即自动注册到引擎 | `npm i three @deck.gl/core @deck.gl/layers @deck.gl/geo-layers @deck.gl/aggregation-layers` |
 | `webgis-sdk/cesium` | Cesium 三维引擎，返回与 `createMapPage` 同构的 `MapPage`，复用页面壳/工具条/图层树；含三维通视、可视域、挖填方、3D Tiles 裁剪面与三维动效 | `npm i cesium` |
-| `webgis-sdk/leaflet` | Leaflet 2D 引擎，返回与 `createMapPage` 同构的 `MapPage`；独立 pane 图层排序、瓦片/矢量、交互量测绘制、卷帘与高 DPI 出图 | `npm i leaflet` |
+| `webgis-sdk/leaflet` | Leaflet 2D 引擎，返回与 `createMapPage` 同构的 `MapPage`；独立 pane 图层排序、瓦片/矢量、公开 OGC 服务（WFS/WMTS/WMS/OGC API/CSW/WPS）、交互量测与实时绘制、真实裁剪卷帘与高 DPI 出图 | `npm i leaflet` |
 
 `three`、`@deck.gl/*`、`cesium`、`leaflet`、`echarts` 均声明为 **optional peerDependency**，仅装 `webgis-sdk` 时不会进入宿主 `node_modules`；使用三维扩展时先 `import 'webgis-sdk/three'` 注册，再调用 `page.map.initThreeScene` 等 API。ECharts 联动安装 `npm i echarts` 后调用 `await page.map.addEchartsLayer(option)` 即可（2D 用法见 `docs/sdk-api.md` 第 15.8 节，三维用法见 `docs/api/cesium.md` 第 15.6 节）。
 
@@ -107,11 +107,11 @@ const png = await page.map.exportImage({ scale: 2, autoDownload: false });
 const ctrl = page.map.swipeCompare('base-a', 'base-b', { position: 50 });
 ```
 
-`page.map.map`（或 `createLeafletEngine(...).map`）暴露原生 `L.Map`；`LEAFLET_CAPABILITY_MATRIX` 列出当前实现边界，未实现方法统一抛 `CAPABILITY_UNSUPPORTED`。示例：`example.html?demo=leaflet-page-shell`、`example.html?demo=leaflet-compare`。
+`page.map.map`（或 `createLeafletEngine(...).map`）暴露原生 `L.Map`；`LEAFLET_CAPABILITY_MATRIX` 列出当前实现边界，未实现方法统一抛 `CAPABILITY_UNSUPPORTED`。示例：`example.html?demo=leaflet-page-shell`、`example.html?demo=leaflet-compare`、`example.html?demo=leaflet-draw-marker`。
 
 ## 持续集成
 
-`.github/workflows/ci.yml` 在 push / PR 时依次执行类型检查、440 项单元与契约测试、示例中心与库构建、88 项 Playwright Chromium 端到端回归，并上传 E2E 报告。本地若使用系统浏览器，可设置 `PLAYWRIGHT_CHANNEL=msedge`（或 `chrome`）。
+`.github/workflows/ci.yml` 在 push / PR 时依次执行类型检查、445 项单元与契约测试、示例中心与库构建、141 项 Playwright Chromium 端到端回归，并上传 E2E 报告。本地若使用系统浏览器，可设置 `PLAYWRIGHT_CHANNEL=msedge`（或 `chrome`）。
 
 ## 示例中心与配置
 

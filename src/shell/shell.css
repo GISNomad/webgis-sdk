@@ -26,7 +26,8 @@
   background: #111827;
 }
 
-.wgs-map { position: absolute; inset: 0; }
+/* 引擎画布独立层叠上下文：避免 Leaflet pane(200~1000) / Cesium widget 等内部高 z-index 覆盖页面壳工具条与状态栏 */
+.wgs-map { position: absolute; inset: 0; z-index: 0; isolation: isolate; }
 
 .wgs-basemap-switch {
   position: absolute;
