@@ -102,6 +102,8 @@ test('Leaflet 交互：要素点击弹窗与悬停提示', async ({ page }) => {
   await page.locator('.leaflet-interactive').first().click();
   await expect(page.locator('.leaflet-popup')).toHaveCount(1);
   await expect(page.locator('.leaflet-popup')).toContainText('天安门');
+  await expect(page.locator('.leaflet-popup')).toHaveCSS('opacity', '1');
+  await expect(page.locator('.leaflet-popup')).toHaveCSS('visibility', 'visible');
   await expect(page.locator('#r-log-list')).toContainText('featureclick');
   await expectNoRuntimeErrors(page, 'leaflet-interaction');
 });
@@ -344,6 +346,8 @@ test('Leaflet 弹窗与测角：地标弹窗、实时角度草图与最终夹角
   await page.goto('/example.html?demo=leaflet-popup-measure');
   await page.locator('.leaflet-interactive').first().click();
   await expect(page.locator('.leaflet-popup-content').last()).toContainText('天安门');
+  await expect(page.locator('.leaflet-popup').last()).toHaveCSS('opacity', '1');
+  await expect(page.locator('.leaflet-popup').last()).toHaveCSS('visibility', 'visible');
 
   await page.getByRole('button', { name: '量测方位角' }).click();
   const box = (await page.locator('.leaflet-container').boundingBox())!;

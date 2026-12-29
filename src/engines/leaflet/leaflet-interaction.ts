@@ -92,16 +92,25 @@ export class LeafletInteractionController {
   // ---------- 弹窗 ----------
   addPopup(lngLat: LngLat, html: string, opts: PopupOptions = {}): PopupHandle {
     this.popup?.remove();
-    const popup = L.popup({
+    const popupOptions: L.PopupOptions = {
       maxWidth: opts.maxWidth ?? 300,
       closeButton: true,
       autoPan: true,
-      className: opts.className,
-      offset: opts.offset ? L.point(opts.offset[0], opts.offset[1]) : undefined,
-    }).setLatLng(toLatLng(lngLat)).setContent(html);
+    };
+    // 仅在显式配置时写入，避免 undefined 覆盖 Leaflet 默认 offset / className
+    if (opts.className) popupOptions.className = opts.className;
+    if (opts.offset) popupOptions.offset = L.point(opts.offset[0], opts.offset[1]);
+    const popup = L.popup(popupOptions).setLatLng(toLatLng(lngLat)).setContent(html);
     popup.on('remove', () => this.deps.bus.emit('popupclose', { lngLat }));
     let mounted = false;
-    try { popup.openOn(this.deps.map); mounted = true; } catch { /* 无完整 DOM 布局的测试环境忽略弹窗挂载 */ }
+    try {
+      popup.openOn(this.deps.map);
+      mounted = true;
+    } catch (err) {
+      // 无完整 DOM 布局的测试环境忽略弹窗挂载，但必须移除半初始化的隐藏节点
+      popup.remove();
+      console.warn('[wgs] addPopup 挂载失败', err);
+    }
     this.popup = popup;
     return {
       id: `popup-${++this.seq}`,
