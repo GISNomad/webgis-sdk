@@ -87,9 +87,12 @@ async function parseVectorData(
         url.searchParams.set(wfsVersion === '1.1.0' ? 'maxFeatures' : 'count', String(params.count ?? params.maxFeatures));
       }
       if (params.bbox) {
-        const bbox = Array.isArray(params.bbox) ? params.bbox.join(',') : String(params.bbox);
-        // WFS 2.0 bbox 可带第 5 段 CRS，例如 116,39,117,40,EPSG:4326
-        url.searchParams.set('bbox', bbox);
+        const parts = (Array.isArray(params.bbox) ? params.bbox : String(params.bbox).split(','))
+          .map((v) => String(v).trim());
+        // WFS 1.1.0 对 EPSG:4326 使用 lat,lon 轴序；WFS 2.0 bbox 可带第 5 段 CRS
+        const swap = wfsVersion.startsWith('1.1') && parts.length >= 4 && !/3857/i.test(parts[4] ?? '');
+        const ordered = swap ? [parts[1], parts[0], parts[3], parts[2], ...parts.slice(4)] : parts;
+        url.searchParams.set('bbox', ordered.join(','));
       }
       if (params.srsName) url.searchParams.set('srsName', String(params.srsName));
       const resp = await fetchImpl(url.toString(), { headers: params.headers as HeadersInit | undefined });

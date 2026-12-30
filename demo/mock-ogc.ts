@@ -25,19 +25,20 @@ function mercatorToLonLat(x: number, y: number): [number, number] {
   return [lng, lat];
 }
 
-function parseBbox(raw: string): [number, number, number, number] | null {
+function parseBbox(raw: string, version: string | null): [number, number, number, number] | null {
   const tokens = raw.split(',');
   const parts = tokens.slice(0, 4).map(Number);
   if (parts.length < 4 || parts.some((n) => !Number.isFinite(n))) return null;
-  const srs = tokens[4] ?? 'EPSG:3857';
-  if (srs === 'EPSG:3857') {
+  const srs = (tokens[4] ?? 'EPSG:4326').toLowerCase();
+  if (srs.includes('3857')) {
     const sw = mercatorToLonLat(parts[0], parts[1]);
     const ne = mercatorToLonLat(parts[2], parts[3]);
     return [sw[0], sw[1], ne[0], ne[1]];
   }
-  if (srs === 'EPSG:4326') {
-    // WFS 1.1.0+ 轴序为 lat,lon
-    return [parts[1], parts[0], parts[3], parts[2]];
+  if (srs.includes('4326') || srs.includes('crs:84')) {
+    // WFS 1.1.0 的 EPSG:4326 轴序为 lat,lon；WFS 2.0.0 与 SDK getBounds() 为 lon,lat
+    return version?.startsWith('1.1') ? [parts[1], parts[0], parts[3], parts[2]]
+      : [parts[0], parts[1], parts[2], parts[3]];
   }
   return null;
 }
@@ -84,7 +85,7 @@ export function installMockOgc(): void {
     }
 
     const bbox = parsed.searchParams.get('bbox');
-    const bounds = bbox ? parseBbox(bbox) : null;
+    const bounds = bbox ? parseBbox(bbox, parsed.searchParams.get('version')) : null;
     const features = bounds
       ? MOCK_FEATURES.filter((f) => {
           const coord = f.geometry?.coordinates as [number, number] | undefined;

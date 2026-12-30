@@ -148,7 +148,11 @@ export function wmtsTileTemplate(
   const format = opts.format ?? layer.formats[0] ?? 'image/png';
   const rest = layer.tileUrlTemplates?.[0];
   if (rest) {
-    return rest
+    // EOX 等服务的 Capabilities 使用 https 发布，但 ResourceURL 仍写 http，
+    // 浏览器直连会触发 307 跳转导致瓦片长期空白；同域升级为 https 避免跳转
+    const upgraded = /^http:\/\//i.test(rest) && /^https:\/\//i.test(cap.url)
+      ? rest.replace(/^http:\/\//i, 'https://') : rest;
+    return upgraded
       .replace(/\{layer\}/gi, layerId)
       .replace(/\{style\}/gi, style)
       .replace(/\{TileMatrixSet\}/gi, matrixSet)

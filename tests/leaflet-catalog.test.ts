@@ -28,7 +28,7 @@ describe('示例中心与文档引擎注册', () => {
 
   it('Leaflet 示例自包含且按需加载引擎', () => {
     const items = EXAMPLES.filter((e) => e.engine === 'leaflet');
-    expect(items.length).toBe(57);
+    expect(items.length).toBe(65);
     expect(new Set(items.map((e) => e.id)).size).toBe(items.length);
     for (const item of items) {
       expect(item.source).toContain('loadLeaflet()');
@@ -49,5 +49,11 @@ describe('示例中心与文档引擎注册', () => {
     expect(items.map((e) => e.id)).toContain('leaflet-echarts-scatter');
     expect(items.map((e) => e.id)).toContain('leaflet-echarts-lines');
     expect(items.map((e) => e.id)).toContain('leaflet-echarts-custom');
+    expect(items.map((e) => e.id)).toEqual(expect.arrayContaining([
+      'leaflet-service-mvt-pmtiles', 'leaflet-service-wcs-coverages',
+      'leaflet-thematic-suite', 'leaflet-edit-snap',
+      'leaflet-composition-suite', 'leaflet-timeline-suite',
+      'leaflet-effects-suite', 'leaflet-view-location',
+    ]));
   });
 });

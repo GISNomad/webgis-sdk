@@ -290,8 +290,13 @@ page.map.addGeoJSON(data, { id: 'spots', name: '样点', style });
 | `getWmtsCapabilities(url, opts?)` / `addWmtsFromCapabilities(url, layer, opts?)` | 解析 WMTS 1.0.0 Capabilities XML，自动选择 REST `ResourceURL` 或 KVP 模板并上图 |
 | `addOgcApiTiles(url, opts?)` / `addOgcApiMaps(url, opts?)` | 自动发现 `${url}/tiles` 与 `${url}/maps` 元数据，分别加载 XYZ 瓦片与 Render 图像 |
 | `addCsw(url, query, opts?)` / `addWps(url, processId, opts?)` | CSW 2.0.2 目录检索与 WPS 1.0.0 Execute，返回契约句柄 |
+| `wfsTransaction(layerId, changes)` | WFS-T `Insert / Update / Delete` XML 事务写入，返回 `WfsTransactionResult` |
+| `addMvt(url, style, opts?)` / `addPmtiles(url, opts?)` | MVT / PMTiles 矢量瓦片 Canvas 栅格化；复用 `shared/mvt-style.ts` 的 MapLibre Style 表达式求值，`opts.layers` 白名单、`opts.styleUrl` 或 `opts.style` 指定样式，PMTiles 亦支持栅格瓦片转 Blob 图片；返回 `refreshStyle()` / `getState()` |
+| `addWcs(url, coverage, opts?)` / `addOgcApiCoverages(url, coverage, opts?)` | WCS GetCoverage（GeoTIFF 首波段灰度 Canvas 渲染或 PNG/JPEG imageOverlay）与 OGC API Coverages rangeset |
+| `addShapefile(zip, opts?)` / `addWkb(buffer, opts?)` | 动态加载 `shpjs` 解析 Shapefile zip；WKB 二进制解析；按 `params.crs` / `srsName` 自动归算到 EPSG:4326 |
+| `addCustomSource(sourceDef, opts?)` | 自定义数据源路由 |
 | `addServiceBatch(list, opts?)` | 按 `concurrency` 并发调度多项服务，返回 `succeeded / failed / total` |
-| `addLayer(def)` | 按 `LayerDef.type` 统一路由，支持上述全部服务与 `ogc-api-tiles` / `ogc-api-maps` 模板 |
+| `addLayer(def)` | 按 `LayerDef.type` 统一路由，支持上述全部服务与 `ogc-api-tiles` / `ogc-api-maps` / `mvt` / `pmtiles` / `wcs` / `ogc-api-coverages` |
 | `getServiceStatus(id)` | 返回 `'idle' \| 'loading' \| 'loaded' \| 'error'` |
 | `refreshLayer(id)` | 触发瓦片 `redraw()` 或矢量重建，并发 `layer:refresh` |
 
@@ -301,7 +306,7 @@ page.map.addGeoJSON(data, { id: 'spots', name: '样点', style });
 |---|---|
 | `getLayer(id)` / `getAllLayers()` / `getLayerTree()` | 查询图层记录与分组层级树 |
 | `setLayerVisible(id, visible)` / `setLayerOpacity(id, opacity)` | 显隐与透明度（0–1） |
-| `setLayerStyle(id, style)` / `setLayerFilter(id, filter)` | 样式规则或表达式；过滤接受函数或 `LayerFilterExpr`，过滤后重建 `L.geoJSON` |
+| `setLayerStyle(id, style)` / `setStyleByRule(id, ruleFn)` / `setLayerFilter(id, filter)` | 样式规则或表达式、`StyleRuleFn` 按要素动态求值；过滤接受函数或 `LayerFilterExpr`，过滤后重建 `L.geoJSON` |
 | `setLayerZIndex(id, z)` / `sortLayers(order)` | 调整独立 pane 的 `z-index` 与排序 |
 | `moveLayerUp` / `moveLayerDown` / `moveLayerToTop` / `moveLayerToBottom` | 单图层顺序操作 |
 | `setLayerMinMaxZoom(id, min, max)` / `setLayerExtent(id, bounds)` | 缩放区间与范围限制；`minZoom/maxZoom` 对瓦片与矢量图层均生效，随 `zoomend` 自动挂载/卸载 |
@@ -368,7 +373,61 @@ page.map.addGeoJSON(data, { id: 'spots', name: '样点', style });
 
 ### 5.9 能力探测
 
-`getCapabilities()` 返回 `LEAFLET_CAPABILITY_MATRIX`；`getCapabilityEntry(key)` 查询单项说明。未实现方法统一抛 `CAPABILITY_UNSUPPORTED`。
+`getCapabilities()` 返回 `LEAFLET_CAPABILITY_MATRIX`；`getCapabilityEntry(key)` 查询单项说明。仅 `rotateView` / `resetRotation`（Leaflet 固定正北）与 `add3dTiles` / `addI3s` / `addTerrain`（三维引擎专属）抛出 `CAPABILITY_UNSUPPORTED`。
+
+### 5.10 要素编辑与吸附
+
+| API | 说明 |
+|---|---|
+| `editFeature(id, opts?)` | 在独立 `wgs-edit-pane`（`z-index: 710`）拖拽顶点、整体平移、双击删点；`onGeometryChange` / `onComplete` 回调，`commit()` 经 `commitFeature()` 写回源图层，`cancel()` 还原 |
+| `snapToFeature(opts?)` | 对矢量目标启用像素容差内的顶点与边吸附（`type: 'vertex,edge'`、`pixelTolerance`）；返回 `enable()` / `disable()` / `enabled()` / `remove()` |
+
+### 5.11 专题图与大数据瓦片
+
+| API | 说明 |
+|---|---|
+| `addHeatmap(points, opts?)` / `addCluster(points, opts?)` | 热力与点聚合，纯计算复用 `shared/thematic-core.ts` |
+| `addChoropleth(geojson, valueField, opts?)` | 分级填色，图例 `shape` 为 `'fill'` / `'circle'` |
+| `addGridStat(bounds, cellSize, data, opts?)` / `addHexbin(points, opts?)` | 网格统计与六边形聚合 |
+| `addIsoline(gridData, opts?)` | 等值线，`opts.lineColor` / `opts.lineWidth` 控制样式 |
+| `addMvt(url, style, opts?)` / `addPmtiles(url, opts?)` | 见 §5.2；MVT / MapLibre Style 表达式与 PMTiles 栅格瓦片统一 Canvas 栅格化 |
+
+### 5.12 时间轴与时空
+
+| API | 说明 |
+|---|---|
+| `createTimeline(opts?)` / `getTimeline()` / `setTimeline(tl)` | 创建虚拟时钟与底部播放控件（播放/暂停/滑杆/时间标签），支持帧数组与时间绑定 |
+| `setLayerTimeBinding(id, binding)` / `bindTimelineToLayers(ids)` | 图层按时间显隐；时间轴句柄上的 `bindTimelineToLayers` 返回解绑函数 |
+| `addTimeSeriesService(config)` / `addMovingFeature(track, opts?)` | 时序服务与移动要素 |
+| `addTrajectoryPlayback(track, opts?)` | 按时间戳连续插值移动，轨迹线可选 `showTrackLine`，返回 `MovingFeatureHandle` |
+| `exportTimelineFrames(opts?)` | 逐帧导出为 `Blob[]` |
+
+### 5.13 视图历史、锁定、漫游与定位
+
+| API | 说明 |
+|---|---|
+| `viewHistory()` | `back()` / `forward()` / `canBack()` / `canForward()` / `getHistory()`，栈上限 50 |
+| `lockView(opts?)` / `unlockView()` | 禁用 dragging / keyboard / scrollWheelZoom / doubleClickZoom / touchZoom / boxZoom |
+| `animateAlong(path, opts?)` | 16ms 插值沿路径平滑漫游，`duration` / `onEnd` |
+| `showLocation(lng, lat, opts?)` / `setLocateStyle(style)` | 独立 `wgs-locate-pane`（`z-index: 720`）定位点与脉冲样式 |
+| `getCurrentPosition(opts?)` / `trackLocation(opts?)` / `stopTracking()` / `followLocation(enabled, opts?)` | 浏览器定位、持续追踪与跟随 |
+| `addressToCoord(address, opts?)` / `coordToAddress(lng, lat, opts?)` | 地理编码与逆地理编码，默认 Nominatim 兼容服务，可注入 `provider` 离线运行 |
+
+### 5.14 地图编排与响应式
+
+| API | 说明 |
+|---|---|
+| `overviewMap(opts?)` | 鹰眼（轻量 `L.Map` 克隆主图底图与瓦片定义），返回可 `destroy()` 的控件 |
+| `insetMap(bounds, opts?)` / `magnifier(lng, lat, factor, opts?)` | 画中画与跟随光标的放大镜 |
+| `multiPaneLayout(config)` / `syncMaps(maps, opts?)` | 多窗格布局与视图同步 |
+| `differenceHighlight(geoA, geoB, opts?)` | 复用 `analyzeGeometryOp('difference', ...)` 高亮 A − B 差集，`result` 返回 GeoJSON |
+| `responsiveLayout()` | 基于 `ResizeObserver` 的容器响应式重排 |
+
+### 5.15 纹理贴图与动效
+
+统一由 `EffectHandle` 管理生命周期，所有句柄支持 `stop()`，引擎提供 `pauseEffect(id)` / `resumeEffect(id)`：
+
+`addImageOverlay` · `addPatternFill` · `addWktImage`（`WktImageHandle`）· `addWktImageTrack` · `addMarkerIcon` · `addSpriteAnimation` · `addVideoOverlay` · `addFlowLine` · `addPulsePoint` · `addFlyLine` · `addRadarScan` · `addWaterWave`。
 
 ---
 
@@ -472,23 +531,26 @@ ctrl.stop(); // 或 page.map.stopSwipe()
 
 完整矩阵见源码 `LEAFLET_CAPABILITY_MATRIX`，同时通过 `engine.getCapabilities()` 暴露。
 
+矩阵共 31 项，除 3 项引擎模型限制外全部为 `supported: true`；`getCapabilities()` 可在运行时查询。
+
 | 类别 | 已实现 | 未实现（调用抛 `CAPABILITY_UNSUPPORTED`） |
 |---|---|---|
 | 页面壳 | `createLeafletMapPage`、`updateConfig`、`registerTool`、`destroy`、9 方位工具条、鼠标经纬度、比例尺、图层面板、明暗主题、预设、自定义插槽 | — |
-| 数据上图 | `addGeoJSON`、`addWkt`、`addKml`、`addGpx`、`addCsvWithCoords`、`addCoordList`、`addTopoJSON`、`addVectorFeatures`、`removeFeature`、`clearData`、`addLabel` | `addShapefile`、`addWkb` |
-| 服务 | `addWms`、`addWmts`、`addWmtsFromCapabilities`、`getWmtsCapabilities`、`addXyz`、`addTms`、`addArcgisRest`、`addTileJson`、`addWfs`、`addOgcApiFeatures`、`addOgcApiTiles`、`addOgcApiMaps`、`addCsw`、`addWps`、`addServiceBatch`、`addLayer`、`getServiceStatus`、`refreshLayer` | `wfsTransaction`、`addWcs`、`addOgcApiCoverages` |
-| 图层 | `addLayer`、`removeLayer`、`getLayer`、`getAllLayers`、`getLayerTree`、显隐/透明度/样式/排序、`setLayerMinMaxZoom`、`setLayerExtent`、`lockLayer/unlockLayer`、`layerGroup`、`layerSwitch`、`layerBlend`、`onLayerEvent`、`getLayerLegend`、图层树嵌套与拖拽排序 | `setStyleByRule`（请用 `setLayerStyle` 传样式函数） |
-| 编排 | `swipeCompare`、`stopSwipe`、`blinkCompare`、`stopBlink`、`addBookmark`、`gotoBookmark`、`fullscreen`、`printMap` | `overviewMap`、`multiPaneLayout`、`differenceHighlight`、`insetMap`、`magnifier`、`responsiveLayout` |
-| 视图 | `flyTo`、`fitBounds`、`fitToLayer(s)`、`zoomBy`、`resetView`、`setMinMaxZoom`、`locateMe`、`getViewState`、`getBounds`、`getZoom` | `rotateView`、`resetRotation`、`viewHistory`、`lockView`、`animateAlong`、地理编码 |
-| 分析 | `measureDistance`、`measureArea`、`measureAngle`、`queryByPoint`、`queryByBox`、`buffer`、`clip`、`intersect`、`union`、`difference`、`queryByCircle`、`queryByPolygon`、`nearestPoint` | 地形高程分析 |
-| 交互 | `addPopup`、`hoverTooltip`、`addContextMenu`、`pickFeature`、`selectMode`、`draw`、`drawTool`、`highlight`、`featureclick` / `featurehover` / `selectchange` 事件 | `editFeature`、`snapToFeature` |
+| 数据上图 | `addGeoJSON`、`addWkt`、`addKml`、`addGpx`、`addCsvWithCoords`、`addCoordList`、`addTopoJSON`、`addShapefile`、`addWkb`、`addVectorFeatures`、`removeFeature`、`clearData`、`addLabel` | — |
+| 服务 | `addWms`、`addWmts`、`addWmtsFromCapabilities`、`getWmtsCapabilities`、`addXyz`、`addTms`、`addArcgisRest`、`addTileJson`、`addWfs`、`wfsTransaction`、`addOgcApiFeatures`、`addOgcApiTiles`、`addOgcApiMaps`、`addWcs`、`addOgcApiCoverages`、`addCsw`、`addWps`、`addServiceBatch`、`addLayer`、`getServiceStatus`、`refreshLayer`、`addCustomSource` | — |
+| 图层 | `addLayer`、`removeLayer`、`getLayer`、`getAllLayers`、`getLayerTree`、显隐/透明度/样式/排序、`setStyleByRule`、`setLayerMinMaxZoom`、`setLayerExtent`、`lockLayer/unlockLayer`、`layerGroup`、`layerSwitch`、`layerBlend`、`onLayerEvent`、`getLayerLegend`、图层树嵌套与拖拽排序 | — |
+| 编排 | `swipeCompare`、`stopSwipe`、`blinkCompare`、`stopBlink`、`overviewMap`、`insetMap`、`magnifier`、`multiPaneLayout`、`syncMaps`、`differenceHighlight`、`responsiveLayout`、`addBookmark`、`gotoBookmark`、`fullscreen`、`printMap` | — |
+| 视图与定位 | `flyTo`、`fitBounds`、`fitToLayer(s)`、`zoomBy`、`resetView`、`setMinMaxZoom`、`locateMe`、`getViewState`、`getBounds`、`getZoom`、`viewHistory`、`lockView`/`unlockView`、`animateAlong`、`showLocation`、`setLocateStyle`、`trackLocation`、`followLocation`、`getCurrentPosition`、`addressToCoord`、`coordToAddress` | `rotateView`、`resetRotation`（引擎模型限制：固定正北） |
+| 分析 | `measureDistance`、`measureArea`、`measureAngle`、`queryByPoint`、`queryByBox`、`buffer`、`clip`、`intersect`、`union`、`difference`、`queryByCircle`、`queryByPolygon`、`nearestPoint` | — |
+| 交互 | `addPopup`、`hoverTooltip`、`addContextMenu`、`pickFeature`、`selectMode`、`draw`、`drawTool`、`highlight`、`editFeature`、`snapToFeature`、`featureclick` / `featurehover` / `selectchange` 事件 | — |
 | WKT 工具 | `transformWkt`、`getWktBounds`、`getWktPoints`、`getWktArea`、`getWktLength` | — |
-| 导出 | `exportImage`、`exportPdf`、`toGeoJSON`、`toWkt`、`toKml`、`getFeaturesInExtent`、`serializeState`、`restoreState` | — |
-| 样式与效果 | `SimpleStyleSpec`、`LayerStyleSpec` 子集、表达式求值、16 种 CSS `mix-blend-mode`、`sprites` 图标精灵注册表与 `sprite://` 引用、`divIcon` 文字标注 | 图案渐变填充、canvas 动效 |
-| 专题图与大数据 | — | `layer:thematic`、`layer:mvt`、`layer:pmtiles` |
-| 三维与扩展 | `overlay:three-deck`（按需 `webgis-sdk/three`）、`overlay:echarts`（`addEchartsLayer` 地理坐标系联动） | `layer:3d-tiles`、`layer:terrain`、`view:geocode`、`data:reproject` |
+| 导出 | `exportImage`、`exportPdf`、`toGeoJSON`、`toWkt`、`toKml`、`getFeaturesInExtent`、`serializeState`、`restoreState`、`exportTimelineFrames` | — |
+| 样式与效果 | `SimpleStyleSpec`、`LayerStyleSpec` 子集、表达式求值、16 种 CSS `mix-blend-mode`、`sprites` 图标精灵注册表与 `sprite://` 引用、`divIcon` 文字标注、12 类纹理与动效（`pauseEffect` / `resumeEffect`） | — |
+| 专题图与大数据 | `addHeatmap`、`addCluster`、`addChoropleth`、`addGridStat`、`addHexbin`、`addIsoline`、`addMvt`、`addPmtiles` | — |
+| 时间轴 | `createTimeline`、`setLayerTimeBinding`、`bindTimelineToLayers`、`addTimeSeriesService`、`addMovingFeature`、`addTrajectoryPlayback` | — |
+| 三维与扩展 | `overlay:three-deck`（按需 `webgis-sdk/three`）、`overlay:echarts`（`addEchartsLayer` 地理坐标系联动）、`data:reproject`（按 `crs` / `srsName` 自动重投影） | `add3dTiles`、`addI3s`、`addTerrain`（引擎模型限制：三维引擎专属） |
 
-数据坐标转换可在上图前调用 `webgis-sdk/core` 的 `transformCoord` 或在 WKT 工具中使用 `transformWkt`。
+数据坐标转换可在上图前调用 `webgis-sdk/core` 的 `transformCoord` 或在 WKT 工具中使用 `transformWkt`；EPSG:3857 与国内纠偏坐标在上述数据入口会按 `crs` / `srsName` 自动归算到 EPSG:4326。
 
 ---
 
@@ -510,7 +572,7 @@ ctrl.stop(); // 或 page.map.stopSwipe()
 | EOX Satellite Mapping | `https://tiles.maps.eox.at/wmts/1.0.0/WMTSCapabilities.xml` | OGC WMTS 1.0.0 | CORS 开放，Capabilities 自动发现与 REST 模板加载；仅本地联调，需遵守署名与非商业许可 |
 | Esri SampleWorldCities | `https://sampleserver6.arcgisonline.com/arcgis/services/SampleWorldCities/MapServer/WMSServer` / `WFSServer` | WMS 1.3.0 + WFS 1.1.0 GML3.1.1 | 无需 key，演示 WMS 与 GML3 要素解析 |
 | Esri World Street Map / World Imagery | `https://server.arcgisonline.com/ArcGIS/rest/services/World_*_Map/MapServer/tile/{z}/{y}/{x}` | XYZ 瓦片 | 无需 key，常用于底图与导出示例 |
-| DEMO MapLibre Tiles | `https://demotiles.maplibre.org/tiles/{z}/{x}/{y}.pbf` | MVT | 需 MVT 解析扩展，Leaflet 引擎当前不支持 |
+| DEMO MapLibre Tiles | `https://demotiles.maplibre.org/tiles/{z}/{x}/{y}.pbf` | MVT | 可通过 `addMvt` 以 Canvas 栅格瓦片方式加载；按 MapLibre Style 表达式求值，无矢量要素拾取与独立要素样式 |
 | 示例工程本地 mock OGC | `/mock-ogc/wfs`、`/mock-ogc/ogc`、`/mock-ogc/wmts`、`/mock-ogc/ogc/tiles/WebMercatorQuad/{z}/{y}/{x}` | WFS / OGC API / WMTS | 示例中心内置，零外部网络依赖 |
 
 WFS 服务端有 WAF，调用务必带 `bbox` 控制范围；WMTS 底图（天地图 `vec_w` / `img_w`）全部需要 `tk`，不能内嵌有效密钥到前端代码。署名建议标注「数据来源：国家基础地理信息中心」。
@@ -549,7 +611,7 @@ DOM 图层通过 pane 的 `style.mixBlendMode` 支持 16 种 W3C Compositing and
 
 ### 12.6 测试覆盖
 
-单元测试：`tests/leaflet-engine.test.ts`（工具、能力矩阵、图层、视图、事件、绘制与分析）、`tests/leaflet-catalog.test.ts`（示例中心与文档注册，校验 10 类 57 项完整注册）。端到端：`e2e/leaflet-engine.spec.ts` 覆盖全部 57 个 Leaflet 示例默认运行、页面壳层级与图层树、矢量表达式、属性过滤与混合模式、弹窗与测角、绘制实时过程、公开 WFS 卷帘、高 DPI 导出、空间分析、图标精灵与 ECharts 联动等闭环。
+单元测试：`tests/leaflet-engine.test.ts`（工具、能力矩阵、图层、视图、事件、绘制与分析）、`tests/leaflet-catalog.test.ts`（示例中心与文档注册，校验 10 类 65 项完整注册）。端到端：`e2e/leaflet-engine.spec.ts` 覆盖全部 65 个 Leaflet 示例默认运行、页面壳层级与图层树、矢量表达式、属性过滤与混合模式、弹窗与测角、绘制实时过程、公开 WFS 卷帘、高 DPI 导出、空间分析、图标精灵与 ECharts 联动，以及 PMTiles Canvas 栅格瓦片、WCS/Coverages 覆盖层与 WFS-T 事务、专题图切换、顶点编辑提交、鹰眼/差异高亮、时间轴播放、定位与动效暂停清除等闭环断言。
 
 ### 12.7 Three.js / deck.gl 与 ECharts 联动
 
@@ -599,19 +661,19 @@ const buf = page.map.buffer('POINT(116.397 39.908)', 500);
 
 ## 15. Demo 入口与示例清单
 
-示例中心选择「Leaflet 2D 引擎」，共 57 项，按页面壳、数据、分析、图层、编排、视图导出、服务、效果、扩展与 ECharts 联动 10 类组织，运行页通过 `loadLeaflet()` 按需加载引擎分包：
+示例中心选择「Leaflet 2D 引擎」，共 65 项，按页面壳、数据、分析、图层、编排、视图导出、服务、效果、扩展与 ECharts 联动 10 类组织，运行页通过 `loadLeaflet()` 按需加载引擎分包：
 
 | 分类 | 示例 ID |
 |---|---|
 | 快速入门 · 页面壳 | `leaflet-page-shell`、`leaflet-page-blank`、`leaflet-page-toolbar`、`leaflet-page-statusbar`、`leaflet-page-theme`、`leaflet-page-update`、`leaflet-page-custom-tool`、`leaflet-shell-slots` |
 | 数据解析与上图 | `leaflet-data-vector`、`leaflet-data-csv-topo`、`leaflet-data-kml-gpx`、`leaflet-data-label-highlight`、`leaflet-data-pick`、`leaflet-data-wkb`、`leaflet-data-geojson-properties` |
-| 空间分析与 WKT 工具 | `leaflet-analysis`、`leaflet-wkt-utils`、`leaflet-analysis-spatial`、`leaflet-thematic-classify`、`leaflet-analysis-nearest`、`leaflet-analysis-boolean` |
+| 空间分析与 WKT 工具 | `leaflet-analysis`、`leaflet-wkt-utils`、`leaflet-analysis-spatial`、`leaflet-thematic-classify`、`leaflet-analysis-nearest`、`leaflet-analysis-boolean`、`leaflet-thematic-suite` |
 | 图层操作 | `leaflet-layer-ops`、`leaflet-layer-group`、`leaflet-layer-order`、`leaflet-layer-legend-control` |
-| 地图编排 | `leaflet-compare`、`leaflet-compare-swipe`、`leaflet-layout-diff`、`leaflet-layout-panes`、`leaflet-layout-inset` |
-| 视图 · 导出 | `leaflet-export`、`leaflet-view-locate`、`leaflet-popup-measure`、`leaflet-frames-export`、`leaflet-trajectory`、`leaflet-timeline-filter`、`leaflet-map-composer`、`leaflet-view-history` |
-| OGC 与公开服务 | `leaflet-services`、`leaflet-service-wfs`、`leaflet-service-ogc`、`leaflet-service-public-wfs`、`leaflet-service-eox-wmts`、`leaflet-service-arcgis`、`leaflet-service-ogc-batch`、`leaflet-service-wms-xyz` |
-| 混合与标注效果 | `leaflet-effects-blend`、`leaflet-effects-sprite`、`leaflet-effects-animation`、`leaflet-wkt-quickview` |
-| 交互与扩展 | `leaflet-interaction`、`leaflet-select-context`、`leaflet-draw-marker`、`leaflet-overlay-three-deck` |
+| 地图编排 | `leaflet-compare`、`leaflet-compare-swipe`、`leaflet-layout-diff`、`leaflet-layout-panes`、`leaflet-layout-inset`、`leaflet-composition-suite` |
+| 视图 · 导出 | `leaflet-export`、`leaflet-view-locate`、`leaflet-popup-measure`、`leaflet-frames-export`、`leaflet-trajectory`、`leaflet-timeline-filter`、`leaflet-map-composer`、`leaflet-view-history`、`leaflet-timeline-suite`、`leaflet-view-location` |
+| OGC 与公开服务 | `leaflet-services`、`leaflet-service-wfs`、`leaflet-service-ogc`、`leaflet-service-public-wfs`、`leaflet-service-eox-wmts`、`leaflet-service-arcgis`、`leaflet-service-ogc-batch`、`leaflet-service-wms-xyz`、`leaflet-service-mvt-pmtiles`、`leaflet-service-wcs-coverages` |
+| 混合与标注效果 | `leaflet-effects-blend`、`leaflet-effects-sprite`、`leaflet-effects-animation`、`leaflet-wkt-quickview`、`leaflet-effects-suite` |
+| 交互与扩展 | `leaflet-interaction`、`leaflet-select-context`、`leaflet-draw-marker`、`leaflet-overlay-three-deck`、`leaflet-edit-snap` |
 | ECharts 联动 | `leaflet-echarts-scatter`、`leaflet-echarts-lines`、`leaflet-echarts-custom` |
 
 入口示例：`example.html?engine=leaflet&demo=leaflet-page-shell`、`example.html?engine=leaflet&demo=leaflet-compare`、`example.html?engine=leaflet&demo=leaflet-draw-marker`。

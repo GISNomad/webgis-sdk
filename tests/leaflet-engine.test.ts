@@ -73,16 +73,23 @@ describe('LeafletEngine 能力契约', () => {
     expect(() => createLeafletMapPage(host(), { engine: 'ol' })).toThrowError(SdkError);
   });
 
-  it('未实现能力统一抛 CAPABILITY_UNSUPPORTED', () => {
+  it('引擎模型不支持的能力统一抛 CAPABILITY_UNSUPPORTED', () => {
     const engine = createLeafletEngine(host());
     for (const fn of [
-      () => engine.rotateView(45), () => engine.addMvt(), () => engine.addPmtiles(),
-      () => engine.editFeature('x'), () => engine.createTimeline(), () => engine.overviewMap(),
+      () => engine.rotateView(45), () => engine.resetRotation(),
+      () => engine.add3dTiles('https://example.com/tileset.json'),
+      () => engine.addI3s('https://example.com/i3s'),
+      () => engine.addTerrain('https://example.com/terrain'),
     ]) {
       try { fn(); expect.fail('应抛 CAPABILITY_UNSUPPORTED'); } catch (e) {
         expect((e as SdkError).code).toBe('CAPABILITY_UNSUPPORTED');
       }
     }
+    expect(LEAFLET_CAPABILITY_MATRIX['layer:mvt'].supported).toBe(true);
+    expect(LEAFLET_CAPABILITY_MATRIX['layer:thematic'].supported).toBe(true);
+    expect(LEAFLET_CAPABILITY_MATRIX['interaction:edit'].supported).toBe(true);
+    expect(LEAFLET_CAPABILITY_MATRIX['timeline:basic'].supported).toBe(true);
+    expect(LEAFLET_CAPABILITY_MATRIX['composition:overviewMap'].supported).toBe(true);
     engine.destroy();
   });
 });

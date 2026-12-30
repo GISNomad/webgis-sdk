@@ -18,9 +18,9 @@ WebGIS 前端 SDK：一份配置生成完整地图页面，OpenLayers、Cesium�
 |---|---|---|---|---|---|
 | OpenLayers 2D | `webgis-sdk`（等价 `webgis-sdk/ol`） | 无额外引擎包 | 全量二维 GIS：矢量/瓦片、OGC 服务、MVT/PMTiles、地形高程分析、在线制图、时间轴 | 53 项 | [`docs/sdk-api.md`](./docs/sdk-api.md) |
 | Cesium 3D | `webgis-sdk/cesium` | `cesium` | 三维地球：影像、3D Tiles / I3S、地形、通视与可视域、挖填方、节点编辑、三维动效 | 33 项 | [`docs/api/cesium.md`](./docs/api/cesium.md) |
-| Leaflet 2D | `webgis-sdk/leaflet` | `leaflet` | 轻量二维：DOM 瓦片 + SVG 矢量、独立 pane 分层、裁剪卷帘、公开 OGC 服务、Three.js / deck.gl / ECharts 叠加 | 57 项 | [`docs/api/leaflet.md`](./docs/api/leaflet.md) |
+| Leaflet 2D | `webgis-sdk/leaflet` | `leaflet` | 轻量二维全量契约：DOM 瓦片 + SVG 矢量、独立 pane 分层、裁剪卷帘、MVT/PMTiles、WFS-T/WCS、要素编辑吸附、时间轴与专题动效、Three.js / deck.gl / ECharts 叠加 | 65 项 | [`docs/api/leaflet.md`](./docs/api/leaflet.md) |
 
-示例中心共 143 项独立示例，按引擎分组；MapLibre 预留扩展位。
+示例中心共 151 项独立示例，按引擎分组；MapLibre 预留扩展位。
 
 ## 安装与运行
 
@@ -111,7 +111,9 @@ swipe.stop();
 
 **米制空间分析**：`buffer` 与 `nearestPoint` 默认单位为米（`units: 'meters'`），`queryByCircle` / `queryByPolygon` 使用完整几何求交，配套 `clip` / `intersect` / `union` / `difference` 与 WKT 投影、面积、长度工具。
 
-**数据与公开服务**：内置 GeoJSON、WKT/WKB、CSV、坐标数组、TopoJSON、KML、GPX 解析与 `SimpleStyleSpec` / `LayerStyleSpec` 样式表达式；服务支持 WMS、WMTS（含 Capabilities 自动发现）、XYZ、TMS、WFS、ArcGIS REST、TileJSON、OGC API Features / Tiles / Maps、CSW、WPS。无需 key 即可调用国家基础地理信息中心天地图公开 WFS、EOX WMTS、Esri SampleWorldCities 等真实服务，示例中心内置本地 mock OGC 服务供离线联调。
+**数据与公开服务**：内置 GeoJSON、WKT/WKB、Shapefile、CSV、坐标数组、TopoJSON、KML、GPX 解析与 `SimpleStyleSpec` / `LayerStyleSpec` 样式表达式，按 `crs` / `srsName` 自动将 EPSG:3857 与国内纠偏坐标归算到 EPSG:4326；服务支持 WMS、WMTS（含 Capabilities 自动发现）、XYZ、TMS、WFS 与 WFS-T、WCS、MVT / PMTiles（`shared/mvt-style.ts` 共享 MapLibre Style 表达式与 Canvas 栅格化）、ArcGIS REST、TileJSON、OGC API Features / Tiles / Maps / Coverages、CSW、WPS。无需 key 即可调用国家基础地理信息中心天地图公开 WFS、EOX WMTS、Esri SampleWorldCities 等真实服务，示例中心内置本地 mock OGC 服务供离线联调。
+
+**编辑、编排与时空闭环**：`editFeature` 在独立 `wgs-edit-pane` 上拖拽顶点、整体平移、双击删点并由 `commit()` 写回源图层；`snapToFeature` 提供顶点与边像素吸附。编排含鹰眼、画中画、放大镜、多窗格联动、差异高亮与响应式重排；`viewHistory` / `lockView` / `animateAlong` / `showLocation` 与地理编码构成视图定位闭环。虚拟时间轴驱动图层时间绑定、连续插值轨迹回放与逐帧导出；6 类专题图（热力、聚合、分级填色、网格统计、六边形、等值线）与 12 类纹理动效共用 `EffectHandle` 生命周期（`pauseEffect` / `resumeEffect`）。
 
 **标注、混合与出图**：`sprites` 图标精灵注册表与 `sprite://` 引用渲染为真实 `img.leaflet-marker-icon`；`addLabel` 用 `divIcon` 渲染文字标注；DOM 图层支持 16 种 `mix-blend-mode`。`exportImage` 将可见瓦片 DOM 与 SVG 矢量路径合成到 Canvas，支持 `scale` / `dpi`（上限 4x）高 DPI 出图，`exportPdf` 封装 PDF，另有 `serializeState` / `restoreState` 与 `toGeoJSON` / `toWkt` / `toKml` 数据反导。
 
@@ -133,22 +135,22 @@ page.destroy(); // 一并释放 Three.js 场景、deck.gl 实例与 ECharts 图�
 
 ### 示例与能力边界
 
-Leaflet 示例共 **10 类 57 项**，示例中心选择「Leaflet 2D 引擎」即可逐项运行与查看源码：
+Leaflet 示例共 **10 类 65 项**，示例中心选择「Leaflet 2D 引擎」即可逐项运行与查看源码：
 
 | 分类 | 代表示例 |
 |---|---|
 | 快速入门 · 页面壳（8） | `leaflet-page-shell`、`leaflet-page-toolbar`、`leaflet-shell-slots` |
 | 数据解析与上图（7） | `leaflet-data-vector`、`leaflet-data-kml-gpx`、`leaflet-data-pick` |
-| 空间分析与 WKT 工具（6） | `leaflet-analysis`、`leaflet-analysis-spatial`、`leaflet-thematic-classify` |
+| 空间分析与 WKT 工具（7） | `leaflet-analysis`、`leaflet-thematic-classify`、`leaflet-thematic-suite` |
 | 图层操作（4） | `leaflet-layer-ops`、`leaflet-layer-order`、`leaflet-layer-legend-control` |
-| 地图编排（5） | `leaflet-compare`、`leaflet-compare-swipe`、`leaflet-layout-panes` |
-| 视图 · 导出（8） | `leaflet-export`、`leaflet-popup-measure`、`leaflet-frames-export`、`leaflet-map-composer` |
-| OGC 与公开服务（8） | `leaflet-services`、`leaflet-service-public-wfs`、`leaflet-service-wms-xyz` |
-| 混合与标注效果（4） | `leaflet-effects-blend`、`leaflet-effects-sprite`、`leaflet-wkt-quickview` |
-| 交互与扩展（4） | `leaflet-draw-marker`、`leaflet-overlay-three-deck` |
+| 地图编排（6） | `leaflet-compare`、`leaflet-compare-swipe`、`leaflet-composition-suite` |
+| 视图 · 导出（10） | `leaflet-export`、`leaflet-frames-export`、`leaflet-timeline-suite`、`leaflet-view-location` |
+| OGC 与公开服务（10） | `leaflet-services`、`leaflet-service-public-wfs`、`leaflet-service-mvt-pmtiles`、`leaflet-service-wcs-coverages` |
+| 混合与标注效果（5） | `leaflet-effects-blend`、`leaflet-effects-sprite`、`leaflet-effects-suite` |
+| 交互与扩展（5） | `leaflet-draw-marker`、`leaflet-overlay-three-deck`、`leaflet-edit-snap` |
 | ECharts 联动（3） | `leaflet-echarts-scatter`、`leaflet-echarts-lines`、`leaflet-echarts-custom` |
 
-完整示例 ID 见 [`docs/api/leaflet.md` §15](./docs/api/leaflet.md)。能力边界以源码 `LEAFLET_CAPABILITY_MATRIX` 为准，可通过 `engine.getCapabilities()` 在运行时查询，未实现方法统一抛 `CAPABILITY_UNSUPPORTED`；当前不支持 MVT / PMTiles、3D Tiles、地形高程分析、要素编辑吸附与 WFS-T，明细见 [`docs/api/leaflet.md` §9.2](./docs/api/leaflet.md)。
+完整示例 ID 见 [`docs/api/leaflet.md` §15](./docs/api/leaflet.md)。能力边界以源码 `LEAFLET_CAPABILITY_MATRIX` 为准，可通过 `engine.getCapabilities()` 在运行时查询；矩阵 31 项中仅 `rotateView` / `resetRotation`（Leaflet 固定正北）与 `add3dTiles` / `addI3s` / `addTerrain`（三维引擎专属）为引擎模型限制不支持，调用抛 `CAPABILITY_UNSUPPORTED`，明细见 [`docs/api/leaflet.md` §9.2](./docs/api/leaflet.md)。
 
 ---
 
@@ -213,4 +215,4 @@ const los = await page.map.lineOfSight([116.36, 39.89], [116.43, 39.92]);
 
 ## 测试与持续集成
 
-`.github/workflows/ci.yml` 在 push / PR 时依次执行 TypeScript 类型检查、单元与契约测试（Vitest，447 项）、示例中心与库产物构建、Playwright Chromium 端到端回归（154 项，含 57 个 Leaflet 示例逐项验证）并上传 E2E 报告。本地使用系统浏览器时可设置 `PLAYWRIGHT_CHANNEL=msedge`（或 `chrome`）。
+`.github/workflows/ci.yml` 在 push / PR 时依次执行 TypeScript 类型检查、单元与契约测试（Vitest，447 项）、示例中心与库产物构建、Playwright Chromium 端到端回归（166 项，含 65 个 Leaflet 示例逐项验证与 MVT/PMTiles、WCS/Coverages/WFS-T、编辑吸附、编排时间轴与动效闭环断言）并上传 E2E 报告。本地使用系统浏览器时可设置 `PLAYWRIGHT_CHANNEL=msedge`（或 `chrome`）。

@@ -225,6 +225,7 @@ export function mockOgcPlugin(): Plugin {
   const tilePng = makeTilePng();
   const tileJsonPng = makeTilePng([110, 231, 183], [236, 253, 245]);
   const ogcTilesPng = makeTilePng([196, 181, 253], [245, 243, 255]);
+  const coveragePng = makeTilePng([127, 29, 29], [251, 146, 60], 256, 32);
   const ogcMapsPng = makeTilePng([253, 186, 116], [255, 247, 237], 1024, 64);
   const middleware = (req: IncomingMessage, res: ServerResponse, next: () => void) => {
     const rawUrl = req.url ?? '';
@@ -317,6 +318,12 @@ export function mockOgcPlugin(): Plugin {
     if (path === '/mock-ogc/wps') {
       res.setHeader('Content-Type', 'application/xml; charset=utf-8');
       res.end('<wps:ExecuteResponse xmlns:wps="http://www.opengis.net/wps/1.0.0"><wps:ProcessStatus>Succeeded</wps:ProcessStatus></wps:ExecuteResponse>');
+      return;
+    }
+    if (path === '/mock-ogc/wcs' || path.endsWith('/rangeset')) {
+      res.setHeader('Content-Type', 'image/png');
+      res.setHeader('Access-Control-Allow-Origin', '*');
+      res.end(coveragePng);
       return;
     }
     if (path === '/mock-ogc/3dtiles/tileset.json') {

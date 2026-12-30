@@ -14,9 +14,13 @@ const LEAFLET_EXAMPLES = [
   'leaflet-trajectory', 'leaflet-timeline-filter', 'leaflet-map-composer', 'leaflet-view-history',
   'leaflet-services', 'leaflet-service-wfs', 'leaflet-service-ogc', 'leaflet-service-public-wfs',
   'leaflet-service-eox-wmts', 'leaflet-service-arcgis', 'leaflet-service-ogc-batch', 'leaflet-service-wms-xyz',
+  'leaflet-service-mvt-pmtiles', 'leaflet-service-wcs-coverages',
   'leaflet-effects-blend', 'leaflet-effects-sprite', 'leaflet-effects-animation', 'leaflet-wkt-quickview',
+  'leaflet-effects-suite',
   'leaflet-interaction', 'leaflet-select-context', 'leaflet-draw-marker', 'leaflet-overlay-three-deck',
   'leaflet-echarts-scatter', 'leaflet-echarts-lines', 'leaflet-echarts-custom',
+  'leaflet-thematic-suite', 'leaflet-edit-snap',
+  'leaflet-composition-suite', 'leaflet-timeline-suite', 'leaflet-view-location',
 ];
 
 test('示例中心与 API 文档切换到 Leaflet 2D 引擎', async ({ page }) => {
@@ -478,4 +482,70 @@ test('Leaflet 扩展联动：Three.js / deck.gl 与 ECharts 覆盖底图且随�
   const after = await centroid();
   expect(after[0] - before[0]).toBeGreaterThan(30);
   await expectNoRuntimeErrors(page, 'leaflet-echarts-scatter');
+});
+
+test('Leaflet 新增服务：PMTiles Canvas 栅格瓦片、WCS/Coverages 覆盖层与 WFS-T 事务', async ({ page }) => {
+  test.setTimeout(60_000);
+  await page.goto('/example.html?demo=leaflet-service-mvt-pmtiles');
+  await expect.poll(() => page.locator('canvas.wgs-mvt-tile').count()).toBeGreaterThan(0);
+  await page.getByRole('button', { name: '加载 PMTiles 归档' }).click();
+  await expect(page.locator('#r-controls')).toContainText('PMTiles 句柄：lf-pmtiles');
+  await expectNoRuntimeErrors(page, 'leaflet-service-mvt-pmtiles');
+
+  await page.goto('/example.html?demo=leaflet-service-wcs-coverages');
+  await expect(page.locator('img.leaflet-image-layer').first()).toBeVisible();
+  await page.getByRole('button', { name: 'WFS-T 事务' }).click();
+  await expect(page.locator('#r-controls')).toContainText('WFS-T 成功：新增 1 个要素');
+  await expectNoRuntimeErrors(page, 'leaflet-service-wcs-coverages');
+});
+
+test('Leaflet 新增交互：专题图六类切换、顶点编辑与吸附', async ({ page }) => {
+  await page.goto('/example.html?demo=leaflet-thematic-suite');
+  await expect(page.locator('.leaflet-container svg path').first()).toBeVisible();
+  await page.getByRole('button', { name: '聚合' }).click();
+  await expect(page.locator('.wgs-cluster-label').first()).toBeVisible();
+  await page.getByRole('button', { name: '等值线' }).click();
+  await expect(page.locator('#r-controls')).toContainText('等值线');
+  await expectNoRuntimeErrors(page, 'leaflet-thematic-suite');
+
+  await page.goto('/example.html?demo=leaflet-edit-snap');
+  await expect.poll(() => page.locator('.leaflet-wgs-edit-pane-pane path').count()).toBeGreaterThanOrEqual(6);
+  await page.getByRole('button', { name: '提交' }).click();
+  await expect(page.locator('#r-controls')).toContainText('已提交写回源图层');
+  await expectNoRuntimeErrors(page, 'leaflet-edit-snap');
+});
+
+test('Leaflet 新增编排与时空：鹰眼/差异高亮、时间轴播放与定位地理编码', async ({ page }) => {
+  await page.goto('/example.html?demo=leaflet-composition-suite');
+  await expect(page.locator('.wgs-overview')).toBeVisible();
+  await page.getByRole('button', { name: '差异高亮' }).click();
+  await expect(page.locator('#r-controls')).toContainText('A − B 差集：1 个要素');
+  await page.getByRole('button', { name: '放大镜' }).click();
+  await expect(page.locator('#r-controls')).toContainText('放大镜跟随光标');
+  await expectNoRuntimeErrors(page, 'leaflet-composition-suite');
+
+  await page.goto('/example.html?demo=leaflet-timeline-suite');
+  await expect(page.locator('.wgs-leaflet-timeline')).toBeVisible();
+  await page.getByRole('button', { name: '播放 / 暂停' }).click();
+  await expect(page.locator('#r-controls')).toContainText('播放中');
+  await expectNoRuntimeErrors(page, 'leaflet-timeline-suite');
+
+  await page.goto('/example.html?demo=leaflet-view-location');
+  await page.getByRole('button', { name: '显示定位点' }).click();
+  await expect(page.locator('.leaflet-wgs-locate-pane-pane path').first()).toBeVisible();
+  await page.getByRole('button', { name: '离线地理编码' }).click();
+  await expect(page.locator('#r-controls')).toContainText('编码结果：121.505, 31.233');
+  await expectNoRuntimeErrors(page, 'leaflet-view-location');
+});
+
+test('Leaflet 新增动效：雷达扫描与暂停 / 恢复 / 清除', async ({ page }) => {
+  await page.goto('/example.html?demo=leaflet-effects-suite');
+  await page.getByRole('button', { name: '雷达扫描' }).click();
+  await expect(page.locator('.wgs-radar-icon')).toBeVisible();
+  await page.getByRole('button', { name: '暂停 / 恢复' }).click();
+  await expect(page.locator('#r-controls')).toContainText('已暂停');
+  await page.getByRole('button', { name: '清除动效' }).click();
+  await expect(page.locator('.wgs-radar-icon')).toHaveCount(0);
+  await expect(page.locator('#r-controls')).toContainText('已清除');
+  await expectNoRuntimeErrors(page, 'leaflet-effects-suite');
 });

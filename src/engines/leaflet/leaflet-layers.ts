@@ -14,12 +14,15 @@ import type { SpriteRegistry } from '../../types/style';
 import { SdkError } from '../../types/common';
 import { parseCsvWithCoords, parseCoordList } from '../../shared/data-parsers';
 import { parseWkt } from '../../shared/wkt-parser';
+import { parseWkb } from '../../shared/wkb-parser';
 import { evalNode, styleResolver } from '../../shared/style-resolver';
 import {
   EventBus, boundsOfGeoJson, createOfflineGridLayer,
   normalizeUrlTemplate, styleToPathOptions, toLatLng,
 } from './leaflet-utils';
 import { parseGml3Features } from './leaflet-services';
+import { createLeafletMvtLayer } from './leaflet-mvt';
+import { reprojectGeoJson } from './leaflet-services-extra';
 
 export type LeafletLayerKind = 'tile' | 'vector' | 'grid';
 
@@ -27,6 +30,8 @@ export interface LeafletLayerRecord {
   id: string;
   name: string;
   type: string;
+  url?: string;
+  params?: Record<string, unknown>;
   kind: LeafletLayerKind;
   visible: boolean;
   opacity: number;
@@ -165,6 +170,8 @@ export class LeafletLayerManager {
       id,
       name: def.name ?? id,
       type,
+      url: def.url,
+      params: def.params,
       kind,
       visible: def.visible !== false,
       opacity: toOpacity(def.opacity),
@@ -194,7 +201,7 @@ export class LeafletLayerManager {
 
   private kindOf(type: string, def: LayerDef): LeafletLayerKind {
     if (def.metadata?.offlineGrid === true || type === 'custom') return 'grid';
-    if (['xyz', 'tms', 'wmts', 'wms', 'arcgis-rest', 'tilejson', 'ogc-api-tiles', 'ogc-api-maps'].includes(type)) return 'tile';
+    if (['xyz', 'tms', 'wmts', 'wms', 'arcgis-rest', 'tilejson', 'ogc-api-tiles', 'ogc-api-maps', 'mvt', 'pmtiles'].includes(type)) return 'tile';
     return 'vector';
   }
 
@@ -233,13 +240,16 @@ export class LeafletLayerManager {
       }
       case 'wms': {
         if (!def.url) throw new SdkError('INVALID_CONFIG', `WMS 图层 ${rec.id} 缺少 url`);
+        const crsParam = params.crs ?? params.CRS;
+        const version = String(params.version ?? params.VERSION ?? '1.1.1');
         rec.layer = L.tileLayer.wms(def.url, {
           ...opts,
           layers: String(params.layers ?? params.LAYERS ?? ''),
-          format: String(params.format ?? 'image/png'),
-          transparent: params.transparent !== false,
-          version: String(params.version ?? '1.1.1'),
+          format: String(params.format ?? params.FORMAT ?? 'image/png'),
+          transparent: Boolean(params.transparent ?? params.TRANSPARENT ?? true),
+          version,
           styles: params.styles !== undefined ? String(params.styles) : '',
+          ...(typeof crsParam === 'string' ? { crs: /4326/i.test(crsParam) ? L.CRS.EPSG4326 : L.CRS.EPSG3857 } : {}),
         });
         break;
       }
@@ -267,6 +277,25 @@ export class LeafletLayerManager {
         }
         break;
       }
+      case 'mvt':
+      case 'pmtiles': {
+        rec.layer = createLeafletMvtLayer({
+          pane,
+          url: def.url,
+          pmtiles: typeof params.pmtiles === 'string' ? params.pmtiles : undefined,
+          style: params.style as string | Record<string, unknown> | undefined,
+          source: typeof params.source === 'string' ? params.source : undefined,
+          layers: Array.isArray(params.layers) ? params.layers.map(String) : undefined,
+          accessToken: typeof params.accessToken === 'string' ? params.accessToken : undefined,
+          headers: params.headers as Record<string, string> | undefined,
+          tms: params.tms === true,
+          minimumLevel: def.minZoom,
+          maximumLevel: def.maxZoom,
+          opacity: rec.opacity,
+          tileSize: typeof params.tileSize === 'number' ? params.tileSize : 256,
+        });
+        break;
+      }
       case 'custom': {
         if (def.metadata?.offlineGrid === true) rec.layer = createOfflineGridLayer();
         else throw new SdkError('CAPABILITY_UNSUPPORTED', `不支持的自定义图层：${rec.id}`);
@@ -279,7 +308,11 @@ export class LeafletLayerManager {
       default: {
         const fc = this.parseVectorData(def);
         if (fc) {
-          this.mountGeoJson(rec, fc, opts);
+          const crs = typeof def.params?.crs === 'string' ? def.params.crs
+            : typeof def.params?.srsName === 'string' ? def.params.srsName : '';
+          const finalFc = crs && !/4326/.test(crs)
+            ? reprojectGeoJson(fc, crs) as GeoJsonFeatureCollection : fc;
+          this.mountGeoJson(rec, finalFc, opts);
         } else if (def.url) {
           rec.status = 'pending';
           void this.fetchVectorData(rec, def, opts);
@@ -299,6 +332,7 @@ export class LeafletLayerManager {
     const type = def.type.toLowerCase();
     switch (type) {
       case 'geojson':
+      case 'choropleth':
       case 'wfs':
       case 'ogc-api-features':
         return asFeatureCollection(typeof raw === 'string' ? JSON.parse(raw) : raw);
@@ -306,6 +340,11 @@ export class LeafletLayerManager {
         return asFeatureCollection({
           type: 'Feature', properties: def.params?.properties ?? {},
           geometry: parseWkt(String(raw)),
+        });
+      case 'wkb':
+        return asFeatureCollection({
+          type: 'Feature', properties: def.params?.properties ?? {},
+          geometry: parseWkb(raw as ArrayBuffer | Uint8Array | string),
         });
       case 'csv':
         return { type: 'FeatureCollection', features: parseCsvWithCoords(String(raw), def.params as never) };
@@ -448,6 +487,7 @@ export class LeafletLayerManager {
   remove(id: string): boolean {
     const rec = this.records.get(id);
     if (!rec) return false;
+    (rec as unknown as { _dispose?: () => void })._dispose?.();
     if (rec.layer) this.deps.map.removeLayer(rec.layer);
     const pane = rec.pane ? this.deps.map.getPane(rec.pane) : undefined;
     if (pane) pane.remove();

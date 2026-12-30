@@ -1149,7 +1149,7 @@ try {
 `const page = createMapPage('#map-root', { engine: 'ol', view: { center: [15, 30], zoom: 2 } });
 const wms = 'https://sampleserver6.arcgisonline.com/arcgis/services/SampleWorldCities/MapServer/WMSServer';
 const wfs = 'https://sampleserver6.arcgisonline.com/arcgis/services/SampleWorldCities/MapServer/WFSServer';
-page.map.addWms(wms, { LAYERS: '0', FORMAT: 'image/png', TRANSPARENT: true },
+page.map.addWms(wms, { LAYERS: '0,2', FORMAT: 'image/png', TRANSPARENT: true },
   { id: 'arc-wms', name: 'ArcGIS WMS · World Cities', zIndex: 2,
     onError: (e) => console.log('[WMS] 失败：', String(e)) });
 page.map.addWfs(wfs, 'esri:Cities', {

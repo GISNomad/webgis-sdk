@@ -40,6 +40,60 @@ import {
 } from './leaflet-utils';
 import { createLeafletEcharts, type LeafletEchartsApi } from './leaflet-echarts';
 import { createLeafletOverlayExtensions, type LeafletOverlayExtensionApi } from './leaflet-overlay';
+import { LeafletEditController } from './leaflet-edit';
+import {
+  asServiceHandle, createOgcApiCoverageLayer, createWcsLayer,
+  executeWfsTransaction, parseShapefileFeatures,
+} from './leaflet-services-extra';
+import type { LeafletEngineLike } from './leaflet-service-types';
+import type { EditFeatureOptions, EditFeatureHandle, SnapOptions, SnapHandle } from '../../types/interaction';
+import type { MvtOptions, PmtilesOptions, WcsOptions } from '../../types/service-ext';
+import type { WfsTransactionOptions, WfsTransactionResult } from '../../types/services';
+import { LeafletLocationController } from './leaflet-location';
+import {
+  createLeafletDifferenceHighlight, createLeafletInsetMap, createLeafletMagnifier,
+  createLeafletMultiPaneLayout, createLeafletOverviewMap, createLeafletResponsiveLayout,
+  syncLeafletMaps,
+} from './leaflet-composition';
+import {
+  addLeafletTimeSeriesService, addLeafletTrajectoryPlayback, createLeafletTimeline,
+  exportLeafletTimelineFrames,
+} from './leaflet-timeline';
+import type { LeafletTimelineHost } from './leaflet-timeline';
+import {
+  addLeafletCluster, addLeafletChoropleth, addLeafletGridStat, addLeafletHeatmap,
+  addLeafletHexbin, addLeafletIsoline,
+} from './leaflet-thematic';
+import {
+  addLeafletFlowLine, addLeafletFlyLine, addLeafletImageOverlay, addLeafletMarkerIcon,
+  addLeafletPatternFill, addLeafletPulsePoint, addLeafletRadarScan, addLeafletSpriteAnimation,
+  addLeafletVideoOverlay, addLeafletWaterWave, addLeafletWktImage, addLeafletWktImageTrack,
+  pauseLeafletEffect, resumeLeafletEffect, clearLeafletEffects,
+} from './leaflet-effects';
+import type { LeafletEffectHost } from './leaflet-effects';
+import type {
+  DifferenceHighlightHandle, DifferenceHighlightOptions, InsetMapHandle, InsetMapOptions,
+  MagnifierHandle, MagnifierOptions, MultiPaneConfig, MultiPaneHandle,
+  ResponsiveLayoutHandle, SyncMapsHandle, SyncMapsOptions,
+} from '../../types/composition';
+import type {
+  AnimateAlongHandle, AnimateAlongOptions, CurrentPositionOptions, FollowLocationOptions,
+  GeocodeOptions, LocateStyleSpec, LockViewOptions, ReverseGeocodeOptions,
+  ShowLocationHandle, ShowLocationOptions, TrackLocationOptions, ViewHistoryHandle,
+} from '../../types/location';
+import type {
+  ExportFramesOptions, LayerTimeBinding, MovingFeatureHandle, MovingFeatureOptions,
+  TimeSeriesServiceConfig, TimeSeriesServiceHandle, TrajectoryPlaybackOptions,
+} from '../../types/timeline';
+import type { ClusterOptions, ChoroplethOptions, HeatmapOptions } from '../../types/analysis';
+import type {
+  GridStatOptions, HexbinOptions, IsolineGridData, IsolineOptions,
+} from '../../types/thematic';
+import type {
+  EffectHandle, FlowLineOptions, FlyLineOptions, ImageOverlayOptions, ImageTrackOptions,
+  MarkerIconOptions, PatternFillOptions, PulsePointOptions, RadarScanOptions,
+  SpriteAnimationOptions, VideoOverlayOptions, WaterWaveOptions, WktImageHandle, WktImageOptions,
+} from '../../types/effects';
 
 /** Leaflet 引擎已实现能力矩阵，供文档与宿主探测 */
 export const LEAFLET_CAPABILITY_MATRIX: LeafletCapabilityMatrix = {
@@ -50,30 +104,30 @@ export const LEAFLET_CAPABILITY_MATRIX: LeafletCapabilityMatrix = {
   'layer:control': { supported: true, note: '样式规则 / 要素过滤 / 缩放范围 / 图层树与分组 / 独立 pane 排序' },
   'view:flyTo': { supported: true },
   'view:fitBounds': { supported: true },
-  'view:rotate': { supported: false, note: 'Leaflet 固定正北，不支持地图旋转' },
-  'view:history': { supported: false, note: '暂未提供 viewHistory / lockView / animateAlong' },
+  'view:rotate': { supported: false, note: '引擎模型限制：Leaflet 固定正北，不支持地图旋转' },
+  'view:history': { supported: true, note: 'viewHistory / lockView / unlockView / animateAlong / showLocation / 持续定位' },
   'measure:distance': { supported: true, note: '球面大地线距离' },
   'measure:area': { supported: true, note: '球面多边形面积' },
   'measure:angle': { supported: true, note: '三点夹角' },
   'analysis:geometry': { supported: true, note: 'buffer / clip / intersect / union / difference / nearestPoint / 空间查询复用核心算法' },
-  'layer:thematic': { supported: false, note: '专题图（热力/聚合/分级填色/网格统计/等值线）待后续批次' },
-  'service:ogc': { supported: true, note: 'WFS 2.0/1.1 GML3、WMTS Capabilities、WMS、OGC API Features/Tiles/Maps、TMS、TileJSON、CSW 与 WPS' },
-  'effect:texture': { supported: false, note: '图案填充 / 动效待后续批次' },
+  'layer:thematic': { supported: true, note: '热力图 / 点聚合 / 分级填色 / 网格统计 / 六边形聚合 / 等值线' },
+  'service:ogc': { supported: true, note: 'WFS 2.0/1.1 GML3 与 WFS-T、WMTS Capabilities、WMS、WCS、OGC API Features/Tiles/Maps/Coverages、TMS、TileJSON、CSW 与 WPS' },
+  'effect:texture': { supported: true, note: '图案填充、WKT 快视图、沿线动图、视频叠加与 8 类 DOM/SVG 动效' },
   'compare:swipe': { supported: true, note: '独立 pane + clip-path 卷帘，支持任意瓦片与矢量图层' },
   'compare:blink': { supported: true, note: '图层交替显隐闪烁对比' },
   'interaction:draw': { supported: true, note: 'draw / hoverTooltip / addContextMenu / selectMode / 空间量测' },
-  'interaction:edit': { supported: false, note: '顶点拖拽编辑与吸附待后续批次' },
+  'interaction:edit': { supported: true, note: 'editFeature 顶点拖拽/平移/删点，snapToFeature 顶点与边吸附' },
   'export:image': { supported: true, note: 'Canvas + SVG 合成导出 PNG / JPEG / PDF，支持高 DPI scale' },
-  'composition:overviewMap': { supported: false, note: '鹰眼 / 多窗格 / 放大镜待后续批次' },
-  'timeline:basic': { supported: false, note: '时间轴待后续批次' },
+  'composition:overviewMap': { supported: true, note: '鹰眼 / 画中画 / 放大镜 / 多窗格联动 / 差异高亮 / 响应式重排' },
+  'timeline:basic': { supported: true, note: '时间轴播放控件、图层时间绑定、时序服务、轨迹回放与逐帧导出' },
   'overlay:three-deck': { supported: true, note: '按需加载 webgis-sdk/three，透明画布叠加并同步 Leaflet 视图' },
   'overlay:echarts': { supported: true, note: 'ECharts 地理坐标系联动，随地图移动/缩放实时重绘' },
-  'layer:mvt': { supported: false, note: 'MVT / PMTiles 矢量瓦片待后续批次' },
-  'layer:3d-tiles': { supported: false, note: '三维引擎专属能力，Leaflet 不支持' },
-  'layer:terrain': { supported: false, note: '三维引擎专属能力，Leaflet 不支持' },
-  'view:geocode': { supported: false, note: '地理编码待后续批次' },
+  'layer:mvt': { supported: true, note: 'MVT / PMTiles Canvas 栅格瓦片，MapLibre Style 表达式求值与图层白名单' },
+  'layer:3d-tiles': { supported: false, note: '引擎模型限制：三维引擎专属能力，Leaflet 不支持' },
+  'layer:terrain': { supported: false, note: '引擎模型限制：三维引擎专属能力，Leaflet 不支持' },
+  'view:geocode': { supported: true, note: 'addressToCoord / coordToAddress，默认 Nominatim 兼容接口，可注入 provider' },
   'layer:blend-css': { supported: true, note: 'DOM 图层可通过 CSS mix-blend-mode 实现混合模式' },
-  'data:reproject': { supported: false, note: '仅接受 EPSG:4326 数据；投影转换请使用 shared/transformCoord 或 core 入口' },
+  'data:reproject': { supported: true, note: '按 crs / srsName 自动将 EPSG:3857 与国内纠偏坐标转为 EPSG:4326' },
 };
 
 export function unsupported(name: string): never {
@@ -102,12 +156,16 @@ let seq = 0;
 
 export interface LeafletEngine extends LeafletOverlayExtensionApi {}
 
-export class LeafletEngine {
+export class LeafletEngine implements LeafletEngineLike, LeafletTimelineHost, LeafletEffectHost {
   readonly map: L.Map;
   readonly sprites: SpriteRegistry = createSpriteRegistry();
   readonly bus = new EventBus();
   private readonly layers: LeafletLayerManager;
   private readonly interaction: LeafletInteractionController;
+  private readonly editController: LeafletEditController;
+  private readonly locationController: LeafletLocationController;
+  private readonly activeEffects = new Set<string>();
+  private readonly ownedCleanups: Array<() => void> = [];
   private readonly echartsApi: LeafletEchartsApi;
   private readonly overlayFacade: { api: LeafletOverlayExtensionApi; dispose(): void };
   private readonly bookmarks = new Map<string, { center: LngLat; zoom: number }>();
@@ -116,7 +174,7 @@ export class LeafletEngine {
   private timeline: TimelineController | null = null;
   private destroyed = false;
 
-  constructor(private readonly mapHost: HTMLElement, private readonly opts: LeafletEngineOptionsInternal = {}) {
+  constructor(readonly mapHost: HTMLElement, private readonly opts: LeafletEngineOptionsInternal = {}) {
     const view = opts.view;
     const center: LngLat = view?.center ?? [116.397, 39.908];
     const zoom = view?.zoom ?? 12;
@@ -153,6 +211,12 @@ export class LeafletEngine {
     );
     Object.assign(this, this.overlayFacade.api);
     this.echartsApi = createLeafletEcharts({ map: this.map, container: mapHost });
+    this.editController = new LeafletEditController({
+      map: this.map,
+      getLayers: () => this.layers.getAll(),
+      commitFeature: (layerId, feature) => this.commitFeature(layerId, feature),
+    });
+    this.locationController = new LeafletLocationController(this.map);
     this.bindEvents();
     if (view?.bounds) this.fitBounds(view.bounds, 0);
     requestAnimationFrame(() => { if (!this.destroyed) this.map.invalidateSize(); });
@@ -252,7 +316,9 @@ export class LeafletEngine {
       );
     });
   }
-  overviewMap(): HTMLElement | null { return unsupported('overviewMap'); }
+  overviewMap(opts: { enabled?: boolean; collapsed?: boolean; collapsible?: boolean; size?: [number, number] } = {}): HTMLElement | null {
+    return createLeafletOverviewMap(this, opts);
+  }
 
   // ---------- 交互 ----------
   measureDistance = (opts?: Record<string, unknown>) => this.interaction.measureDistance(opts);
@@ -272,8 +338,8 @@ export class LeafletEngine {
     const map: Record<string, 'point' | 'line' | 'polygon'> = { Point: 'point', LineString: 'line', Polygon: 'polygon' };
     this.interaction.draw({ ...opts, type: map[type ?? 'Polygon'] ?? 'polygon' } as import('../../types').DrawOptions);
   }
-  editFeature(): never { return unsupported('editFeature'); }
-  snapToFeature(): never { return unsupported('snapToFeature'); }
+  editFeature = (id: string, opts?: EditFeatureOptions): EditFeatureHandle => this.editController.editFeature(id, opts);
+  snapToFeature = (opts?: SnapOptions): SnapHandle => this.editController.snapToFeature(opts);
 
   // ---------- 图层 ----------
   switchBasemap(option: BasemapOption): void {
@@ -300,6 +366,7 @@ export class LeafletEngine {
   setLayerVisible = (id: string, visible: boolean) => this.layers.setVisible(id, visible);
   setLayerOpacity = (id: string, opacity: number) => this.layers.setOpacity(id, opacity);
   setLayerStyle = (id: string, style: StyleInput | StyleRuleFn) => this.layers.setStyle(id, style);
+  setStyleByRule = (layerId: string, ruleFn: StyleRuleFn) => this.layers.setStyle(layerId, ruleFn);
   setLayerFilter = (id: string, filter: import('../../types').LayerFilterExpr | null) => this.layers.setFilter(id, filter);
   setLayerZIndex = (id: string, zIndex: number) => this.layers.setZIndex(id, zIndex);
   sortLayers = (order: readonly string[]) => this.layers.sortLayers(order);
@@ -362,6 +429,32 @@ export class LeafletEngine {
     return 'loaded';
   }
 
+  /** 扩展模块将外部构造的图层挂入已有记录的独立 pane */
+  attachLayer(rec: LeafletLayerRecord, layer: L.Layer): void {
+    rec.layer = layer;
+    if (rec.visible) this.map.addLayer(layer);
+    this.bus.emit('layer:change', { action: 'attach', id: rec.id });
+  }
+
+  emitLayer(id: string, event: string, payload?: unknown): void {
+    this.bus.emit(event, payload ?? { id });
+  }
+
+  /** 将编辑后的要素写回源矢量图层 */
+  commitFeature(layerId: string, feature: GeoJsonFeature): boolean {
+    const rec = this.layers.get(layerId);
+    if (!rec?.features) return false;
+    const idx = rec.features.findIndex((f) => String(f.id) === String(feature.id) || String(f.properties?.id) === String(feature.properties?.id));
+    if (idx < 0) return false;
+    const next = [...rec.features];
+    next[idx] = feature;
+    const zIndex = rec.zIndex; const name = rec.name;
+    this.layers.remove(layerId);
+    this.layers.add({ id: layerId, name, type: 'geojson', data: { type: 'FeatureCollection', features: next }, zIndex });
+    this.bus.emit('featurechange', { id: feature.id, layerId, feature });
+    return true;
+  }
+
   /** 整体重建矢量图层（供 draw 的撤销 / 清空 / 样式切换） */
   private setVectorLayer(
     layerId: string,
@@ -375,8 +468,10 @@ export class LeafletEngine {
       name: opts?.name ?? prev?.name ?? layerId,
       type: 'geojson',
       data: { type: 'FeatureCollection', features },
+      ...(prev?.visible !== undefined ? { visible: prev.visible } : {}),
       ...(prev?.zIndex !== undefined ? { zIndex: prev.zIndex } : {}),
       ...(prev?.opacity !== undefined ? { opacity: prev.opacity } : {}),
+      ...(prev?.filter !== undefined ? { filter: prev.filter } : {}),
       ...(opts?.style ?? prev?.style ? { style: opts?.style ?? prev?.style } : {}),
     });
   }
@@ -434,7 +529,37 @@ export class LeafletEngine {
     return this.layers.add({ type: 'arcgis-rest', url, ...asDef(opts) });
   }
   addTileJson(url: string, opts: Record<string, unknown> = {}): unknown {
-    return this.layers.add({ type: 'tilejson', url, ...asDef(opts) });
+    const id = String(opts.id ?? `tilejson-${++seq}`);
+    const rec = this.layers.add({ type: 'tilejson', url: '', ...asDef({ ...opts, id }) });
+    void fetch(url, { headers: opts.headers as HeadersInit | undefined }).then(async (resp) => {
+      if (!resp.ok) throw new Error(`TileJSON 请求失败：${resp.status}`);
+      const meta = await resp.json() as {
+        tiles?: string[]; minzoom?: number; maxzoom?: number; attribution?: string; bounds?: Bounds;
+      };
+      const template = meta.tiles?.[Number(opts.tileIndex ?? 0) || 0];
+      if (!template) throw new Error(`TileJSON 未提供 tiles：${url}`);
+      const full = new URL(template, new URL(url, typeof location !== 'undefined' ? location.href : 'http://localhost'))
+        .toString().replace(/%7B/gi, '{').replace(/%7D/gi, '}');
+      if (this.layers.get(id) !== rec) return;
+      if (rec.layer) this.map.removeLayer(rec.layer);
+      const layer = L.tileLayer(full, {
+        pane: rec.pane,
+        opacity: rec.opacity,
+        ...(meta.minzoom !== undefined ? { minZoom: meta.minzoom } : {}),
+        ...(meta.maxzoom !== undefined ? { maxZoom: meta.maxzoom } : {}),
+        attribution: meta.attribution,
+      });
+      rec.layer = layer;
+      rec.url = full;
+      rec.status = 'ready';
+      this.layers.applyZoomRange(this.map.getZoom());
+      this.bus.emit('layer:change', { action: 'ready', id });
+    }).catch((err) => {
+      rec.status = 'error';
+      rec.error = err instanceof Error ? err.message : String(err);
+      this.bus.emit('error', { id, error: rec.error });
+    });
+    return rec;
   }
   addWfs(url: string, typeName: string, opts: Record<string, unknown> = {}): unknown {
     const bbox = opts.bbox ?? this.getBounds();
@@ -448,9 +573,13 @@ export class LeafletEngine {
     else query.searchParams.set('typeNames', typeName);
     query.searchParams.set('outputFormat', outputFormat);
     if (bbox) {
-      const parts = Array.isArray(bbox) ? bbox.join(',') : String(bbox);
+      const raw = Array.isArray(bbox) ? bbox.map(Number) : String(bbox).split(',').map(Number);
       // 天地图 WFS 2.0 需要显式 epsg:4326 后缀，否则按 lat,lng 解释 bbox 返回空集
       const crs = opts.crs ?? (url.includes('tianditu.gov.cn') ? 'epsg:4326' : undefined);
+      // WFS 1.1.0 对 EPSG:4326 使用 lat,lon 轴序（与 OL 引擎一致）
+      const swap = version.startsWith('1.1') && (!crs || /4326/i.test(String(crs))) && raw.length >= 4;
+      const ordered = swap ? [raw[1], raw[0], raw[3], raw[2]] : raw;
+      const parts = ordered.join(',');
       query.searchParams.set('bbox', crs ? `${parts},${crs}` : parts);
     }
     if (opts.count !== undefined) query.searchParams.set('count', String(opts.count));
@@ -557,14 +686,59 @@ export class LeafletEngine {
     await Promise.all(Array.from({ length: Math.min(concurrency, list.length) }, () => worker()));
     return result;
   }
-  wfsTransaction(): never { return unsupported('wfsTransaction'); }
+  wfsTransaction(layerId: string, changes: WfsTransactionOptions): Promise<WfsTransactionResult> {
+    // 优先按图层 ID 解析 WFS 端点，也允许直接传入服务 URL
+    const endpoint = this.layers.get(layerId)?.url ?? layerId;
+    return executeWfsTransaction(endpoint, changes, {
+      headers: changes.headers,
+      withCredentials: changes.withCredentials,
+    });
+  }
   add3dTiles(): never { return unsupported('add3dTiles'); }
   addI3s(): never { return unsupported('addI3s'); }
   addTerrain(): never { return unsupported('addTerrain'); }
-  addMvt(): never { return unsupported('addMvt'); }
-  addPmtiles(): never { return unsupported('addPmtiles'); }
-  addWcs(): never { return unsupported('addWcs'); }
-  addOgcApiCoverages(): never { return unsupported('addOgcApiCoverages'); }
+  async addMvt(url: string, style: string | Record<string, unknown>, opts: MvtOptions = {}): Promise<ServiceLayerHandle> {
+    const rec = this.layers.add({
+      id: opts.id ?? `mvt-${++seq}`, name: opts.name ?? 'MVT 矢量瓦片', type: 'mvt', url,
+      params: {
+        style, source: opts.source, layers: opts.layers, accessToken: opts.accessToken,
+        headers: opts.headers, opacity: opts.opacity,
+      },
+      ...asDef(opts as unknown as Record<string, unknown>),
+    });
+    return asServiceHandle(rec, this);
+  }
+  async addPmtiles(url: string, opts: PmtilesOptions = {}): Promise<ServiceLayerHandle> {
+    const rec = this.layers.add({
+      id: opts.id ?? `pmtiles-${++seq}`, name: opts.name ?? 'PMTiles 归档', type: 'pmtiles', url,
+      params: { pmtiles: url, headers: opts.headers },
+      ...asDef(opts as unknown as Record<string, unknown>),
+    });
+    return asServiceHandle(rec, this);
+  }
+  addWcs(url: string, coverage: string, opts: WcsOptions = {}): ServiceLayerHandle {
+    return createWcsLayer(this, url, coverage, opts);
+  }
+  addOgcApiCoverages(url: string, coverage: string, opts: import('../../types/service-ext').OgcApiOptions = {}): ServiceLayerHandle {
+    return createOgcApiCoverageLayer(this, url, coverage, opts);
+  }
+  async addShapefile(zip: ArrayBuffer | Uint8Array | string, opts: Record<string, unknown> = {}): Promise<{ id: string; remove(): void }> {
+    const fc = await parseShapefileFeatures(zip);
+    const rec = this.layers.add({ type: 'geojson', data: fc, ...asDef(opts) });
+    return { id: rec.id, remove: () => this.layers.remove(rec.id) };
+  }
+  addWkb(buffer: ArrayBuffer | Uint8Array | string, opts: Record<string, unknown> = {}): unknown {
+    return this.layers.add({ type: 'wkb', data: buffer, ...asDef(opts) });
+  }
+  addCustomSource(sourceDef: Record<string, unknown>, opts: Record<string, unknown> = {}): unknown {
+    return this.layers.add({
+      type: (typeof sourceDef.type === 'string' ? sourceDef.type : 'geojson') as import('../../types').LayerDef['type'],
+      url: typeof sourceDef.url === 'string' ? sourceDef.url : undefined,
+      data: sourceDef.data,
+      params: (sourceDef.params as Record<string, unknown> | undefined) ?? sourceDef,
+      ...asDef(opts),
+    });
+  }
   addLabel(wkt: string, text: string, opts: Record<string, unknown> = {}): unknown {
     const geom = parseWkt(wkt);
     const pos = collectPositions(geom)[0] ?? [0, 0];
@@ -717,9 +891,38 @@ export class LeafletEngine {
     this.flyTo(b.center, { zoom: b.zoom });
     return true;
   }
-  createTimeline(_opts?: TimelineOptions): TimelineController { return unsupported('createTimeline'); }
+  createTimeline(opts?: TimelineOptions): TimelineController {
+    this.timeline?.remove();
+    this.timeline = createLeafletTimeline(this, opts);
+    return this.timeline;
+  }
   getTimeline(): TimelineController | null { return this.timeline; }
   setTimeline(tl: TimelineController | null): void { this.timeline = tl; }
+
+  // ---------- 时间轴与时空扩展 ----------
+  setLayerTimeBinding(id: string, binding: LayerTimeBinding | null): void {
+    const tl = this.timeline;
+    if (!binding || !tl) { if (!binding) this.setLayerFilter(id, null); return; }
+    const field = binding.timeField;
+    const duration = binding.frameDuration;
+    this.setLayerFilter(id, (f) => {
+      const p = (f as unknown as GeoJsonFeature).properties ?? {};
+      const raw = p[field] ?? p.time ?? p.timestamp ?? p.datetime ?? p.date;
+      if (raw === undefined || raw === null) return false;
+      const ms = Date.parse(String(raw));
+      const t = Number.isNaN(ms) ? Number(raw) : ms;
+      const now = binding.getCurrentTime();
+      return binding.mode === 'frame' ? t >= now && t < now + duration : t <= now;
+    });
+  }
+  addTimeSeriesService = (config: TimeSeriesServiceConfig): TimeSeriesServiceHandle =>
+    addLeafletTimeSeriesService(this, config);
+  addMovingFeature = (track: unknown, opts?: MovingFeatureOptions): MovingFeatureHandle =>
+    addLeafletTrajectoryPlayback(this, track, opts);
+  addTrajectoryPlayback = (track: unknown, opts?: TrajectoryPlaybackOptions): MovingFeatureHandle =>
+    addLeafletTrajectoryPlayback(this, track, opts);
+  exportTimelineFrames = (opts?: ExportFramesOptions): Promise<Blob[]> =>
+    this.timeline ? exportLeafletTimelineFrames(this, this.timeline, opts) : Promise.resolve([]);
 
   // ---------- 导出 ----------
   async exportImage(opts: Record<string, unknown> = {}): Promise<Blob> {
@@ -949,11 +1152,88 @@ export class LeafletEngine {
   removeEchartsLayer = (id: string): boolean => this.echartsApi.removeEchartsLayer(id);
   clearEchartsLayers = (): void => this.echartsApi.clearEchartsLayers();
 
+  // ---------- 视图历史、锁定、漫游与定位 ----------
+  viewHistory = (): ViewHistoryHandle => this.locationController.viewHistory();
+  lockView = (opts?: LockViewOptions): { locked: boolean; unlock(): void } => this.locationController.lockView(opts);
+  unlockView = (): void => this.locationController.unlockView();
+  animateAlong = (path: unknown, opts?: AnimateAlongOptions): AnimateAlongHandle => this.locationController.animateAlong(path, opts);
+  showLocation = (lng: number, lat: number, opts?: ShowLocationOptions): ShowLocationHandle => this.locationController.showLocation(lng, lat, opts);
+  setLocateStyle = (style: LocateStyleSpec): void => this.locationController.setLocateStyle(style);
+  trackLocation = (opts?: TrackLocationOptions): { stop(): void } => this.locationController.trackLocation(opts);
+  stopTracking = (): void => this.locationController.stopTracking();
+  followLocation = (enabled: boolean, opts?: FollowLocationOptions): void => this.locationController.followLocation(enabled, opts);
+  getCurrentPosition = (opts?: CurrentPositionOptions): Promise<LngLat> => this.locationController.getCurrentPosition(opts);
+  addressToCoord = (address: string, opts?: GeocodeOptions): Promise<LngLat[]> => this.locationController.addressToCoord(address, opts);
+  coordToAddress = (lng: number, lat: number, opts?: ReverseGeocodeOptions): Promise<string> => this.locationController.coordToAddress(lng, lat, opts);
+
+  // ---------- 地图编排 ----------
+  multiPaneLayout = (config: MultiPaneConfig): MultiPaneHandle => createLeafletMultiPaneLayout(this, config);
+  syncMaps = (maps: unknown[], opts?: SyncMapsOptions): SyncMapsHandle =>
+    syncLeafletMaps(maps.filter((m): m is L.Map => Boolean(m && typeof m === 'object' && 'getCenter' in m)), opts);
+  differenceHighlight = (geoA: unknown, geoB: unknown, opts?: DifferenceHighlightOptions): DifferenceHighlightHandle =>
+    createLeafletDifferenceHighlight(this, geoA as import('../../types').GeoJsonInput, geoB as import('../../types').GeoJsonInput, opts);
+  insetMap = (bounds: Bounds, opts?: InsetMapOptions): InsetMapHandle => createLeafletInsetMap(this, bounds, opts);
+  magnifier = (lng: number, lat: number, factor: number, opts?: MagnifierOptions): MagnifierHandle =>
+    createLeafletMagnifier(this, lng, lat, factor, opts);
+  responsiveLayout = (): ResponsiveLayoutHandle => createLeafletResponsiveLayout(this);
+
+  // ---------- 专题图 ----------
+  addHeatmap = (points: unknown, opts?: HeatmapOptions): unknown => addLeafletHeatmap(this, points, opts);
+  addCluster = (points: unknown, opts?: ClusterOptions): unknown => addLeafletCluster(this, points, opts);
+  addChoropleth = (geojson: unknown, valueField: string, opts?: ChoroplethOptions): unknown =>
+    addLeafletChoropleth(this, geojson, valueField, opts);
+  addGridStat = (bounds: Bounds, cellSize: number, data: unknown, opts?: GridStatOptions): unknown =>
+    addLeafletGridStat(this, bounds, cellSize, data, opts);
+  addHexbin = (points: unknown, opts?: HexbinOptions): unknown => addLeafletHexbin(this, points, opts);
+  addIsoline = (gridData: IsolineGridData, opts?: IsolineOptions): unknown => addLeafletIsoline(this, gridData, opts);
+
+  // ---------- 纹理与动效 ----------
+  private trackEffectHandle(fx: EffectHandle): EffectHandle {
+    this.activeEffects.add(fx.id);
+    const origStop = fx.stop.bind(fx);
+    fx.stop = () => { origStop(); this.activeEffects.delete(fx.id); };
+    return fx;
+  }
+  addPatternFill = (wkt: string, imgUrl: string, opts?: PatternFillOptions): EffectHandle =>
+    this.trackEffectHandle(addLeafletPatternFill(this, wkt, imgUrl, opts));
+  addWktImageTrack = (wkt: string, imgUrl: string, opts?: ImageTrackOptions): EffectHandle =>
+    this.trackEffectHandle(addLeafletWktImageTrack(this, wkt, imgUrl, opts));
+  addImageOverlay = (bounds: Bounds, imgUrl: string, opts?: ImageOverlayOptions): EffectHandle =>
+    this.trackEffectHandle(addLeafletImageOverlay(this, bounds, imgUrl, opts));
+  addWktImage = (wkt: string, imgUrl: string, opts?: WktImageOptions): WktImageHandle =>
+    this.trackEffectHandle(addLeafletWktImage(this, wkt, imgUrl, opts)) as WktImageHandle;
+  addMarkerIcon = (lng: number, lat: number, iconUrl: string, opts?: MarkerIconOptions): EffectHandle =>
+    this.trackEffectHandle(addLeafletMarkerIcon(this, lng, lat, iconUrl, opts));
+  addSpriteAnimation = (lng: number, lat: number, frames: string[], opts?: SpriteAnimationOptions): EffectHandle =>
+    this.trackEffectHandle(addLeafletSpriteAnimation(this, lng, lat, frames, opts));
+  addVideoOverlay = (bounds: Bounds, videoUrl: string, opts?: VideoOverlayOptions): EffectHandle =>
+    this.trackEffectHandle(addLeafletVideoOverlay(this, bounds, videoUrl, opts));
+  addFlowLine = (wkt: string, opts?: FlowLineOptions): EffectHandle =>
+    this.trackEffectHandle(addLeafletFlowLine(this, wkt, opts));
+  addPulsePoint = (lng: number, lat: number, opts?: PulsePointOptions): EffectHandle =>
+    this.trackEffectHandle(addLeafletPulsePoint(this, lng, lat, opts));
+  addFlyLine = (from: LngLat, to: LngLat, opts?: FlyLineOptions): EffectHandle =>
+    this.trackEffectHandle(addLeafletFlyLine(this, from, to, opts));
+  addRadarScan = (lng: number, lat: number, opts?: RadarScanOptions): EffectHandle =>
+    this.trackEffectHandle(addLeafletRadarScan(this, lng, lat, opts));
+  addWaterWave = (wkt: string, opts?: WaterWaveOptions): EffectHandle =>
+    this.trackEffectHandle(addLeafletWaterWave(this, wkt, opts));
+  pauseEffect = (id: string): boolean => pauseLeafletEffect(this, id);
+  resumeEffect = (id: string): boolean => resumeLeafletEffect(this, id);
+
   destroy(): void {
     if (this.destroyed) return;
     this.destroyed = true;
     this.stopSwipe();
     this.stopBlink();
+    this.timeline?.remove();
+    this.timeline = null;
+    this.editController.destroy();
+    this.locationController.destroy();
+    for (const fx of [...this.activeEffects]) this.pauseEffect(fx);
+    clearLeafletEffects();
+    for (const fn of this.ownedCleanups) fn();
+    this.ownedCleanups.length = 0;
     this.echartsApi.clearEchartsLayers();
     this.overlayFacade.dispose();
     this.bus.clear();

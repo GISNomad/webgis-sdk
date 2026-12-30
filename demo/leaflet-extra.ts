@@ -1028,7 +1028,7 @@ try {
 `${BLANK_PAGE}
 const wms = 'https://sampleserver6.arcgisonline.com/arcgis/services/SampleWorldCities/MapServer/WMSServer';
 const wfs = 'https://sampleserver6.arcgisonline.com/arcgis/services/SampleWorldCities/MapServer/WFSServer';
-map.addWms(wms, { LAYERS: '0', FORMAT: 'image/png', TRANSPARENT: true, VERSION: '1.3.0' },
+map.addWms(wms, { LAYERS: '0,2', FORMAT: 'image/png', TRANSPARENT: true, VERSION: '1.1.1' },
   { id: 'arc-wms', name: 'ArcGIS WMS · World Cities', zIndex: 1 });
 map.addWfs(wfs, 'esri:Cities', {
   id: 'arc-wfs', name: 'ArcGIS WFS · esri:Cities (GML3.1.1)',
@@ -1038,6 +1038,7 @@ map.addWfs(wfs, 'esri:Cities', {
 });
 ${BAR}
 info.textContent = 'ArcGIS WMS 与 WFS 1.1.0 GML3.1.1 加载中…';
+btn('全球城市视图', () => { map.flyTo([20, 10], { zoom: 3 }); info.textContent = 'WMS 蓝色圆点为全球城市，橙色点为 WFS 要素'; });
 console.log('ArcGIS WMS + WFS 已发起');`,
     'WFS 使用 1.1.0 + GML3.1.1 + featureNS，返回的 GML 要素由 Leaflet 协议解析器转为 GeoJSON。'),
 
@@ -1111,25 +1112,20 @@ console.log('图标精灵标注就绪');`,
     '精灵由 map.sprites.register 注册为内联 SVG 渐变图标，样式通过 sprite:// 引用。'),
 
   C('leaflet-effects-animation', 'leaflet-effects', '流动线与脉冲点动效',
-    '以 SVG stroke-dashoffset 动画与 DOM 脉冲环实现流动线与脉冲点，支持暂停 / 恢复。',
-    ['动效', '流动线', '脉冲点'],
+    '以 SVG stroke-dashoffset 动画与半径扩散脉冲环实现流动线与脉冲点，支持暂停 / 恢复。',
+    ['addFlowLine', 'addPulsePoint', 'pauseEffect'],
 `${BLANK_PAGE}
 ${STREET}
-const style = document.createElement('style');
-style.textContent = '@keyframes wgs-flow{to{stroke-dashoffset:-40}}@keyframes wgs-pulse{0%{transform:scale(.4);opacity:.9}100%{transform:scale(2.2);opacity:0}}' +
-  '.wgs-flow-line{stroke-dasharray:8 12;animation:wgs-flow 1.2s linear infinite}' +
-  '.wgs-pulse-ring{width:24px;height:24px;border:3px solid #dc2626;border-radius:50%;animation:wgs-pulse 1.6s ease-out infinite}';
-document.head.appendChild(style);
-map.addGeoJSON({ type: 'FeatureCollection', features: [{ type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: [[116.34,39.89],[116.40,39.91],[116.46,39.90]] } }] },
-  { id: 'lf-flow', name: '流动线', style: { type: 'line', lineColor: '#2563eb', lineWidth: 3 } });
-const el = map.map.getPane('overlayPane').querySelector('path');
-if (el) el.classList.add('wgs-flow-line');
-map.addLabel('POINT(116.40 39.91)', '<span class="wgs-pulse-ring"></span>');
+const flow = map.addFlowLine('LINESTRING(116.34 39.89,116.40 39.91,116.46 39.90)',
+  { id: 'lf-flow', color: '#2563eb', width: 3, speed: 45 });
+const pulse = map.addPulsePoint(116.40, 39.91,
+  { id: 'lf-pulse', color: '#dc2626', centerRadius: 6, maxRadius: 34 });
 ${BAR}
 info.textContent = '蓝色流动线与红色脉冲点持续播放';
-btn('暂停 / 恢复', () => { const root = document.documentElement; const paused = root.classList.toggle('wgs-anim-paused');
-  if (paused) { const s = document.createElement('style'); s.id = 'wgs-anim-stop'; s.textContent = '* { animation-play-state: paused !important; }'; document.head.appendChild(s); }
-  else document.getElementById('wgs-anim-stop')?.remove();
+let paused = false;
+btn('暂停 / 恢复', () => {
+  paused = !paused;
+  if (paused) { flow.pause(); pulse.pause(); } else { flow.resume(); pulse.resume(); }
   info.textContent = paused ? '动效已暂停' : '动效播放中'; });
 console.log('动效就绪');`,
     '虚线沿路径持续流动、中心点红色脉冲扩散；点击按钮可暂停或恢复动画。'),
@@ -1443,4 +1439,274 @@ btn('移除 / 重建', async () => { if (map.removeEchartsLayer('lf-echarts-bars
 info.textContent = '地理柱体随地图平移缩放同步';
 console.log('Leaflet ECharts 自定义柱就绪');`,
     '自定义地理柱随视图实时重绘，按钮可切换配色或移除重建图层。'),
+
+  // ---------- 新增契约闭环能力 ----------
+  C('leaflet-service-mvt-pmtiles', 'leaflet-services', 'MVT / PMTiles 矢量瓦片',
+    'Canvas 栅格化矢量瓦片，支持 MapLibre Style 表达式、图层白名单与 PMTiles 归档。',
+    ['addMvt', 'addPmtiles', 'Style'],
+`${BASE}
+const page = createLeafletMapPage('#map-root', {
+  engine: 'leaflet', preset: 'blank',
+  view: { center: [116.397, 39.908], zoom: 3 },
+});
+setPage(page);
+const map = page.map;
+${BAR}
+const style = {
+  version: 8,
+  sources: { demotiles: { type: 'vector', tiles: ['https://demotiles.maplibre.org/tiles/{z}/{x}/{y}.pbf'] } },
+  layers: [
+    { id: 'countries-fill', type: 'fill', source: 'demotiles', 'source-layer': 'countries',
+      paint: { 'fill-color': '#93c5fd', 'fill-opacity': 0.35 } },
+    { id: 'countries-line', type: 'line', source: 'demotiles', 'source-layer': 'countries',
+      paint: { 'line-color': '#1d4ed8', 'line-width': 1 } },
+  ],
+};
+btn('加载 MVT 矢量瓦片', async () => {
+  try {
+    map.removeLayer('lf-pmtiles');
+    const h = await map.addMvt('https://demotiles.maplibre.org/tiles/{z}/{x}/{y}.pbf', style, { id: 'lf-mvt' });
+    map.flyTo([100, 30], { zoom: 3 });
+    info.textContent = 'MVT 图层：' + h.id + '（按 MapLibre Style 渲染国界）';
+  } catch (err) { info.textContent = 'MVT 加载失败：' + err.message; }
+});
+btn('加载 PMTiles 归档', async () => {
+  try {
+    map.removeLayer('lf-mvt');
+    const h = await map.addPmtiles('/mock-ogc/sample.pmtiles', { id: 'lf-pmtiles' });
+    map.flyTo([116.4, 39.4], { zoom: 3 });
+    info.textContent = 'PMTiles 句柄：' + h.id + '（本地归档 Range 解包）';
+  } catch (err) { info.textContent = '归档加载失败：' + err.message; }
+});
+btn('移除 MVT', () => { map.removeLayer('lf-mvt'); map.removeLayer('lf-pmtiles'); info.textContent = '已移除矢量瓦片'; });
+// 默认加载本地 PMTiles 归档，保证示例打开即可看到 Canvas 栅格化矢量瓦片
+map.addPmtiles('/mock-ogc/sample.pmtiles', { id: 'lf-pmtiles' });
+info.textContent = 'Canvas 栅格化矢量瓦片已就绪，可切换公开 MVT 与本地 PMTiles';`,
+    'MVT 由远程公开服务提供，PMTiles 使用示例中心内置本地归档；离线环境亦可见矢量瓦片。'),
+
+  C('leaflet-service-wcs-coverages', 'leaflet-services', 'WCS / OGC API Coverages 与 WFS-T',
+    '覆盖 GetCoverage、rangeset 与事务写入请求构造，返回标准服务句柄。',
+    ['addWcs', 'addOgcApiCoverages', 'wfsTransaction'],
+`${BASE}
+const page = createLeafletMapPage('#map-root', {
+  engine: 'leaflet', preset: 'blank',
+  view: { center: [116.397, 39.908], zoom: 10 },
+});
+setPage(page);
+const map = page.map;
+${BAR}
+const BBOX = [116.30, 39.85, 116.50, 39.98];
+btn('WCS GetCoverage', () => {
+  const h = map.addWcs('/mock-ogc/wcs', 'demo:coverage', {
+    id: 'lf-wcs', bbox: BBOX, format: 'image/png',
+  });
+  info.textContent = 'WCS 已上图：' + h.id;
+});
+btn('OGC API Coverages', () => {
+  const h = map.addOgcApiCoverages('/mock-ogc/ogc', 'temperature', {
+    id: 'lf-cov', bbox: BBOX,
+  });
+  info.textContent = 'Coverages 已上图：' + h.id;
+});
+btn('WFS-T 事务', async () => {
+  try {
+    const inserted = { type: 'Feature', id: 'mock-new-1', geometry: { type: 'Point', coordinates: [116.39, 39.91] }, properties: { name: '事务新增点' } };
+    const res = await map.wfsTransaction('lf-wfs-src', { insert: [inserted] });
+    map.removeLayer('lf-wfs-inserted');
+    map.addGeoJSON({ type: 'FeatureCollection', features: [inserted] }, {
+      id: 'lf-wfs-inserted', name: '事务新增点',
+      style: { circleColor: '#ef4444', circleRadius: 10, circleStrokeColor: '#ffffff', circleStrokeWidth: 2 },
+    });
+    info.textContent = 'WFS-T 成功：新增 ' + res.totalInserted + ' 个要素（红色大点为事务结果）';
+  } catch (err) { info.textContent = 'WFS-T 失败：' + err.message; }
+});
+btn('清理覆盖层', () => { map.removeLayer('lf-wcs'); map.removeLayer('lf-cov'); info.textContent = '已清理'; });
+map.addWfs('/mock-ogc/wfs', 'demo:points', { id: 'lf-wfs-src' });
+map.addWcs('/mock-ogc/wcs', 'demo:coverage', { id: 'lf-wcs', bbox: BBOX, format: 'image/png' });
+map.addOgcApiCoverages('/mock-ogc/ogc', 'temperature', { id: 'lf-cov', bbox: BBOX });
+info.textContent = 'WCS / Coverages 覆盖层已上图，可点击体验 WFS-T 事务';`,
+    'WCS / Coverages 覆盖层与 WFS-T 事务由示例中心本地 mock 服务响应，无需外网与密钥。'),
+
+  C('leaflet-thematic-suite', 'leaflet-analysis', '专题图全套：热力 / 聚合 / 分级 / 网格 / 六边形 / 等值线',
+    '六类专题算法共用 core 计算，Leaflet 独立 pane 渲染并输出图例。',
+    ['addHeatmap', 'addCluster', 'addChoropleth', 'addGridStat', 'addHexbin', 'addIsoline'],
+`${BASE}
+const page = createLeafletMapPage('#map-root', {
+  engine: 'leaflet', preset: 'blank',
+  view: { center: [116.397, 39.908], zoom: 11 },
+});
+setPage(page);
+const map = page.map;
+const pts = Array.from({ length: 60 }, (_, i) => [
+  116.32 + (i % 10) * 0.018, 39.86 + Math.floor(i / 10) * 0.016, 20 + (i * 7) % 100,
+]);
+const fc = { type: 'FeatureCollection', features: [
+  { type: 'Feature', properties: { name: 'A', pop: 40 }, geometry: { type: 'Polygon', coordinates: [[[116.34,39.88],[116.40,39.88],[116.40,39.92],[116.34,39.92],[116.34,39.88]]] } },
+  { type: 'Feature', properties: { name: 'B', pop: 120 }, geometry: { type: 'Polygon', coordinates: [[[116.40,39.88],[116.46,39.88],[116.46,39.92],[116.40,39.92],[116.40,39.88]]] } },
+] };
+${BAR}
+const clear = () => { for (const id of ['th-heat','th-cluster','th-choro','th-grid','th-hex','th-iso']) map.removeLayer(id); };
+btn('热力', () => { clear(); map.addHeatmap(pts, { id: 'th-heat' }); info.textContent = '热力图'; });
+btn('聚合', () => { clear(); map.addCluster(pts, { id: 'th-cluster' }); info.textContent = '点聚合'; });
+btn('分级填色', () => { clear(); map.addChoropleth(fc, 'pop', { id: 'th-choro' }); info.textContent = '分级填色'; });
+btn('网格统计', () => { clear(); map.addGridStat([116.30,39.84,116.48,39.96], 1000, pts, { id: 'th-grid' }); info.textContent = '网格统计'; });
+btn('六边形', () => { clear(); map.addHexbin(pts, { id: 'th-hex' }); info.textContent = '六边形聚合'; });
+btn('等值线', () => { clear();
+  const values = Array.from({ length: 64 }, (_, i) => 10 + Math.sin(i / 6) * 5 + (i % 8));
+  map.addIsoline({ bounds: [116.30,39.84,116.48,39.96], width: 8, height: 8, values }, { id: 'th-iso' });
+  info.textContent = '等值线';
+});
+btn('清除', () => { clear(); info.textContent = '已清除专题图层'; });
+map.addHeatmap(pts, { id: 'th-heat' });
+info.textContent = '专题图 6 类可切换';`,
+    '所有专题图使用演示数据，按钮逐项切换渲染效果。'),
+
+  C('leaflet-edit-snap', 'leaflet-extensions', '要素顶点编辑与吸附',
+    'editFeature 拖拽顶点 / 平移 / 双击删点，snapToFeature 顶点与边吸附。',
+    ['editFeature', 'snapToFeature'],
+`${BASE}
+const page = createLeafletMapPage('#map-root', {
+  engine: 'leaflet', preset: 'blank',
+  view: { center: [116.397, 39.908], zoom: 13 },
+});
+setPage(page);
+const map = page.map;
+map.addGeoJSON({ type: 'FeatureCollection', features: [
+  { type: 'Feature', id: 'poly-1', properties: { name: '可编辑范围' },
+    geometry: { type: 'Polygon', coordinates: [[[116.385,39.900],[116.410,39.900],[116.410,39.918],[116.385,39.918],[116.385,39.900]]] } },
+  { type: 'Feature', id: 'line-1', properties: { name: '吸附参考线' },
+    geometry: { type: 'LineString', coordinates: [[116.390,39.910],[116.415,39.930]] } },
+] }, { id: 'lf-edit-src' });
+${BAR}
+const snap = map.snapToFeature({ pixelTolerance: 12, type: 'vertex,edge' });
+let editor = map.editFeature('poly-1', {
+  onGeometryChange: () => { info.textContent = '几何已变更（拖动顶点或双击删点）'; },
+  onComplete: () => { info.textContent = '已提交写回源图层'; },
+});
+btn('提交', () => { editor.commit(); });
+btn('重新编辑', () => { editor = map.editFeature('poly-1'); info.textContent = '编辑中'; });
+btn('取消', () => { editor.cancel(); info.textContent = '已还原'; });
+btn('关闭吸附', () => { snap.disable(); info.textContent = '吸附已关闭'; });
+info.textContent = '拖动白色顶点编辑多边形，蓝色线为吸附目标';`,
+    '编辑结果通过 commit() 写回源矢量图层，cancel() 还原。'),
+
+  C('leaflet-composition-suite', 'leaflet-composition', '地图编排：鹰眼 / 放大镜 / 画中画 / 多窗格 / 差异高亮',
+    '辅助轻量视图与主图独立图层体系，支持差异高亮和响应式重排。',
+    ['overviewMap', 'magnifier', 'insetMap', 'multiPaneLayout', 'differenceHighlight'],
+`${BASE}
+const page = createLeafletMapPage('#map-root', {
+  engine: 'leaflet', preset: 'blank',
+  view: { center: [116.397, 39.908], zoom: 11 },
+});
+setPage(page);
+const map = page.map;
+const A = { type: 'Polygon', coordinates: [[[116.35,39.88],[116.42,39.88],[116.42,39.93],[116.35,39.93],[116.35,39.88]]] };
+const B = { type: 'Polygon', coordinates: [[[116.39,39.88],[116.46,39.88],[116.46,39.93],[116.39,39.93],[116.39,39.88]]] };
+map.addWkt('POLYGON((116.35 39.88,116.42 39.88,116.42 39.93,116.35 39.93,116.35 39.88))', { id: 'comp-a', style: { fillColor: '#3b82f6', fillOpacity: 0.25 } });
+${BAR}
+let overview = map.overviewMap({ size: [160, 110] });
+let inset = null;
+let mag = null;
+let diff = null;
+let panes = null;
+btn('鹰眼', () => { overview?.remove(); overview = map.overviewMap({ size: [160, 110] }); info.textContent = '鹰眼已显示'; });
+btn('放大镜', () => { mag?.remove(); mag = map.magnifier(116.397, 39.908, 2); info.textContent = '放大镜跟随光标'; });
+btn('画中画', () => { inset?.remove(); inset = map.insetMap([116.30,39.84,116.50,39.98], { title: '总览' }); info.textContent = '画中画已显示'; });
+btn('差异高亮', () => { diff?.remove(); diff = map.differenceHighlight(A, B); info.textContent = 'A − B 差集：' + diff.result.features.length + ' 个要素'; });
+btn('多窗格', () => { panes?.remove(); panes = map.multiPaneLayout({ panes: [{ id: 'left' }, { id: 'right' }], sync: true }); info.textContent = '双窗格联动'; });
+btn('清理', () => { overview?.remove(); mag?.remove(); inset?.remove(); diff?.remove(); panes?.remove(); info.textContent = '编排控件已清理'; });
+info.textContent = '点击按钮启用各类编排视图';`,
+    '每个辅助视图均可独立移除；多窗格共享主图底图并支持视图同步。'),
+
+  C('leaflet-timeline-suite', 'leaflet-time-view', '时间轴 / 图层时间绑定 / 轨迹回放 / 逐帧导出',
+    '虚拟时钟驱动播放控件，要素按时间显隐，轨迹连续插值而非跳跃点。',
+    ['createTimeline', 'bindTimelineToLayers', 'addTrajectoryPlayback', 'exportTimelineFrames'],
+`${BASE}
+const page = createLeafletMapPage('#map-root', {
+  engine: 'leaflet', preset: 'blank',
+  view: { center: [116.397, 39.908], zoom: 12 },
+});
+setPage(page);
+const map = page.map;
+const track = [
+  { time: '2026-01-01T00:00:00Z', lngLat: [116.35, 39.89] },
+  { time: '2026-01-01T01:00:00Z', lngLat: [116.40, 39.91] },
+  { time: '2026-01-01T02:00:00Z', lngLat: [116.45, 39.93] },
+];
+map.addGeoJSON({ type: 'FeatureCollection', features: track.map((p) => ({
+  type: 'Feature', properties: { time: p.time, name: p.time.slice(11, 16) },
+  geometry: { type: 'Point', coordinates: p.lngLat },
+})) }, { id: 'tl-points' });
+${BAR}
+const tl = map.createTimeline({ frames: track.map((p) => p.time), mode: 'accumulate' });
+const unbind = tl.bindTimelineToLayers(['tl-points']);
+const motion = map.addTrajectoryPlayback(track, { timeline: tl, showTrackLine: true });
+btn('播放 / 暂停', () => { const s = tl.getStatus(); if (s.playing) tl.pause(); else tl.play(); info.textContent = tl.getStatus().playing ? '播放中' : '已暂停'; });
+btn('跳到末帧', () => { tl.seek(track[2].time); info.textContent = '位置：' + motion.getPosition().map((n) => n.toFixed(3)).join(', '); });
+btn('逐帧导出', async () => { const frames = await map.exportTimelineFrames({ count: 3 }); info.textContent = '已生成 ' + frames.length + ' 帧'; });
+btn('清理时间轴', () => { unbind(); motion.remove(); tl.remove(); info.textContent = '已清理'; });
+info.textContent = '底部时间轴可播放、拖动与绑定图层';`,
+    '轨迹回放按时间戳连续插值，逐帧导出返回 Blob 数组。'),
+
+  C('leaflet-effects-suite', 'leaflet-effects', '纹理与动效：图案 / WKT 快视图 / 流动线 / 脉冲 / 飞线 / 雷达 / 水波',
+    'DOM / SVG 动效统一受 EffectHandle 管理，支持 pauseEffect / resumeEffect。',
+    ['addPatternFill', 'addWktImage', 'addFlowLine', 'addPulsePoint', 'addFlyLine', 'addRadarScan', 'addWaterWave'],
+`${BASE}
+const page = createLeafletMapPage('#map-root', {
+  engine: 'leaflet', preset: 'blank',
+  view: { center: [116.397, 39.908], zoom: 12 },
+});
+setPage(page);
+const map = page.map;
+${BAR}
+const dir = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16"><rect width="16" height="16" fill="#dbeafe"/><path d="M0 0l16 16M16 0L0 16" stroke="#93c5fd"/></svg>');
+const fxs = [];
+btn('图案填充', () => { fxs.push(map.addPatternFill('POLYGON((116.36 39.89,116.42 39.89,116.42 39.93,116.36 39.93,116.36 39.89))', dir, { id: 'fx-pattern' })); info.textContent = '图案填充'; });
+btn('WKT 快视图', () => { fxs.push(map.addWktImage('POLYGON((116.36 39.89,116.42 39.89,116.42 39.93,116.36 39.93,116.36 39.89))', dir, { id: 'fx-wkt', clipToWkt: true, outline: true, autoFit: false })); info.textContent = 'WKT 快视图'; });
+btn('流动线', () => { fxs.push(map.addFlowLine('LINESTRING(116.35 39.89,116.40 39.92,116.45 39.89)', { id: 'fx-flow' })); info.textContent = '流动线'; });
+btn('脉冲点', () => { fxs.push(map.addPulsePoint(116.397, 39.908, { id: 'fx-pulse' })); info.textContent = '脉冲点'; });
+btn('飞线', () => { fxs.push(map.addFlyLine([116.35,39.89], [116.45,39.93], { id: 'fx-fly' })); info.textContent = '飞线'; });
+btn('雷达扫描', () => { fxs.push(map.addRadarScan(116.397, 39.908, { id: 'fx-radar', radius: 55 })); info.textContent = '雷达扫描'; });
+btn('水波', () => { fxs.push(map.addWaterWave('POLYGON((116.37 39.89,116.42 39.89,116.42 39.92,116.37 39.92,116.37 39.89))', { id: 'fx-wave' })); info.textContent = '水波'; });
+let fxPaused = false;
+btn('暂停 / 恢复', () => { const fx = fxs[fxs.length - 1]; if (!fx) return;
+  if (fxPaused) map.resumeEffect(fx.id); else map.pauseEffect(fx.id);
+  fxPaused = !fxPaused;
+  info.textContent = fx.id + (fxPaused ? ' 已暂停' : ' 已恢复'); });
+btn('清除动效', () => { for (const fx of fxs) fx.stop(); fxs.length = 0; info.textContent = '已清除'; });
+fxs.push(map.addFlowLine('LINESTRING(116.35 39.89,116.40 39.92,116.45 39.89)', { id: 'fx-flow' }));
+info.textContent = '纹理与动效可逐项启用与暂停';`,
+    '使用内联 SVG 演示纹理，无需外部图片即可运行。'),
+
+  C('leaflet-view-location', 'leaflet-time-view', '视图历史 / 锁定 / 路径漫游 / 定位点 / 地理编码',
+    '完整视图与定位闭环，地理编码支持注入 provider 离线运行。',
+    ['viewHistory', 'lockView', 'animateAlong', 'showLocation', 'addressToCoord'],
+`${BASE}
+const page = createLeafletMapPage('#map-root', {
+  engine: 'leaflet', preset: 'blank',
+  view: { center: [116.397, 39.908], zoom: 12 },
+});
+setPage(page);
+const map = page.map;
+${BAR}
+const history = map.viewHistory();
+let lock = null;
+let locate = null;
+btn('漫游路径', () => {
+  map.animateAlong([[116.35,39.89],[116.40,39.91],[116.45,39.93]], {
+    duration: 1200, onEnd: () => { info.textContent = '漫游结束'; },
+  });
+  info.textContent = '沿路径平滑漫游中';
+});
+btn('后退 / 前进', () => { if (history.canBack()) history.back(); else if (history.canForward()) history.forward(); info.textContent = '历史栈：' + history.getHistory().length; });
+btn('锁定 / 解锁视图', () => { if (lock) { lock.unlock(); lock = null; info.textContent = '已解锁'; }
+  else { lock = map.lockView(); info.textContent = '已锁定平移与缩放'; } });
+btn('显示定位点', () => { locate?.remove(); locate = map.showLocation(116.397, 39.908, { pulse: true, zoom: 13 }); info.textContent = '定位点（脉冲）'; });
+btn('离线地理编码', async () => {
+  const res = await map.addressToCoord('上海中心', { provider: async () => [[121.505, 31.233]] });
+  info.textContent = '编码结果：' + res[0].join(', ');
+});
+btn('清理', () => { lock?.unlock(); locate?.remove(); info.textContent = '已清理'; });
+info.textContent = '视图历史、锁定、漫游与定位已就绪';`,
+    '地理编码注入 provider 即可在无外网环境演示；默认使用 Nominatim 兼容服务。'),
 ];

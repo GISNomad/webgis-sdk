@@ -5,7 +5,8 @@
 
 @import 'leaflet/dist/leaflet.css';
 
-.wgs-map .leaflet-container {
+/* 主地图容器铺满页面壳；辅助视图（鹰眼 / 放大镜 / 画中画 / 多窗格）由自身定位控制 */
+.wgs-map.leaflet-container {
   position: absolute;
   inset: 0;
   z-index: 0;
@@ -16,26 +17,37 @@
   background: #f1f5f9;
 }
 
-.wgs-page[data-theme='dark'] .wgs-map .leaflet-container {
+/* 嵌套的辅助 L.Map 不得继承主图的 inset:0 / z-index:0 / isolation:isolate，
+ * 否则 right/bottom 定位会被 CSS left/top:0 覆盖，鹰眼与画中画会被钉在左上角 */
+.wgs-map .leaflet-container {
+  position: relative;
+  inset: auto;
+  z-index: auto;
+  isolation: auto;
+  width: 100%;
+  height: 100%;
+}
+
+.wgs-page[data-theme='dark'] .wgs-map.leaflet-container {
   background: #0f172a;
 }
 
 /* 地图 pane 与自定义 pane 铺满视口：Leaflet 默认 pane 尺寸为 0，
  * clip-path 百分比会按 0×0 计算导致卷帘失效；先给 map-pane 尺寸，子 pane 的 100% 才有效 */
 .wgs-map .leaflet-map-pane,
-.wgs-map .leaflet-pane[class*='wgs-pane-'] {
+.wgs-map .leaflet-pane[class*='wgs-'] {
   width: 100%;
   height: 100%;
 }
 
 /* 铺满视口的空 pane 不能拦截下层要素的鼠标事件；仅具体图元接收交互 */
-.wgs-map .leaflet-pane[class*='wgs-pane-'] {
+.wgs-map .leaflet-pane[class*='wgs-'] {
   pointer-events: none;
 }
-.wgs-map .leaflet-pane[class*='wgs-pane-'] .leaflet-interactive,
-.wgs-map .leaflet-pane[class*='wgs-pane-'] .leaflet-marker-icon,
-.wgs-map .leaflet-pane[class*='wgs-pane-'] img.leaflet-tile,
-.wgs-map .leaflet-pane[class*='wgs-pane-'] .leaflet-image-layer {
+.wgs-map .leaflet-pane[class*='wgs-'] .leaflet-interactive,
+.wgs-map .leaflet-pane[class*='wgs-'] .leaflet-marker-icon,
+.wgs-map .leaflet-pane[class*='wgs-'] img.leaflet-tile,
+.wgs-map .leaflet-pane[class*='wgs-'] .leaflet-image-layer {
   pointer-events: auto;
 }
 
@@ -52,4 +64,49 @@
   inset: 0;
   z-index: 450;
   pointer-events: none;
+}
+
+/* 雷达扫描、时间轴与聚合标注 */
+@keyframes wgs-radar-spin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+.wgs-radar-icon {
+  background: transparent;
+  border: 0;
+}
+
+.wgs-leaflet-timeline button {
+  cursor: pointer;
+}
+
+.wgs-leaflet-timeline input[type='range'] {
+  accent-color: #3b82f6;
+  cursor: pointer;
+}
+
+.wgs-cluster-label {
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+  color: #ffffff;
+  font-size: 11px;
+  font-weight: 600;
+  pointer-events: none;
+}
+
+.wgs-cluster-label::before {
+  display: none;
+}
+
+.wgs-mvt-tile {
+  image-rendering: auto;
+}
+
+/* 交互提示与右键菜单挂在 .wgs-map 内，需高于 Leaflet map-pane(400) 与 popup-pane(700)，
+ * 否则会被底图瓦片遮盖；页面壳工具条在 .wgs-map 之外，不受影响 */
+.wgs-map .wgs-tooltip,
+.wgs-map .wgs-context-menu {
+  z-index: 980;
 }

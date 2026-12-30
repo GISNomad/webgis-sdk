@@ -348,9 +348,10 @@ export interface LayerDef {
   type:
     | 'wms' | 'wmts' | 'wfs' | 'mvt' | 'xyz' | 'tms'
     | 'arcgis-rest' | 'pmtiles' | 'tilejson'
-    | 'ogc-api-features' | 'ogc-api-tiles'
+    | 'ogc-api-features' | 'ogc-api-tiles' | 'ogc-api-coverages' | 'wcs'
     | '3d-tiles' | 'i3s' | 'terrain'
     | 'geojson' | 'wkt' | 'wkb' | 'kml' | 'gpx' | 'csv' | 'coordlist' | 'topojson'
+    | 'heatmap' | 'cluster' | 'choropleth' | 'gridstat' | 'hexbin' | 'isoline' | 'effect'
     | 'custom';
   url?: string;
   params?: Record<string, unknown>;

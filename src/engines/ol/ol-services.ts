@@ -447,6 +447,8 @@ export class OlServicesController {
         const format = new MVTFormat();
         const source = new VectorTile({
           format,
+          minZoom: header.minZoom,
+          maxZoom: header.maxZoom,
           tileLoadFunction: (tile) => {
             const vt = tile as unknown as {
               tileCoord: [number, number, number];
@@ -467,6 +469,8 @@ export class OlServicesController {
       } else {
         const mime = header.tileType === 2 ? 'image/png' : 'image/jpeg';
         const source = new DataTile({
+          minZoom: header.minZoom,
+          maxZoom: header.maxZoom,
           loader: async (z, x, y) => {
             const tileData = await archive.getZxy(z, x, y);
             if (!tileData) return new DataView(new ArrayBuffer(0));

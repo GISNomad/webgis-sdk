@@ -1052,6 +1052,11 @@ export class OlEngine {
         context: { layer, matrixSet: opts.matrixSet, projection: opts.projection },
       });
     }
+    // EOX 等服务的 Capabilities 以 https 发布，但 ResourceURL 模板仍写 http，
+    // 浏览器逐瓦片 307 跳转会导致加载极慢甚至空白；同域升级为 https 直连
+    if (sourceOpts.urls && /^https:\/\//i.test(String(opts.capabilities?.url ?? ''))) {
+      sourceOpts.urls = sourceOpts.urls.map((u) => /^http:\/\//i.test(u) ? u.replace(/^http:\/\//i, 'https://') : u);
+    }
     const dimensions: Record<string, string> = {
       ...(sourceOpts.dimensions ?? {}),
       ...(opts.dimensions ?? {}),
