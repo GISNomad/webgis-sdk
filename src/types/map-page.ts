@@ -414,6 +414,7 @@ export interface LayerTreeNode {
   visible: boolean;
   opacity: number;
   isGroup?: boolean;
+  locked?: boolean;
   children?: LayerTreeNode[];
 }
 

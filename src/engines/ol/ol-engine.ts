@@ -3500,8 +3500,8 @@ export class OlEngine {
     const center = toLonLat(this.view.getCenter() ?? [0, 0]) as LngLat;
     const zoom = this.view.getZoom() ?? 0;
     const resolution = this.view.getResolution() ?? 1;
-    const mpp = resolution * Math.cos((center[1] * Math.PI) / 180) * 0.28; // 近似米/像素（3857 投影）
-    return { center, zoom, scale: mpp * 96, resolution, rotation: (this.view.getRotation() * 180) / Math.PI };
+    const mpp = resolution * Math.cos((center[1] * Math.PI) / 180); // 米/像素（3857 投影地面距离）
+    return { center, zoom, scale: mpp, resolution, rotation: (this.view.getRotation() * 180) / Math.PI };
   }
 
   /** 当前地图可视范围（EPSG:4326），取四角投影后的最小外包框 */

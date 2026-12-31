@@ -1,6 +1,6 @@
 # WebGIS SDK
 
-WebGIS 前端 SDK：一份配置生成完整地图页面，OpenLayers、Cesium、Leaflet 三套引擎各自独立、按需引入。页面壳、类型契约、样式 Schema、数据解析与几何分析算法为三引擎共用；渲染实现互不依赖，各引擎配有独立成册的 API 文档与示例分类。
+WebGIS 前端 SDK：一份配置生成完整地图页面，OpenLayers、Cesium、Leaflet、MapLibre 四套引擎各自独立、按需引入。页面壳、类型契约、样式 Schema、数据解析与几何分析算法为四引擎共用；渲染实现互不依赖，各引擎配有独立成册的 API 文档与示例分类。
 
 ## 导航
 
@@ -10,17 +10,19 @@ WebGIS 前端 SDK：一份配置生成完整地图页面，OpenLayers、Cesium�
 | [`docs/sdk-api.md`](./docs/sdk-api.md) | OpenLayers 2D 引擎 API 手册 |
 | [`docs/api/cesium.md`](./docs/api/cesium.md) | Cesium 3D 引擎 API 手册（独立成册，无需先读 2D 文档） |
 | [`docs/api/leaflet.md`](./docs/api/leaflet.md) | Leaflet 2D 引擎 API 手册（独立成册，含能力矩阵与公开服务清单） |
+| [`docs/api/maplibre.md`](./docs/api/maplibre.md) | MapLibre GPU 引擎 API 手册（独立成册，含 GPU 矢量、3D 地形与相机亮点） |
 | [`docs/viewport-timeline-plan.md`](./docs/viewport-timeline-plan.md) | 视口驱动大数据量时间轴设计（`createViewportTimeline`） |
 
-## 三套引擎
+## 四套引擎
 
 | 引擎 | 按需入口 | 宿主另装 | 定位 | 示例 | 手册 |
 |---|---|---|---|---|---|
 | OpenLayers 2D | `webgis-sdk`（等价 `webgis-sdk/ol`） | 无额外引擎包 | 全量二维 GIS：矢量/瓦片、OGC 服务、MVT/PMTiles、地形高程分析、在线制图、时间轴 | 53 项 | [`docs/sdk-api.md`](./docs/sdk-api.md) |
 | Cesium 3D | `webgis-sdk/cesium` | `cesium` | 三维地球：影像、3D Tiles / I3S、地形、通视与可视域、挖填方、节点编辑、三维动效 | 33 项 | [`docs/api/cesium.md`](./docs/api/cesium.md) |
 | Leaflet 2D | `webgis-sdk/leaflet` | `leaflet` | 轻量二维全量契约：DOM 瓦片 + SVG 矢量、独立 pane 分层、裁剪卷帘、MVT/PMTiles、WFS-T/WCS、要素编辑吸附、时间轴与专题动效、Three.js / deck.gl / ECharts 叠加 | 65 项 | [`docs/api/leaflet.md`](./docs/api/leaflet.md) |
+| MapLibre GPU | `webgis-sdk/maplibre` | `maplibre-gl` | GPU 矢量与三维：原生 MVT/PMTiles 要素拾取、3D 地形与建筑挤出、bearing/pitch/Globe 相机、Style Spec 表达式直通、自定义 WebGL 图层与原生高 DPI 出图 | 43 项 | [`docs/api/maplibre.md`](./docs/api/maplibre.md) |
 
-示例中心共 151 项独立示例，按引擎分组；MapLibre 预留扩展位。
+示例中心共 194 项独立示例，按引擎分组。
 
 ## 安装与运行
 
@@ -39,6 +41,7 @@ npm run test:e2e   # 浏览器端到端回归（Playwright，首次需 npx playw
 
 ```bash
 npm i webgis-sdk leaflet          # Leaflet 2D 引擎
+npm i webgis-sdk maplibre-gl      # MapLibre GPU 引擎
 npm i webgis-sdk cesium           # Cesium 3D 引擎
 npm i webgis-sdk three @deck.gl/core @deck.gl/layers @deck.gl/geo-layers @deck.gl/aggregation-layers echarts  # 叠加扩展
 ```
@@ -50,11 +53,12 @@ npm i webgis-sdk three @deck.gl/core @deck.gl/layers @deck.gl/geo-layers @deck.g
 | `webgis-sdk` / `webgis-sdk/ol` | OpenLayers 2D 引擎、页面壳、时间轴、在线制图 | 无（仅随包带上 `ol` 与 `@turf/*` 等 2D 依赖） |
 | `webgis-sdk/core` | 零引擎依赖契约、样式解析、地形/专题图纯算法、页面壳 | 无 |
 | `webgis-sdk/leaflet` | Leaflet 2D 引擎与统一页面壳 | `npm i leaflet` |
+| `webgis-sdk/maplibre` | MapLibre GPU 引擎与统一页面壳 | `npm i maplibre-gl` |
 | `webgis-sdk/cesium` | Cesium 3D 引擎与统一页面壳 | `npm i cesium` |
 | `webgis-sdk/three` | `ThreeGeoExtension` / `DeckLayerExtension` 与点云解析；导入即注册到引擎 | `npm i three @deck.gl/core @deck.gl/layers @deck.gl/geo-layers @deck.gl/aggregation-layers` |
 | `webgis-sdk/style.css` | 页面壳样式与各引擎画布样式 | — |
 
-`three`、`@deck.gl/*`、`cesium`、`leaflet`、`echarts` 均声明为 **optional peerDependency**，只安装 `webgis-sdk` 时不会进入宿主 `node_modules`；纯库接入请一并引入 `webgis-sdk/style.css`。
+`three`、`@deck.gl/*`、`cesium`、`leaflet`、`maplibre-gl`、`echarts` 均声明为 **optional peerDependency**，只安装 `webgis-sdk` 时不会进入宿主 `node_modules`；纯库接入请一并引入 `webgis-sdk/style.css`。
 
 ---
 
@@ -154,6 +158,58 @@ Leaflet 示例共 **10 类 65 项**，示例中心选择「Leaflet 2D 引擎」�
 
 ---
 
+## MapLibre GPU 引擎
+
+MapLibre 引擎基于 `maplibre-gl` 5.x 构建，使用 WebGL 渲染管线承载原生 `vector` / `raster` / `raster-dem` / `image` source 与 Style Spec 表达式。它有独立的实现、API 手册与示例树，页面壳、服务协议、图层树和扩展联动均为本引擎自有设计。
+
+### 快速开始
+
+```bash
+npm i webgis-sdk maplibre-gl
+```
+
+```ts
+import 'webgis-sdk/style.css';
+import { createMapLibreMapPage } from 'webgis-sdk/maplibre';
+
+const page = createMapLibreMapPage('#map-root', {
+  engine: 'maplibre',
+  preset: 'standard',
+  view: { center: [116.397, 39.908], zoom: 11, bearing: 25, pitch: 45 },
+});
+
+const map = page.map;
+map.addGeoJSON(featureCollection, {
+  id: 'cities', name: '城市',
+  style: {
+    type: 'circle',
+    circleRadius: ['interpolate', ['linear'], ['get', 'pop'], 40, 7, 100, 20],
+    circleColor: ['case', ['>', ['get', 'pop'], 80], '#dc2626', '#2563eb'],
+  },
+});
+map.setPaintProperty('cities', 'circle-color', ['step', ['get', 'pop'], '#93c5fd', 70, '#dc2626']);
+const png: Blob = await map.exportImage({ scale: 2, autoDownload: false });
+page.destroy();
+```
+
+`createMapLibreMapPage` 返回 `MapPage`；需要直接调用 MapLibre 原生能力时取 `page.map.map`（`maplibregl.Map`）。
+
+### 引擎亮点
+
+**GPU 矢量瓦片与原生拾取**：`addMvt` / `addPmtiles` 走 MapLibre 原生 `vector` source；PMTiles 通过 `addProtocol('pmtiles')` 加载，并读取归档元数据自动为每个 `source-layer` 建立 fill / line / circle 图层。`pickFeature`、`queryVectorFeatures`、`highlightVectorFeature` 基于 `queryRenderedFeatures`，支持表达式高亮，不需要把瓦片栅格化成图片再按像素猜。
+
+**三维地形与建筑**：`addTerrain` 使用 `raster-dem` + `setTerrain` + `hillshade` + `setSky` + `setLight`；`addExtrusion` 使用 `fill-extrusion` 挤出建筑体块并支持高度字段与垂直渐变。
+
+**相机与投影**：`setCamera` 支持 `center` / `zoom` / `bearing` / `pitch` / `curve` / `speed` 组合飞行；`rotateView` / `resetRotation` / `setPitchValue` 直接驱动原生相机；`setProjectionType('globe')` 启用 MapLibre 5 球体投影。
+
+**Style Spec 表达式直通**：`setPaintProperty`、`setLayerFilter`、`setLayerStyle`、`makeZoomInterpolate`、`makeDataStep` 将表达式下沉到 MapLibre 图层，缩放与属性变化由 GPU 求值；`addCustomWebGlLayer` 接受 `CustomLayerInterface`，与地图共享 WebGL 上下文。
+
+**原生高 DPI 出图与全量契约**：`exportImage` 通过 `setPixelRatio(scale)` 触发原生 WebGL 重渲染输出 PNG / JPEG / PDF；WMS 1.3.0 轴序由 `wgs-wms://` 自定义协议修正；数据、服务、专题、动效、交互编辑吸附、卷帘编排、时间轴与 Three.js / deck.gl / ECharts 扩展均按统一契约实现。
+
+示例共 **10 类 43 项**，示例中心选择「MapLibre GPU」即可逐项运行与查看源码；能力矩阵见 `MAPLIBRE_CAPABILITY_MATRIX`，仅 `layer:3d-tiles` / `layer:i3s` 为引擎模型限制不支持，详细 API 见 [`docs/api/maplibre.md`](./docs/api/maplibre.md)。
+
+---
+
 ## OpenLayers 2D 引擎
 
 默认入口 `webgis-sdk/ol`，实现依赖 OpenLayers 10.x。全量覆盖二维 GIS 场景：数据解析与样式 Schema、OGC 服务、MVT / PMTiles、网格统计与六边形聚合、等值线与等值面、地形高程分析（`lineOfSight` / `profile` / `floodSimulate` / `slopeAspect` / `skyline`，通过 `setElevationProvider` 注入 DEM）、视口驱动时间轴与在线制图出图（`createMapComposer`，支持幅面/比例尺/图例/指北针/经纬网/水印与 PNG/JPEG/PDF 导出）。共 53 项示例，详细 API 见 [`docs/sdk-api.md`](./docs/sdk-api.md)。
@@ -201,7 +257,7 @@ const los = await page.map.lineOfSight([116.36, 39.89], [116.43, 39.92]);
 
 ## 共享约定
 
-- **页面壳**：`createMapPage` / `createCesiumMapPage` / `createLeafletMapPage` 提供配置化的工具条（9 方位与分组、自定义工具）、状态栏（经纬度格式与坐标系）、图层树、底图切换、明暗主题、预设、自定义 CSS 插槽 `ui.slots` / `ui.cssVars` / `ui.customCss`；页面卸载调用 `page.destroy()` 释放定时器、监听与 WebGL 上下文。
+- **页面壳**：`createMapPage` / `createCesiumMapPage` / `createLeafletMapPage` / `createMapLibreMapPage` 提供配置化的工具条（9 方位与分组、自定义工具）、状态栏（经纬度格式与坐标系）、图层树、底图切换、明暗主题、预设、自定义 CSS 插槽 `ui.slots` / `ui.cssVars` / `ui.customCss`；页面卸载调用 `page.destroy()` 释放定时器、监听与 WebGL 上下文。
 - **样式与分析**：`SimpleStyleSpec` / `LayerStyleSpec` 表达式求值由零引擎依赖的 `shared/*` 提供；缓冲、最近点、布尔运算与空间查询统一按米制计算。
 - **坐标系**：公开 API 统一接受 EPSG:4326 的 `[lng, lat]`；状态栏展示层支持 GCJ-02 / BD-09 / CGCS2000 转换，跨坐标转换可用 `webgis-sdk/core` 的 `transformCoord` 与 WKT 工具的 `transformWkt`。
 - **密钥与底图合规**：天地图等服务 key 由业务方运行时注入，禁止写入代码与仓库，建议配置 Referer 白名单或走后端代理；境内正式项目请使用具备审图资质的合规底图。

@@ -255,7 +255,10 @@ export class LeafletEngine implements LeafletEngineLike, LeafletTimelineHost, Le
   // ---------- 视图 ----------
   getViewState(): { center: LngLat; zoom: number; scale: number; rotation?: number } {
     const c = this.map.getCenter();
-    return { center: [c.lng, c.lat], zoom: this.map.getZoom(), scale: this.map.getZoom(), rotation: 0 };
+    const zoom = this.map.getZoom();
+    // Leaflet 使用 256px 瓦片，scale 统一为「米/像素」
+    const scale = (156543.03392 * Math.cos((c.lat * Math.PI) / 180)) / Math.pow(2, zoom);
+    return { center: [c.lng, c.lat], zoom, scale, rotation: 0 };
   }
   getBounds(): Bounds { return fromLatLngBounds(this.map.getBounds()); }
   getZoom(): number { return this.map.getZoom(); }

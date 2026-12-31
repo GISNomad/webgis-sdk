@@ -166,7 +166,8 @@
 .wgs-panel-body { padding: 8px 12px 10px; max-height: calc(60vh - 40px); overflow: auto; }
 .wgs-panel[data-open="false"] .wgs-panel-body { display: none; }
 .wgs-layer-row { display: flex; align-items: center; gap: 8px; padding: 5px 0; border-top: 1px solid var(--wgs-border); }
-.wgs-layer-row input[type="range"] { flex: 1; max-width: 90px; }
+.wgs-layer-row input[type="range"] { flex: 1; max-width: 90px; accent-color: var(--wgs-accent, #2563eb); }
+.wgs-layer-row input[type="checkbox"] { accent-color: var(--wgs-accent, #2563eb); }
 .wgs-layer-row span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 .wgs-notify {
@@ -459,6 +460,8 @@
   padding-bottom: 6px;
 }
 .wgs-layer-row.wgs-layer-child { font-weight: 400; border-top-style: dashed; }
+.wgs-layer-row.wgs-layer-locked { opacity: 0.7; }
+.wgs-layer-row.wgs-layer-locked input:disabled { cursor: not-allowed; opacity: 0.5; }
 .wgs-group-toggle {
   width: 18px;
   height: 18px;

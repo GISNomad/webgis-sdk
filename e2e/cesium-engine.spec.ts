@@ -24,7 +24,7 @@ test('示例中心与 API 文档按引擎下拉子导航分开切换', async ({ 
 
   await page.locator('#g-engine-nav .wgs-nav-trigger').click();
   await expect(page.locator('#g-engine-nav .wgs-nav-panel')).toBeVisible();
-  await expect(page.locator('#g-engine-nav .wgs-nav-item')).toHaveCount(3);
+  await expect(page.locator('#g-engine-nav .wgs-nav-item')).toHaveCount(4);
   await page.locator('#g-engine-nav [data-id="cesium"]').click();
   await expect(page.locator('#g-engine-nav .wgs-nav-panel')).toBeHidden();
   await expect(page.locator('.g-card')).toHaveCount(CESIUM_EXAMPLES.length);
@@ -38,7 +38,7 @@ test('示例中心与 API 文档按引擎下拉子导航分开切换', async ({ 
   await page.locator('#g-engine-nav [data-id="ol"]').click();
   await expect(page.locator('.g-card')).toHaveCount(olCount);
   await page.locator('#g-docs-nav .wgs-nav-trigger').click();
-  await expect(page.locator('#g-docs-nav .wgs-nav-item')).toHaveCount(3);
+  await expect(page.locator('#g-docs-nav .wgs-nav-item')).toHaveCount(4);
   await expect(page.locator('.g-cat-btn')).toHaveCount(11); // 全部示例 + 10 个 OL 分类
 
   await page.goto('/docs.html');

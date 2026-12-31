@@ -6,6 +6,7 @@
 import { MOCK_VIEWPORT_BODY } from './mock-viewport-body';
 import { CESIUM_EXTRA_CATEGORIES, CESIUM_EXTRA_EXAMPLES } from './cesium-extra';
 import { LEAFLET_EXTRA_CATEGORIES, LEAFLET_EXTRA_EXAMPLES } from './leaflet-extra';
+import { MAPLIBRE_EXTRA_CATEGORIES, MAPLIBRE_EXTRA_EXAMPLES } from './maplibre-extra';
 
 export interface ExampleCategory {
   id: string;
@@ -27,7 +28,7 @@ export interface ExampleItem {
   source: string;
 }
 
-const EXTRA_CATEGORY_MAP = new Map([...CESIUM_EXTRA_CATEGORIES, ...LEAFLET_EXTRA_CATEGORIES].map((c) => [c.id, c]));
+const EXTRA_CATEGORY_MAP = new Map([...CESIUM_EXTRA_CATEGORIES, ...LEAFLET_EXTRA_CATEGORIES, ...MAPLIBRE_EXTRA_CATEGORIES].map((c) => [c.id, c]));
 const extraCat = (id: string): ExampleCategory => EXTRA_CATEGORY_MAP.get(id)!;
 
 export const CATEGORIES: ExampleCategory[] = [
@@ -64,12 +65,15 @@ export const CATEGORIES: ExampleCategory[] = [
   extraCat('leaflet-effects'),
   extraCat('leaflet-extensions'),
   extraCat('leaflet-echarts'),
+  // MapLibre GPU 引擎（10 大分类）
+  ...MAPLIBRE_EXTRA_CATEGORIES.map((c) => extraCat(c.id)),
 ];
 
 export const CATEGORIES_BY_ENGINE: Record<string, ExampleCategory[]> = {
   ol: CATEGORIES.filter((c) => c.engine === 'ol'),
   cesium: CATEGORIES.filter((c) => c.engine === 'cesium'),
   leaflet: CATEGORIES.filter((c) => c.engine === 'leaflet'),
+  maplibre: CATEGORIES.filter((c) => c.engine === 'maplibre'),
 };
 
 let serial = 0;
@@ -1988,6 +1992,8 @@ export const EXAMPLES: ExampleItem[] = [
   ...[...OL_EXAMPLES.filter((e) => e.engine === 'cesium'), ...CESIUM_EXTRA_EXAMPLES]
     .sort((a, b) => (CATEGORY_ORDER.get(a.category) ?? 0) - (CATEGORY_ORDER.get(b.category) ?? 0)),
   ...LEAFLET_EXTRA_EXAMPLES
+    .sort((a, b) => (CATEGORY_ORDER.get(a.category) ?? 0) - (CATEGORY_ORDER.get(b.category) ?? 0)),
+  ...MAPLIBRE_EXTRA_EXAMPLES
     .sort((a, b) => (CATEGORY_ORDER.get(a.category) ?? 0) - (CATEGORY_ORDER.get(b.category) ?? 0)),
 ];
 

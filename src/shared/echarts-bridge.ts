@@ -152,6 +152,8 @@ export function createEchartsGeoOverlay(input: CreateEchartsGeoOverlayInput): Ec
     const dx = p[0] - anchor.pixel[0];
     const dy = p[1] - anchor.pixel[1];
     const zDiff = snap.zoom - anchor.zoom;
+    // 跨级别大幅缩放时 CSS 缩放会让线宽/符号严重失真，改为触发一次完整重绘
+    if (Math.abs(zDiff) > 1) return false;
     if (Math.abs(zDiff) > 1e-6) {
       const scale = Math.pow(2, zDiff);
       el.style.transformOrigin = `${anchor.pixel[0]}px ${anchor.pixel[1]}px`;

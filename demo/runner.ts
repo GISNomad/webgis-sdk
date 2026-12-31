@@ -177,6 +177,8 @@ const helpers = {
   loadCesium: () => import('../src/cesium'),
   /** 按需加载 Leaflet 入口（仅运行 Leaflet 示例时下载 Leaflet 分包） */
   loadLeaflet: () => import('../src/leaflet'),
+  /** 按需加载 MapLibre 入口（仅运行 MapLibre 示例时下载 GPU 分包） */
+  loadMapLibre: () => import('../src/maplibre'),
   /** 按需加载 ECharts（可选 peer 依赖，未使用图表时不会下载） */
   loadEcharts: () => import('echarts'),
   /** 按需加载 Three.js / deck.gl 扩展入口（仅三维叠加示例时下载） */

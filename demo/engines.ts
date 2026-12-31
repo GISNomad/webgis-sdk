@@ -30,6 +30,13 @@ export const ENGINE_OPTIONS: readonly EngineOption[] = [
     docFile: 'api/leaflet.md',
     desc: '轻量二维引擎：DOM 瓦片与 SVG 矢量、统一页面壳、OGC 服务、空间分析、卷帘与高 DPI 出图。',
   },
+  {
+    id: 'maplibre',
+    label: 'MapLibre GPU 引擎',
+    short: 'MapLibre GPU',
+    docFile: 'api/maplibre.md',
+    desc: 'GPU 矢量与三维引擎：MVT/PMTiles 原生要素拾取、3D 地形与建筑挤出、bearing/pitch/Globe、表达式与自定义 WebGL。',
+  },
 ];
 
 export const ENGINE_MAP = new Map(ENGINE_OPTIONS.map((e) => [e.id, e]));

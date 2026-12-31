@@ -301,6 +301,16 @@ export class PageShell {
       this.root.style.setProperty(k, v);
       this.cssVarKeys.push(k);
     }
+    // 仅覆盖强调色时同步派生柔和色，避免 hover / 选中态仍停留在旧色
+    if (vars['--wgs-accent'] && vars['--wgs-accent-soft'] === undefined) {
+      const hex = vars['--wgs-accent'].trim();
+      const m = /^#([0-9a-f]{6})$/i.exec(hex);
+      const soft = m
+        ? `rgba(${parseInt(m[1].slice(0, 2), 16)}, ${parseInt(m[1].slice(2, 4), 16)}, ${parseInt(m[1].slice(4, 6), 16)}, 0.14)`
+        : hex;
+      this.root.style.setProperty('--wgs-accent-soft', soft);
+      this.cssVarKeys.push('--wgs-accent-soft');
+    }
   }
 
   setCustomCss(css?: string): void {
@@ -649,8 +659,9 @@ export class PageShell {
         }
         case 'zoom': parts.push(`<span>缩放 ${state.zoom.toFixed(1)}</span>`); break;
         case 'scale': {
-          const meters = this.niceScaleMeters(state.scale);
-          const px = Math.max(24, Math.min(120, meters / Math.max(0.01, state.scale)));
+          const mpp = Math.max(0.01, state.scale);
+          const meters = this.niceScaleMeters(mpp);
+          const px = Math.max(30, Math.min(150, meters / mpp));
           parts.push(`<span class="wgs-scale-bar"><span class="wgs-scale-line" style="width:${px.toFixed(0)}px"></span>${meters >= 1000 ? `${meters / 1000} km` : `${meters} m`}</span>`);
           break;
         }
@@ -664,9 +675,10 @@ export class PageShell {
     this.statusbarEl.innerHTML = parts.join('');
   }
 
-  private niceScaleMeters(scale: number): number {
-    const targets = [10, 20, 50, 100, 200, 500, 1000, 2000, 5000, 10000, 20000, 50000, 100000, 200000, 500000];
-    const ideal = scale * 0.08;
+  /** state.scale 统一为「米/像素」，按约 65px 的标尺长度挑选整齐刻度 */
+  private niceScaleMeters(mpp: number): number {
+    const targets = [1, 2, 5, 10, 20, 50, 100, 200, 500, 1000, 2000, 5000, 10000, 20000, 50000, 100000, 200000, 500000, 1000000, 2000000];
+    const ideal = mpp * 65;
     return targets.find((t) => t >= ideal) ?? targets[targets.length - 1];
   }
 
@@ -773,7 +785,7 @@ export class PageShell {
 
     const renderNode = (node: LayerTreeNode, parentId: string, depth: number): void => {
       const row = document.createElement('div');
-      row.className = `wgs-layer-row${node.isGroup ? ' wgs-layer-group' : ''}${parentId ? ' wgs-layer-child' : ''}`;
+      row.className = `wgs-layer-row${node.isGroup ? ' wgs-layer-group' : ''}${parentId ? ' wgs-layer-child' : ''}${node.locked ? ' wgs-layer-locked' : ''}`;
       row.dataset.layerId = node.id;
       row.dataset.parentId = parentId;
       row.style.paddingLeft = `${depth * 14}px`;
@@ -781,6 +793,8 @@ export class PageShell {
       const cb = document.createElement('input');
       cb.type = 'checkbox';
       cb.checked = node.visible !== false;
+      cb.disabled = Boolean(node.locked);
+      cb.title = node.locked ? '图层已锁定' : '';
       cb.onchange = () => cap.setLayerVisible(node.id, cb.checked);
       row.appendChild(cb);
 
@@ -805,7 +819,7 @@ export class PageShell {
         name.textContent = `📁 ${node.name}`;
         row.append(toggle, name, count);
       } else {
-        name.textContent = `${draggable ? '⋮⋮ ' : ''}${node.name}`;
+        name.textContent = `${node.locked ? '🔒 ' : ''}${draggable ? '⋮⋮ ' : ''}${node.name}`;
         row.appendChild(name);
       }
 
@@ -815,6 +829,7 @@ export class PageShell {
       range.max = '1';
       range.step = '0.05';
       range.value = String(node.opacity ?? 1);
+      range.disabled = Boolean(node.locked);
       range.oninput = () => cap.setLayerOpacity(node.id, Number(range.value));
       row.appendChild(range);
 
@@ -836,7 +851,7 @@ export class PageShell {
           dragState = undefined;
           if (!from || from === node.id) return;
           const info = findNode(from);
-          if (!info) return;
+          if (!info || info.node.locked) return;
           if (node.isGroup) {
             if (info.parentId === node.id || containsDescendant(from, node.id)) return;
             if (info.parentId) cap.getLayerGroup?.(info.parentId)?.removeLayer(from);

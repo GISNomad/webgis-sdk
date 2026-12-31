@@ -597,14 +597,16 @@ const page = createLeafletMapPage('#map-root', {
 });
 setPage(page);
 const map = page.map;
-map.addXyz('https://t{0-3}.tianditu.gov.cn/DataServer?T=vec_w&x={x}&y={y}&l={z}&tk=' + encodeURIComponent(key || ''),
-  { id: 'xyz-template', name: 'XYZ 子域模板' });
+const xyzUrl = key.trim()
+  ? 'https://t{0-3}.tianditu.gov.cn/DataServer?T=vec_w&x={x}&y={y}&l={z}&tk=' + encodeURIComponent(key.trim())
+  : 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}';
+map.addXyz(xyzUrl, { id: 'xyz-template', name: key.trim() ? 'XYZ 子域模板（天地图）' : 'XYZ 公开街道底图' });
 const wms = 'https://sampleserver6.arcgisonline.com/arcgis/services/SampleWorldCities/MapServer/WMSServer';
 map.addWms(wms, { LAYERS: '0', FORMAT: 'image/png', TRANSPARENT: true, VERSION: '1.3.0' },
   { id: 'wms-topo', name: 'WMS · SampleWorldCities' });
 map.addTms('/mock-ogc/tiles/{z}/{-y}/{x}.png', { id: 'tms-tiles', name: 'TMS 瓦片' });
 ${BAR}
-info.textContent = key.trim() ? 'XYZ 天地图 + WMS + TMS 已加载' : 'WMS 与 TMS 独立可见（填 key 可叠加 XYZ 天地图）';
+info.textContent = key.trim() ? 'XYZ 天地图 + WMS + TMS 已加载' : 'XYZ 公开底图 + WMS + TMS 已加载（填 key 可切换天地图 {0-3} 子域模板）';
 const only = (active) => { ['xyz-template', 'wms-topo', 'tms-tiles'].forEach((id) => map.setLayerVisible(id, id === active));
   info.textContent = '仅显示 ' + (active === 'xyz-template' ? 'XYZ' : active === 'wms-topo' ? 'WMS' : 'TMS'); };
 btn('仅显示 WMS', () => only('wms-topo'));

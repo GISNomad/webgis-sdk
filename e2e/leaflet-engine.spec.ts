@@ -27,7 +27,7 @@ test('示例中心与 API 文档切换到 Leaflet 2D 引擎', async ({ page }) =
   await page.goto('/');
   await expect(page.locator('.g-card').first()).toBeVisible();
   await page.locator('#g-engine-nav .wgs-nav-trigger').click();
-  await expect(page.locator('#g-engine-nav .wgs-nav-item')).toHaveCount(3);
+  await expect(page.locator('#g-engine-nav .wgs-nav-item')).toHaveCount(4);
   await page.locator('#g-engine-nav [data-id="leaflet"]').click();
   await expect(page.locator('.g-card')).toHaveCount(LEAFLET_EXAMPLES.length);
   await expect(page.locator('.g-cat-btn')).toHaveCount(11); // 全部示例 + 10 个 Leaflet 分类
@@ -36,7 +36,7 @@ test('示例中心与 API 文档切换到 Leaflet 2D 引擎', async ({ page }) =
   expect(ids.sort()).toEqual([...LEAFLET_EXAMPLES].sort());
 
   await page.locator('#g-docs-nav .wgs-nav-trigger').click();
-  await expect(page.locator('#g-docs-nav .wgs-nav-item')).toHaveCount(3);
+  await expect(page.locator('#g-docs-nav .wgs-nav-item')).toHaveCount(4);
   await page.locator('#g-docs-nav a[data-id="doc-leaflet"]').click();
   await expect(page.locator('h1')).toContainText('Leaflet');
   await expect(page.locator('#docs-toc a').first()).toBeVisible();
@@ -413,7 +413,7 @@ test('Leaflet 上海书签、逐帧导出与轨迹平滑移动', async ({ page }
 
 test('Leaflet WMS / XYZ / TMS：WMS 与 TMS 瓦片真实上图', async ({ page }) => {
   await page.goto('/example.html?demo=leaflet-services');
-  await expect(page.locator('#r-controls')).toContainText('WMS 与 TMS 独立可见');
+  await expect(page.locator('#r-controls')).toContainText('XYZ 公开底图 + WMS + TMS 已加载');
   await expect.poll(() => page.locator('img.leaflet-tile').count()).toBeGreaterThan(0);
   await page.getByRole('button', { name: '仅显示 TMS' }).click();
   await expect(page.locator('.leaflet-pane[class*="tms-tiles"] img.leaflet-tile').first()).toBeVisible();

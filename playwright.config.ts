@@ -1,6 +1,7 @@
 import { defineConfig, devices } from '@playwright/test';
 
 const CI = Boolean(process.env.CI);
+const proxyServer = process.env.HTTPS_PROXY || process.env.HTTP_PROXY;
 
 export default defineConfig({
   testDir: './e2e',
@@ -20,6 +21,8 @@ export default defineConfig({
     screenshot: CI ? 'only-on-failure' : 'off',
     ...devices['Desktop Chrome'],
     channel: process.env.PLAYWRIGHT_CHANNEL || undefined,
+    // Edge 自动探测环境变量代理时会报 ERR_PROXY_CONNECTION_FAILED，显式透传更稳定
+    ...(proxyServer ? { proxy: { server: proxyServer, bypass: process.env.NO_PROXY || '127.0.0.1,localhost' } } : {}),
   },
   projects: [{ name: 'chromium' }],
   webServer: {

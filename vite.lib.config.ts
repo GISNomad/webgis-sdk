@@ -26,6 +26,7 @@ export default defineConfig({
         three: resolve(__dirname, 'src/three/index.ts'),
         cesium: resolve(__dirname, 'src/cesium/index.ts'),
         leaflet: resolve(__dirname, 'src/leaflet/index.ts'),
+        maplibre: resolve(__dirname, 'src/maplibre/index.ts'),
       },
       formats: ['es'],
       fileName: (_format, entryName) => `${entryName}.js`,

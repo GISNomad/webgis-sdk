@@ -1,0 +1,138 @@
+/* MapLibre 引擎：画布、叠加层、卷帘与编排辅助视图样式 */
+
+/* maplibre-gl.css 的 .maplibregl-map { position: relative } 会覆盖页面壳 .wgs-map 的
+ * absolute + inset:0，导致容器塌陷为 0 高、画布被钉在左上角且不可见；此处显式铺满 */
+.wgs-map.maplibregl-map {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  isolation: isolate;
+  width: 100%;
+  height: 100%;
+  font-family: inherit;
+  background: #f8fafc;
+}
+
+.wgs-map .maplibregl-canvas-container {
+  width: 100%;
+  height: 100%;
+}
+
+.wgs-map .maplibregl-canvas {
+  display: block;
+  outline: none;
+}
+
+.wgs-map .maplibregl-ctrl-attrib {
+  font-size: 10px;
+  opacity: 0.8;
+}
+
+.wgs-overlay-host {
+  position: absolute;
+  inset: 0;
+  z-index: 22;
+  pointer-events: none;
+}
+
+/* 图层混合模式使用的独立透明叠加画布（避免 screen 把浅色底图一并洗白） */
+.wgs-map .wgs-ml-blend-host {
+  position: absolute !important;
+  inset: 0;
+  z-index: 8;
+  pointer-events: none;
+  background: transparent;
+}
+
+.wgs-map .wgs-popup.maplibregl-popup,
+.wgs-map .wgs-tooltip.maplibregl-popup {
+  z-index: 60;
+}
+
+.wgs-map .wgs-tooltip.maplibregl-popup .maplibregl-popup-content {
+  padding: 4px 8px;
+  font-size: 12px;
+  border-radius: 4px;
+  background: #0f172ae6;
+  color: #f8fafc;
+  box-shadow: 0 2px 8px #0003;
+}
+
+.wgs-map .wgs-context-menu {
+  position: absolute;
+  min-width: 140px;
+  padding: 4px;
+  background: #fff;
+  border: 1px solid #cbd5e1;
+  border-radius: 6px;
+  box-shadow: 0 4px 14px #0002;
+  z-index: 65;
+}
+
+.wgs-map .wgs-context-item {
+  display: block;
+  width: 100%;
+  padding: 6px 10px;
+  border: 0;
+  background: transparent;
+  color: #0f172a;
+  text-align: left;
+  font-size: 12px;
+  cursor: pointer;
+  border-radius: 4px;
+}
+
+.wgs-map .wgs-context-item:hover { background: #eff6ff; color: #1d4ed8; }
+.wgs-map .wgs-context-divider { height: 1px; background: #e2e8f0; margin: 4px 0; }
+
+.wgs-ml-swipe .wgs-swipe-divider::after {
+  content: '⇔';
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  width: 26px;
+  height: 26px;
+  line-height: 24px;
+  text-align: center;
+  border-radius: 50%;
+  background: #0284c7;
+  color: #fff;
+  font-size: 13px;
+  box-shadow: 0 2px 8px #0004;
+}
+
+.wgs-ml-swipe .wgs-swipe-label {
+  position: absolute;
+  padding: 3px 8px;
+  background: #0f172add;
+  color: #fff;
+  font-size: 11px;
+  border-radius: 3px;
+  pointer-events: none;
+}
+
+.wgs-ml-overview .wgs-ml-overview-rect {
+  position: absolute;
+  border: 2px solid #ef4444;
+  background: rgba(239, 68, 68, 0.12);
+  pointer-events: none;
+}
+
+.wgs-measure-label {
+  position: absolute;
+  top: 0;
+  left: 0;
+  margin: -28px 0 0 8px;
+  padding: 2px 7px;
+  border: 1px solid #93c5fd;
+  border-radius: 4px;
+  background: rgba(255, 255, 255, 0.95);
+  color: #0f172a;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 18px;
+  white-space: nowrap;
+  box-shadow: 0 1px 4px rgba(15, 23, 42, 0.16);
+  pointer-events: none;
+}

@@ -31,24 +31,27 @@ function pmBytes(field: number, b: Buffer): Buffer { return Buffer.concat([pmTag
 function pmPacked(field: number, nums: number[]): Buffer { return pmBytes(field, Buffer.concat(nums.map(pmVarint))); }
 function pmZigzag(n: number): number { return (n << 1) ^ (n >> 31); }
 function pmCmd(id: number, count: number): number { return (count << 3) | id; }
+let SAMPLE_MVT_TILE: Buffer = Buffer.alloc(0);
 function makeSamplePmtiles(): Buffer {
   const geom = (cmds: number[]) => pmPacked(4, cmds);
   const feature = (type: number, tags: number[], g: Buffer): Buffer =>
     Buffer.concat([pmPacked(2, tags), pmUint(3, type), g]);
+  // z=2/x=3/y=1（东半球）瓦片内的北京周边紧凑示例：面 + 线 + 点，均带 name 属性便于表达式高亮
   const layer = Buffer.concat([
     pmUint(15, 2), pmStr(1, 'demo'),
-    pmBytes(2, feature(3, [], geom([
-      pmCmd(1, 1), pmZigzag(800), pmZigzag(800),
-      pmCmd(2, 3), pmZigzag(2500), pmZigzag(0), pmZigzag(0), pmZigzag(2500), pmZigzag(-2500), pmZigzag(0),
+    pmBytes(2, feature(3, [0, 0], geom([
+      pmCmd(1, 1), pmZigzag(900), pmZigzag(1874),
+      pmCmd(2, 3), pmZigzag(600), pmZigzag(0), pmZigzag(0), pmZigzag(600), pmZigzag(-600), pmZigzag(0),
       pmCmd(7, 1),
     ]))),
-    pmBytes(2, feature(2, [], geom([
-      pmCmd(1, 1), pmZigzag(400), pmZigzag(2000), pmCmd(2, 1), pmZigzag(3200), pmZigzag(200),
+    pmBytes(2, feature(2, [0, 0], geom([
+      pmCmd(1, 1), pmZigzag(850), pmZigzag(2074), pmCmd(2, 1), pmZigzag(750), pmZigzag(300),
     ]))),
-    pmBytes(2, feature(1, [0, 0], geom([pmCmd(1, 1), pmZigzag(2000), pmZigzag(2000)]))),
+    pmBytes(2, feature(1, [0, 0], geom([pmCmd(1, 1), pmZigzag(1200), pmZigzag(2174)]))),
     pmStr(3, 'name'), pmBytes(4, pmStr(1, 'PMTiles 示例')), pmUint(5, 4096),
   ]);
   const tile = pmBytes(3, layer);
+  SAMPLE_MVT_TILE = tile;
   const maxZoom = 2;
   const ids: number[] = [];
   for (let z = 0, id = 0; z <= maxZoom; z++) {
@@ -247,7 +250,7 @@ export function mockOgcPlugin(): Plugin {
     if (!rawUrl.startsWith('/mock-ogc')) return next();
     const parsed = new URL(rawUrl, 'http://127.0.0.1');
     const path = parsed.pathname;
-    if (path === '/mock-ogc/sample.pmtiles') {
+    if (path === '/mock-ogc/sample.pmtiles' || path === '/mock-ogc/tiles.pmtiles') {
       // PMTiles 客户端使用 HTTP Range 请求，需返回 206 与 Content-Range
       const range = req.headers.range?.match(/bytes=(\d+)-(\d*)/);
       const start = range ? Number(range[1]) : 0;
@@ -255,9 +258,21 @@ export function mockOgcPlugin(): Plugin {
       res.statusCode = range ? 206 : 200;
       res.setHeader('Content-Type', 'application/octet-stream');
       res.setHeader('Accept-Ranges', 'bytes');
+      res.setHeader('Access-Control-Allow-Origin', '*');
       res.setHeader('Content-Length', String(end - start + 1));
       if (range) res.setHeader('Content-Range', `bytes ${start}-${end}/${SAMPLE_PMTILES.length}`);
       res.end(SAMPLE_PMTILES.subarray(start, end + 1));
+      return;
+    }
+    if (/^\/mock-ogc\/mvt\/\d+\/\d+\/\d+\.pbf$/.test(path)) {
+      const [, , , z, x, yFile] = path.split('/');
+      const y = yFile.replace(/\.pbf$/, '');
+      // 与 PMTiles 归档一致：仅 z=2/x=3/y=1（东亚）包含示例要素，其余瓦片为空
+      const tile = Number(z) === 2 && Number(x) === 3 && Number(y) === 1 ? SAMPLE_MVT_TILE : Buffer.alloc(0);
+      res.setHeader('Content-Type', 'application/vnd.mapbox-vector-tile');
+      res.setHeader('Content-Length', String(tile.length));
+      res.setHeader('Access-Control-Allow-Origin', '*');
+      res.end(tile);
       return;
     }
     if (path === '/mock-ogc/tilejson.json') {

@@ -484,10 +484,12 @@ export class CesiumEngine {
   getViewState(): { center: LngLat; zoom: number; scale: number; rotation?: number } {
     const center = this.getCenterFromView();
     const height = this.viewer.camera.positionCartographic?.height ?? zoomToHeight(12);
+    const zoom = heightToZoom(height);
+    const scale = (156543.03392 * Math.cos((center[1] * Math.PI) / 180)) / Math.pow(2, zoom);
     return {
       center,
-      zoom: heightToZoom(height),
-      scale: height,
+      zoom,
+      scale,
       rotation: toDegrees(this.viewer.camera.heading),
     };
   }

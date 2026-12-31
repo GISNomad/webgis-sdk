@@ -19,4 +19,5 @@ export * from './thematic';
 export * from './terrain';
 export * from './cesium';
 export * from './leaflet';
+export * from './maplibre';
 export * from './echarts';
