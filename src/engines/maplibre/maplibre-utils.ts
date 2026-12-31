@@ -3,7 +3,7 @@
  * 无引擎私有依赖，供各 MapLibre 控制器复用。
  */
 
-import type maplibregl from 'maplibre-gl';
+import type * as maplibregl from 'maplibre-gl';
 import type {
   Bounds, EventHandler, GeoJsonFeature, GeoJsonFeatureCollection, GeoJsonGeometry,
   LngLat, StyleInput, StyleRuleFn,
@@ -24,7 +24,10 @@ export function whenStyleReady(map: maplibregl.Map, fn: () => void): void {
     fn();
     return;
   }
+  let done = false;
   const run = (): void => {
+    if (done) return;
+    done = true;
     map.off('style.load', run);
     map.off('load', run);
     map.off('idle', run);
@@ -45,8 +48,8 @@ export function onMapEvents(
   fn: (evt?: unknown) => void,
 ): () => void {
   const names = types.split(/\s+/).filter(Boolean);
-  for (const name of names) map.on(name, fn as never);
-  return () => { for (const name of names) map.off(name, fn as never); };
+  for (const name of names) map.on(name as never, fn as never);
+  return () => { for (const name of names) map.off(name as never, fn as never); };
 }
 
 export class EventBus {

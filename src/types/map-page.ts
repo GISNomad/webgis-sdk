@@ -347,7 +347,7 @@ export interface LayerDef {
   name?: string;
   type:
     | 'wms' | 'wmts' | 'wfs' | 'mvt' | 'xyz' | 'tms'
-    | 'arcgis-rest' | 'pmtiles' | 'tilejson'
+    | 'arcgis-rest' | 'pmtiles' | 'tilejson' | 'cog'
     | 'ogc-api-features' | 'ogc-api-tiles' | 'ogc-api-coverages' | 'wcs'
     | '3d-tiles' | 'i3s' | 'terrain'
     | 'geojson' | 'wkt' | 'wkb' | 'kml' | 'gpx' | 'csv' | 'coordlist' | 'topojson'

@@ -27,3 +27,11 @@ declare module '@mapbox/vector-tile' {
     static types: { readonly Point: 1; readonly LineString: 2; readonly Polygon: 3 };
   }
 }
+
+declare module 'vt-pbf' {
+  import type { VectorTileLayerLike } from '@mapbox/vector-tile';
+  export interface VtPbfTile {
+    layers: Record<string, VectorTileLayerLike>;
+  }
+  export default function vtPbf(tile: VtPbfTile): Uint8Array;
+}

@@ -9,15 +9,19 @@ const MAPLIBRE_EXAMPLES = [
   'maplibre-analysis', 'maplibre-heatmap-cluster', 'maplibre-choropleth',
   'maplibre-thematic-suite', 'maplibre-extrusion',
   'maplibre-layer-ops', 'maplibre-layer-group', 'maplibre-layer-order', 'maplibre-layer-legend-blend',
+  'maplibre-local-labels',
   'maplibre-compare-swipe', 'maplibre-layout-suite',
   'maplibre-export', 'maplibre-timeline', 'maplibre-view-location',
   'maplibre-service-wms-xyz', 'maplibre-service-wmts', 'maplibre-service-wfs', 'maplibre-service-public-wfs',
   'maplibre-service-tilejson-arcgis', 'maplibre-service-mvt-pmtiles', 'maplibre-terrain',
-  'maplibre-service-csw-wps',
+  'maplibre-service-csw-wps', 'maplibre-cog-raster',
+  'maplibre-terrain-advanced', 'maplibre-mlt-protocol', 'maplibre-non-mercator',
   'maplibre-effects-suite', 'maplibre-effects-texture',
   'maplibre-interaction', 'maplibre-draw-edit', 'maplibre-vertex-edit-snap',
-  'maplibre-expressions-webgl', 'maplibre-overlay-three-deck',
+  'maplibre-expressions-webgl', 'maplibre-custom-webgl', 'maplibre-3d-tiles-raycast', 'maplibre-overlay-three-deck',
   'maplibre-echarts-scatter', 'maplibre-echarts-lines', 'maplibre-echarts-custom',
+  'maplibre-globe-advanced', 'maplibre-dynamic-sources', 'maplibre-labels-advanced',
+  'maplibre-expressions-advanced', 'maplibre-interaction-advanced', 'maplibre-indoor-cluster',
 ];
 
 test('示例中心与 API 文档切换到 MapLibre GPU 引擎', async ({ page }) => {
@@ -738,4 +742,324 @@ test('MapLibre 顶点编辑与吸附：参考点/边吸附、开关与提交写�
   await drag([116.412, 39.902], [116.408, 39.900]);
   await expect.poll(async () => (await geom())[0][0][0]).not.toBe(116.412);
   await expectNoRuntimeErrors(page, 'maplibre-vertex-edit-snap');
+});
+
+test('MapLibre 离线中文标注：本机 CJK 字形生效且不请求远程 glyphs', async ({ page }) => {
+  const glyphRequests: string[] = [];
+  page.on('request', (req) => {
+    if (/glyphs|\.pbf(\?|$)/i.test(req.url())) glyphRequests.push(req.url());
+  });
+  await page.goto('/example.html?demo=maplibre-local-labels');
+  await expect(page.locator('#map-root canvas.maplibregl-canvas').first()).toBeVisible();
+  await expect(page.locator('#r-controls')).toContainText('本机 CJK 字形');
+  const state = await page.evaluate(() => {
+    const map = (window as any).__page.map;
+    const style = map.map.getStyle();
+    const symbol = style.layers.find((l: any) => l.id === 'wgs-l-cn-labels-symbol');
+    return {
+      localIdeograph: map.localIdeographFontFamily,
+      glyphs: style.glyphs,
+      symbolFont: symbol?.layout?.['text-font'],
+      symbolField: symbol?.layout?.['text-field'],
+      featureCount: (() => {
+        const raw = map.map.getSource('wgs-s-cn-labels')?._data;
+        const data = typeof raw === 'string' ? JSON.parse(raw) : (raw?.geojson ?? raw);
+        return data?.features?.length;
+      })(),
+    };
+  });
+  expect(state.localIdeograph).toContain('Microsoft YaHei');
+  expect(state.glyphs).toBeUndefined();
+  expect(state.symbolFont[0]).toBe('Microsoft YaHei');
+  expect(state.symbolField).toEqual(['get', 'name']);
+  expect(state.featureCount).toBe(8);
+  await page.getByRole('button', { name: '切换本机字体栈' }).click();
+  await expect(page.locator('#r-controls')).toContainText('PingFang SC');
+  expect(glyphRequests).toEqual([]);
+  await expectNoRuntimeErrors(page, 'maplibre-local-labels');
+});
+
+test('MapLibre COG 栅格源：cog:// 协议与色带模式注册成功', async ({ page }) => {
+  await page.goto('/example.html?demo=maplibre-cog-raster');
+  await expect(page.locator('#map-root canvas.maplibregl-canvas').first()).toBeVisible();
+  await expect.poll(() => page.evaluate(() => {
+    const map = (window as any).__page?.map?.map;
+    return map?.getSource('wgs-s-cog-rgb')?.url ?? '';
+  })).toContain('cog://https://maplibre.org/');
+  expect(await page.evaluate(() => Boolean((window as any).__page.map.map.getLayer('wgs-l-cog-rgb-raster')))).toBe(true);
+  await page.getByRole('button', { name: '色带 COG' }).click();
+  await expect.poll(() => page.evaluate(() => {
+    const map = (window as any).__page?.map?.map;
+    return map?.getSource('wgs-s-cog-ramp')?.url ?? '';
+  })).toContain('#color:BrewerSpectral9,1.7,1.8,c');
+  // kriging.tif 实际覆盖 0.500°E–0.505°E / 41.652°N–41.661°N，视角必须落在数据范围内
+  await expect.poll(() => page.evaluate(() => {
+    const map = (window as any).__page?.map?.map;
+    const c = map.getCenter();
+    return Math.abs(c.lng - 0.5026) < 0.05 && Math.abs(c.lat - 41.6565) < 0.05 && map.getZoom() > 14;
+  })).toBe(true);
+  await expectNoRuntimeErrors(page, 'maplibre-cog-raster');
+});
+
+test('MapLibre 原生 Custom Style Layer 与贴地自定义层挂载和销毁', async ({ page }) => {
+  await page.goto('/example.html?demo=maplibre-custom-webgl');
+  await expect(page.locator('#map-root canvas.maplibregl-canvas').first()).toBeVisible();
+  await expect.poll(() => page.evaluate(() => {
+    const l = (window as any).__page?.map?.map?.getLayer('wgs-gl-triangle');
+    return l?.type;
+  })).toBe('custom');
+  await page.getByRole('button', { name: '贴地网格 + 高程立点' }).click();
+  await expect.poll(() => page.evaluate(() => {
+    const map = (window as any).__page?.map?.map;
+    return Boolean(map?.getLayer('wgs-terrain-grid') && map?.getLayer('wgs-terrain-points'));
+  })).toBe(true);
+  await page.getByRole('button', { name: '移除自定义层' }).click();
+  await expect.poll(() => page.evaluate(() => {
+    const map = (window as any).__page?.map?.map;
+    return ['wgs-gl-triangle', 'wgs-terrain-grid', 'wgs-terrain-points'].some((id) => Boolean(map?.getLayer(id)));
+  })).toBe(false);
+  await expectNoRuntimeErrors(page, 'maplibre-custom-webgl');
+});
+
+test('MapLibre 高级地形：等高线、多向山体阴影、色彩浮雕与悬浮标注', async ({ page }) => {
+  await page.goto('/example.html?demo=maplibre-terrain-advanced');
+  await expect(page.locator('#map-root canvas.maplibregl-canvas').first()).toBeVisible();
+  await expect.poll(() => page.evaluate(() => {
+    const map = (window as any).__page?.map?.map;
+    return Boolean(
+      map?.getLayer('wgs-l-adv-contour-line') &&
+      map?.getLayer('wgs-l-adv-hill-hillshade') &&
+      map?.getLayer('wgs-l-adv-peaks-symbol'),
+    );
+  })).toBe(true);
+  const state = await page.evaluate(() => {
+    const map = (window as any).__page.map.map;
+    const style = map.getStyle();
+    const hill = style.layers.find((l: any) => l.id === 'wgs-l-adv-hill-hillshade');
+    const sym = style.layers.find((l: any) => l.id === 'wgs-l-adv-peaks-symbol');
+    return {
+      hillMethod: hill?.paint?.['hillshade-method'],
+      heightOffset: sym?.layout?.['symbol-height-offset'],
+      terrain: Boolean(map.getTerrain()),
+      contourSource: Boolean(map.getSource('wgs-s-adv-contour-contour')),
+    };
+  });
+  expect(state.hillMethod).toBe('multidirectional');
+  expect(state.heightOffset).toEqual(['get', 'height']);
+  expect(state.terrain).toBe(true);
+  expect(state.contourSource).toBe(true);
+  await page.getByRole('button', { name: '高程色彩浮雕' }).click();
+  await expect.poll(() => page.evaluate(() => {
+    const map = (window as any).__page.map.map;
+    return map.getStyle().layers.find((l: any) => l.id === 'wgs-l-adv-relief-relief')?.type;
+  })).toBe('color-relief');
+  await expectNoRuntimeErrors(page, 'maplibre-terrain-advanced');
+});
+
+test('MapLibre 3D Tiles + Three.js 挂载与射线拾取', async ({ page }) => {
+  await page.goto('/example.html?demo=maplibre-3d-tiles-raycast');
+  await expect(page.locator('#map-root canvas.maplibregl-canvas').first()).toBeVisible();
+  await expect.poll(() => page.evaluate(() => (window as any).__page?.map?.map?.getLayer('wgs-3d-tiles')?.type)).toBe('custom');
+  await expect(page.locator('#r-controls')).toContainText('3D Tiles 已加载');
+  // AGI HQ 公开 b3dm 从 S3 下载较慢，轮询等待真实射线命中而不是仅检查按钮响应
+  await expect.poll(async () => {
+    await page.getByRole('button', { name: '中心射线拾取' }).click();
+    return page.locator('#r-controls').innerText();
+  }, { timeout: 45_000 }).toContain('命中 WGS84');
+  await page.getByRole('button', { name: '销毁 3D Tiles' }).click();
+  await expect.poll(() => page.evaluate(() => Boolean((window as any).__page?.map?.map?.getLayer('wgs-3d-tiles')))).toBe(false);
+  await expectNoRuntimeErrors(page, 'maplibre-3d-tiles-raycast');
+});
+
+test('MapLibre MLT 矢量瓦片与 addProtocol 属性变换', async ({ page }) => {
+  await page.goto('/example.html?demo=maplibre-mlt-protocol');
+  await expect(page.locator('#map-root canvas.maplibregl-canvas').first()).toBeVisible();
+  await expect.poll(() => page.evaluate(() => {
+    const src = (window as any).__page?.map?.map?.getSource('wgs-s-mlt-world-maplibre');
+    return src?.url ?? '';
+  })).toContain('/tiles-mlt/plain/tiles.json');
+  await page.getByRole('button', { name: '启用属性变换' }).click();
+  await expect.poll(() => page.evaluate(() => Boolean((window as any).__page?.map?.map?.getLayer('wgs-l-mvt-transform-mvt-circle')))).toBe(true);
+  await expect.poll(() => page.evaluate(() => {
+    const map = (window as any).__page.map.map;
+    return map.queryRenderedFeatures({ layers: ['wgs-l-mvt-transform-mvt-circle'] }).length;
+  })).toBeGreaterThan(0);
+  await page.getByRole('button', { name: '查询变换后属性' }).click();
+  await expect(page.locator('#r-controls')).toContainText('例示 seliTMP');
+  await expectNoRuntimeErrors(page, 'maplibre-mlt-protocol');
+});
+
+test('MapLibre 非墨卡托投影：EPSG:3413 / EPSG:25832 / identity 切换', async ({ page }) => {
+  await page.goto('/example.html?demo=maplibre-non-mercator');
+  await expect(page.locator('#map-root canvas.maplibregl-canvas').first()).toBeVisible();
+  await expect.poll(() => page.evaluate(() => (window as any).__page?.map?.map?.getProjection().type)).toBe('EPSG:3413');
+  await expect.poll(() => page.evaluate(() => Boolean((window as any).__page?.map?.map?.getLayer('wgs-l-polar-3413-base')))).toBe(true);
+  await page.getByRole('button', { name: 'UTM 32N EPSG:25832' }).click();
+  await expect.poll(() => page.evaluate(() => (window as any).__page?.map?.map?.getProjection().type)).toBe('EPSG:25832');
+  await expect.poll(() => page.evaluate(() => Boolean((window as any).__page?.map?.map?.getLayer('wgs-l-utm-25832')))).toBe(true);
+  await page.getByRole('button', { name: 'Identity 平面图片' }).click();
+  await expect.poll(() => page.evaluate(() => (window as any).__page?.map?.map?.getProjection().type)).toBe('identity');
+  await expect.poll(() => page.evaluate(() => Boolean((window as any).__page?.map?.map?.getLayer('wgs-l-identity-img-img')))).toBe(true);
+  await page.getByRole('button', { name: '回到墨卡托' }).click();
+  await expect.poll(() => page.evaluate(() => (window as any).__page?.map?.map?.getProjection().type)).toBe('mercator');
+  await expect.poll(() => page.evaluate(() => Boolean((window as any).__page?.map?.map?.getLayer('wgs-l-offline-grid-tile')))).toBe(true);
+  await expectNoRuntimeErrors(page, 'maplibre-non-mercator');
+});
+
+test('MapLibre 球体与全球进阶：大气 / 世界副本 / 跨 180° 经线 / 球体地形热力', async ({ page }) => {
+  await page.goto('/example.html?demo=maplibre-globe-advanced');
+  await expect(page.locator('#map-root canvas.maplibregl-canvas').first()).toBeVisible();
+  await expect.poll(() => page.evaluate(() => (window as any).__page?.map?.map?.getProjection().type)).toBe('globe');
+  await expect.poll(() => page.evaluate(() => Boolean((window as any).__page?.map?.map?.getLayer('globe-route')))).toBe(true);
+  const state = await page.evaluate(() => {
+    const map = (window as any).__page.map.map;
+    return {
+      sky: map.getStyle().sky,
+      route: map.getStyle().layers.find((l: any) => l.id === 'globe-route'),
+      worldCopies: map.getRenderWorldCopies(),
+    };
+  });
+  expect(state.sky?.['atmosphere-blend']).toEqual(['interpolate', ['linear'], ['zoom'], 0, 1, 5, 1, 7, 0]);
+  expect(state.route.source).toBe('globe-route-src');
+  await page.getByRole('button', { name: '切换世界副本' }).click();
+  await expect.poll(() => page.evaluate(() => (window as any).__page.map.map.getRenderWorldCopies())).toBe(false);
+  // globe 不绘制平铺世界副本；切到 mercator 后关闭副本会把中心约束在单幅世界内（<100°E），
+  // 再次开启则允许定位到 180° 经线并绘制重复世界
+  await expect.poll(() => page.evaluate(() => {
+    const m = (window as any).__page.map.map;
+    return m.getProjection().type === 'mercator' && m.getCenter().lng < 100;
+  })).toBe(true);
+  await page.getByRole('button', { name: '切换世界副本' }).click();
+  await expect.poll(() => page.evaluate(() => {
+    const m = (window as any).__page.map.map;
+    return m.getRenderWorldCopies() && Math.abs(m.getCenter().lng - 179) < 2;
+  })).toBe(true);
+  await page.getByRole('button', { name: '球体地形热力图' }).click();
+  await expect.poll(() => page.evaluate(() => Boolean((window as any).__page.map.map.getLayer('globe-heat')))).toBe(true);
+  await expect.poll(() => page.evaluate(() => Boolean((window as any).__page.map.map.getTerrain()))).toBe(true);
+  await expectNoRuntimeErrors(page, 'maplibre-globe-advanced');
+});
+
+test('MapLibre 动态源与实时数据：Canvas / 降级图标 / 实时数据流', async ({ page }) => {
+  await page.goto('/example.html?demo=maplibre-dynamic-sources');
+  await expect(page.locator('#map-root canvas.maplibregl-canvas').first()).toBeVisible();
+  await expect.poll(() => page.evaluate(() => Boolean((window as any).__page?.map?.map?.getLayer('dyn-canvas')))).toBe(true);
+  const state = await page.evaluate(() => {
+    const map = (window as any).__page.map.map;
+    return {
+      canvas: Boolean(map.getSource('dyn-canvas-src')),
+      fallbackIcon: JSON.stringify(map.getStyle().layers.find((l: any) => l.id === 'dyn-fallback')?.layout?.['icon-image']),
+    };
+  });
+  expect(state.canvas).toBe(true);
+  expect(state.fallbackIcon).toContain('coalesce');
+  await page.getByRole('button', { name: '降级图标', exact: true }).click();
+  await expect.poll(() => page.evaluate(() => (window as any).__page.map.map.getCenter().lng < -70)).toBe(true);
+  await page.getByRole('button', { name: '可拉伸九宫格图标' }).click();
+  await expect.poll(() => page.evaluate(() => Boolean((window as any).__page.map.map.getLayer('dyn-stretch')))).toBe(true);
+  await expect.poll(() => page.evaluate(() => {
+    const c = (window as any).__page.map.map.getCenter();
+    return Math.abs(c.lng) < 10 && Math.abs(c.lat - 25) < 5;
+  })).toBe(true);
+  await page.getByRole('button', { name: '实时数据流开关' }).click();
+  await expect.poll(() => page.evaluate(() => Boolean((window as any).__page.map.map.getSource('dyn-live')))).toBe(true);
+  // 实时流必须同时具备可见渲染层并存在要素，避免只有 source 无画面
+  await expect.poll(() => page.evaluate(() => {
+    const m = (window as any).__page.map.map;
+    return Boolean(m.getLayer('dyn-live-live-point')) && m.querySourceFeatures('dyn-live').length > 0;
+  })).toBe(true);
+  await expect(page.locator('#r-controls')).toContainText('实时数据流运行中');
+  await expectNoRuntimeErrors(page, 'maplibre-dynamic-sources');
+});
+
+test('MapLibre 标注与图标进阶：富文本 / 语言切换 / 符号过滤 / 生成图标', async ({ page }) => {
+  await page.goto('/example.html?demo=maplibre-labels-advanced');
+  await expect(page.locator('#map-root canvas.maplibregl-canvas').first()).toBeVisible();
+  await expect.poll(() => page.evaluate(() => Boolean((window as any).__page?.map?.map?.getLayer('lbl-icon')))).toBe(true);
+  const initial = await page.evaluate(() => {
+    const map = (window as any).__page.map.map;
+    return JSON.stringify(map.getStyle().layers.find((l: any) => l.id === 'lbl-cities')?.layout?.['text-field']);
+  });
+  expect(initial).toContain('format');
+  await page.getByRole('button', { name: '切换语言' }).click();
+  await expect.poll(() => page.evaluate(() =>
+    JSON.stringify((window as any).__page.map.map.getStyle().layers.find((l: any) => l.id === 'lbl-cities')?.layout?.['text-field']),
+  )).toContain('name:zh');
+  await expect.poll(() => page.evaluate(() =>
+    (window as any).__page.map.map.queryRenderedFeatures().filter((f: any) => f.layer.id === 'lbl-cities').map((f: any) => f.properties.name_zh),
+  )).toContain('奥地利');
+  await page.getByRole('button', { name: '过滤 Austria' }).click();
+  await expect.poll(() => page.evaluate(() =>
+    (window as any).__page.map.map.queryRenderedFeatures().filter((f: any) => f.layer.id === 'lbl-cities').map((f: any) => f.properties.name_zh),
+  )).toEqual(['奥地利']);
+  await page.getByRole('button', { name: '清除过滤' }).click();
+  await expect.poll(() => page.evaluate(() => {
+    const m = (window as any).__page.map.map;
+    return m.getFilter('lbl-cities') === undefined
+      && m.queryRenderedFeatures().filter((f: any) => f.layer.id === 'lbl-cities').length === 4;
+  })).toBe(true);
+  await expectNoRuntimeErrors(page, 'maplibre-labels-advanced');
+});
+
+test('MapLibre 表达式与相机动效进阶：渐变虚线 / 环绕相机 / 跟随鼠标', async ({ page }) => {
+  await page.goto('/example.html?demo=maplibre-expressions-advanced');
+  await expect(page.locator('#map-root canvas.maplibregl-canvas').first()).toBeVisible();
+  await expect.poll(() => page.evaluate(() => Boolean((window as any).__page?.map?.map?.getLayer('expr-route')))).toBe(true);
+  const paint = await page.evaluate(() => (window as any).__page.map.map.getStyle().layers.find((l: any) => l.id === 'expr-route')?.paint);
+  expect(JSON.stringify(paint['line-gradient'])).toContain('line-progress');
+  expect(paint['line-dasharray']).toEqual([10, 2.4]);
+  await page.getByRole('button', { name: '跟随鼠标符号' }).click();
+  await expect.poll(() => page.evaluate(() => Boolean((window as any).__page.map.map.getLayer('expr-follow')))).toBe(true);
+  const before = await page.evaluate(() => (window as any).__page.map.map.getBearing());
+  await page.getByRole('button', { name: '环绕相机开关' }).click();
+  await expect.poll(() => page.evaluate((b0) => {
+    const b = (window as any).__page.map.map.getBearing();
+    return Math.abs(((b - b0 + 540) % 360) - 180);
+  }, before)).toBeGreaterThan(0.5);
+  await expectNoRuntimeErrors(page, 'maplibre-expressions-advanced');
+});
+
+test('MapLibre 交互与导航进阶：性能监视 / 交互开关 / hash 路由 / 区域约束', async ({ page }) => {
+  await page.goto('/example.html?demo=maplibre-interaction-advanced');
+  await expect(page.locator('#map-root canvas.maplibregl-canvas').first()).toBeVisible();
+  await expect.poll(() => page.locator('#r-controls').innerText(), { timeout: 15_000 }).toContain('FPS');
+  await page.getByRole('button', { name: '关闭旋转与双击缩放' }).click();
+  await expect.poll(() => page.evaluate(() => (window as any).__page.map.map.dragRotate.isEnabled())).toBe(false);
+  await page.getByRole('button', { name: 'URL hash 路由' }).click();
+  await expect.poll(() => page.evaluate(() => location.hash)).toContain('#');
+  await page.getByRole('button', { name: '限制平移范围' }).click();
+  await expect.poll(() => page.evaluate(() => Boolean((window as any).__page.map.map.getMaxBounds()))).toBe(true);
+  await expectNoRuntimeErrors(page, 'maplibre-interaction-advanced');
+});
+
+test('MapLibre 室内 3D 与 HTML 聚类：楼层挤出 / 环形图 Marker / 人口密度', async ({ page }) => {
+  await page.goto('/example.html?demo=maplibre-indoor-cluster');
+  await expect(page.locator('#map-root canvas.maplibregl-canvas').first()).toBeVisible();
+  await expect.poll(() => page.evaluate(() => Boolean((window as any).__page?.map?.map?.getLayer('ind-floor')))).toBe(true);
+  const spec = await page.evaluate(() => (window as any).__page.map.map.getStyle().layers.find((l: any) => l.id === 'ind-floor'));
+  expect(spec.type).toBe('fill-extrusion');
+  expect(spec.paint['fill-extrusion-height']).toEqual(['get', 'height']);
+  await page.getByRole('button', { name: '室内楼层切换' }).click();
+  await expect.poll(() => page.evaluate(() =>
+    JSON.stringify((window as any).__page.map.map.getFilter('ind-floor')),
+  )).toBe(JSON.stringify(['==', ['get', 'level'], 1]));
+  await page.getByRole('button', { name: 'HTML 环形图聚类' }).click();
+  await expect.poll(() => page.locator('.maplibregl-marker').count()).toBeGreaterThan(0);
+  // HTML Marker 不受原生 visibility 控制，图层树关闭 ind-cluster 必须同步隐藏环形图
+  await page.locator('.wgs-layer-row[data-layer-id="ind-cluster"] input[type="checkbox"]').uncheck();
+  await expect.poll(() => page.evaluate(() =>
+    [...document.querySelectorAll<HTMLElement>('.maplibregl-marker')].every((m) => m.style.display === 'none'),
+  )).toBe(true);
+  await page.locator('.wgs-layer-row[data-layer-id="ind-cluster"] input[type="checkbox"]').check();
+  await expect.poll(() => page.evaluate(() =>
+    [...document.querySelectorAll<HTMLElement>('.maplibregl-marker')].some((m) => m.style.display !== 'none'),
+  )).toBe(true);
+  await page.getByRole('button', { name: '人口密度热力' }).click();
+  await expect.poll(() => page.evaluate(() => {
+    const m = (window as any).__page.map.map;
+    return Boolean(m.getLayer('ind-density'))
+      && m.querySourceFeatures('ind-density-src').length > 0
+      && Array.isArray(m.getPaintProperty('ind-density', 'heatmap-opacity'));
+  })).toBe(true);
+  await expectNoRuntimeErrors(page, 'maplibre-indoor-cluster');
 });

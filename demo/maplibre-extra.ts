@@ -438,6 +438,43 @@ btn('screen 混合', () => { map.layerBlend('legend-layer', 'screen'); info.text
 btn('恢复 normal', () => { map.layerBlend('legend-layer', 'normal'); info.textContent = '画布混合模式已恢复'; });`,
     '混合模式作用于同相机透明叠加画布，底图不会被 screen 洗白。'),
 
+  C('maplibre-local-labels', 'maplibre-layers', '离线中文标注 · 本地字形',
+    'localIdeographFontFamily 使用本机 CJK 字形绘制中文标注，无需远程 glyphs PBF。',
+    ['localIdeographFontFamily', 'addLocalTextLabels', 'text-font'],
+`const { createMapLibreMapPage, DEFAULT_LOCAL_IDEOGRAPH_FONT_FAMILY, DEFAULT_LOCAL_TEXT_FONT } = await loadMapLibre();
+const page = createMapLibreMapPage('#map-root', {
+  engine: 'maplibre', preset: 'blank',
+  view: { center: [116.397, 39.908], zoom: 7 },
+  toolbar: { position: 'top-right', orientation: 'vertical', items: ['zoom-in', 'zoom-out', 'reset-view', 'fullscreen'] },
+  panels: { layers: { position: 'right', opened: true, width: 240 } },
+}, { localIdeographFontFamily: DEFAULT_LOCAL_IDEOGRAPH_FONT_FAMILY });
+setPage(page);
+const map = page.map;
+${BAR}
+const cities = [
+  { name: '北京', lng: 116.397, lat: 39.908 },
+  { name: '天津', lng: 117.200, lat: 39.134 },
+  { name: '石家庄', lng: 114.515, lat: 38.042 },
+  { name: '济南', lng: 117.120, lat: 36.651 },
+  { name: '青岛', lng: 120.383, lat: 36.067 },
+  { name: '郑州', lng: 113.625, lat: 34.747 },
+  { name: '太原', lng: 112.549, lat: 37.857 },
+  { name: '沈阳', lng: 123.431, lat: 41.805 },
+];
+const labelFeatures = { type: 'FeatureCollection', features: cities.map((c) => ({
+  type: 'Feature', properties: { name: c.name }, geometry: { type: 'Point', coordinates: [c.lng, c.lat] },
+})) };
+map.addLocalTextLabels(labelFeatures, { id: 'cn-labels', name: '离线中文标注', fontSize: 22, textColor: '#0f172a', haloColor: '#ffffff', haloWidth: 2 });
+btn('切换本机字体栈', () => {
+  map.addLocalTextLabels(labelFeatures, { id: 'cn-labels', name: '离线中文标注', fontSize: 24,
+    textColor: '#1d4ed8', haloColor: '#ffffff', haloWidth: 2,
+    textFont: ['PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', 'sans-serif'] });
+  info.textContent = '已切换 text-font：PingFang SC → Microsoft YaHei → Noto Sans CJK SC';
+});
+info.textContent = '本机 CJK 字形：' + DEFAULT_LOCAL_IDEOGRAPH_FONT_FAMILY.split(',')[0].trim() + ' · 零远程 glyphs 请求';
+`,
+    '纯中文 symbol 标注由 localIdeographFontFamily 本机渲染，离线可用且不会出现方块字。'),
+
   // ---------- 地图编排 ----------
   C('maplibre-compare-swipe', 'maplibre-composition', '双实例真裁剪卷帘对比',
     'swap / swipeCompare 使用两个 MapLibre 实例与 clip-path 真实裁剪，支持地形与矢量。',
@@ -702,6 +739,96 @@ btn('光照角度', () => { map.setLight({ anchor: 'viewport', color: '#fff7ed',
 info.textContent = '点击「加载 DEM 地形」体验 MapLibre 原生三维地形';`,
     'raster-dem 地形与 hillshade 均为 MapLibre 原生图层，无需外部 3D 引擎。'),
 
+  C('maplibre-terrain-advanced', 'maplibre-services', '高级地形 · 等高线 / 多向阴影 / 色彩浮雕 / 悬浮标注',
+    'maplibre-contour 从 DEM 动态生成等高线瓦片，叠加多向山体阴影、高程色带与 symbol-height-offset 悬浮标注。',
+    ['addContourLines', 'addMultidirectionalHillshade', 'addColorRelief', 'addElevatedSymbols'],
+`${BLANK_PAGE}
+map.map.jumpTo({ center: [11.39831, 47.26244], zoom: 9.2, pitch: 55, bearing: -20 });
+map.addTerrain('https://demotiles.maplibre.org/terrain-tiles/{z}/{x}/{y}.png',
+  { id: 'adv-dem', name: 'DEM 地形', encoding: 'mapbox', exaggeration: 1.8, hillshade: false });
+map.addContourLines({ id: 'adv-contour', name: '等高线（DEM 动态切片）' });
+map.addMultidirectionalHillshade({ id: 'adv-hill', name: '多向山体阴影', exaggeration: 0.6 });
+const peaks = { type: 'FeatureCollection', features: [
+  { type: 'Feature', properties: { label: 'Zugspitze 2962m', height: 2962 }, geometry: { type: 'Point', coordinates: [10.9848, 47.4211] } },
+  { type: 'Feature', properties: { label: 'Watzmann 2713m', height: 2713 }, geometry: { type: 'Point', coordinates: [12.9210, 47.5500] } },
+  { type: 'Feature', properties: { label: 'Grossglockner 3798m', height: 3798 }, geometry: { type: 'Point', coordinates: [12.6880, 47.0740] } },
+] };
+map.addElevatedSymbols(peaks, { id: 'adv-peaks', name: '地形悬浮标注', heightField: 'height', textField: 'label' });
+const hasRelief = () => Boolean(map.getLayer('adv-relief'));
+btn('高程色彩浮雕', () => { if (hasRelief()) { map.removeLayer('adv-relief'); info.textContent = '色彩浮雕已移除'; }
+  else { map.addColorRelief({ id: 'adv-relief', name: '高程色彩浮雕', ramp: 'hypsometric', opacity: 0.72 });
+    info.textContent = 'color-relief 图层已叠加（hypsometric 高程色带）'; } });
+btn('切换色带', () => { map.removeLayer('adv-relief');
+  map.addColorRelief({ id: 'adv-relief', name: '高程色彩浮雕', ramp: 'thermal', opacity: 0.72 });
+  info.textContent = '色彩浮雕已切换为 thermal 色带'; });
+btn('等高线开关', () => { const r = map.getLayer('adv-contour');
+  map.setLayerVisible('adv-contour', !r.visible);
+  info.textContent = '等高线：' + (!r.visible ? '显示' : '隐藏'); });
+btn('多向阴影开关', () => { const r = map.getLayer('adv-hill');
+  map.setLayerVisible('adv-hill', !r.visible);
+  info.textContent = '多向山体阴影：' + (!r.visible ? '显示' : '隐藏'); });
+info.textContent = '等高线 + 多向山体阴影 + 地形悬浮标注已生效 · 点击叠加色彩浮雕';
+`,
+    '等高线由 DemSource 按视口实时计算；symbol-height-offset 读取要素 height 字段让标注悬浮于地表之上。'),
+
+  C('maplibre-mlt-protocol', 'maplibre-services', 'MLT 矢量瓦片与 addProtocol 属性变换',
+    '加载 MLT 编码世界矢量瓦片；通过 pbf / @mapbox/vector-tile / vt-pbf 在瓦片解码阶段改写要素属性。',
+    ['addMltStyle', 'registerAttributeTransformProtocol', 'addProtocol'],
+`${BLANK_PAGE}
+map.map.jumpTo({ center: [17.6, 32.9], zoom: 2 });
+btn('加载 MLT 世界矢量', async () => { try {
+  const rec = await map.addMltStyle({ id: 'mlt-world', name: 'MLT 世界矢量' });
+  info.textContent = 'MLT 样式已叠加：' + rec.layerIds.length + ' 个原生图层（encoding=mlt）';
+} catch (e) { info.textContent = 'MLT 加载失败：' + String(e).slice(0, 120); } });
+btn('启用属性变换', () => { try {
+  map.removeLayer('mvt-transform');
+  map.registerAttributeTransformProtocol({ protocol: 'wgs-transform', fields: ['name'] });
+  const prefix = new URL('/mock-ogc/mvt/', location.href).toString();
+  map.enableAttributeTransformForPrefix('wgs-transform', prefix);
+  map.map.jumpTo({ center: [116.397, 39.908], zoom: 4 });
+  map.addMvt('/mock-ogc/mvt/{z}/{x}/{y}.pbf', {
+    sources: { mvt: { type: 'vector', tiles: ['/mock-ogc/mvt/{z}/{x}/{y}.pbf'], maxzoom: 2 } },
+    layers: [
+      { id: 'mvt-fill', type: 'fill', 'source-layer': 'demo', paint: { 'fill-color': '#f59e0b', 'fill-opacity': 0.25 } },
+      { id: 'mvt-line', type: 'line', 'source-layer': 'demo', paint: { 'line-color': '#d97706', 'line-width': 2 } },
+      { id: 'mvt-circle', type: 'circle', 'source-layer': 'demo', paint: { 'circle-radius': 6, 'circle-color': '#d97706' } },
+    ],
+  }, { id: 'mvt-transform', name: 'addProtocol 属性变换 MVT', sourceLayer: 'demo' });
+  info.textContent = 'wgs-transform 协议已接管 /mock-ogc/mvt/ 瓦片（name 属性将由协议反转）';
+} catch (e) { info.textContent = '属性变换失败：' + String(e).slice(0, 120); } });
+btn('查询变换后属性', () => { const hits = map.queryVectorFeatures(['mvt-transform']);
+  info.textContent = '变换后首个要素属性：' + JSON.stringify(hits[0]?.properties ?? {}) + '（命中 ' + hits.length + ' 个）'; });
+map.addMltStyle({ id: 'mlt-world', name: 'MLT 世界矢量' });
+info.textContent = 'MLT 世界矢量瓦片加载中 · 可点击「启用属性变换」体验 addProtocol 管线';
+`,
+    'MLT 使用 MapLibre 6 原生矢量解析；属性变换协议在 Worker 请求阶段解码 MVT、改写 properties 后重编码为 PBF。'),
+
+  C('maplibre-non-mercator', 'maplibre-services', '非墨卡托投影 · 极方位 / UTM / Identity',
+    'proj4 + addProjection 注册 EPSG:3413 与 EPSG:25832 平面 CRS，使用 {bbox} WMS 与原生 WMTS 瓦片矩阵。',
+    ['addPolarStereographic', 'addUtmZone32N', 'addIdentityImage', 'addProjection'],
+`${BLANK_PAGE}
+const clearProj = () => { ['polar-3413', 'utm-25832', 'identity-img'].forEach((id) => map.removeLayer(id)); };
+btn('北极极方位 EPSG:3413', () => { clearProj();
+  map.addPolarStereographic({ id: 'polar-3413', name: '北极极方位 · EPSG:3413' });
+  info.textContent = 'EPSG:3413 · NASA GIBS {bbox} WMS（投影中心北极）';
+});
+btn('UTM 32N EPSG:25832', () => { clearProj();
+  map.addUtmZone32N({ id: 'utm-25832', name: 'UTM 32N · EPSG:25832' });
+  info.textContent = 'EPSG:25832 · Kartverket utm32n WMTS 原生瓦片矩阵';
+});
+btn('Identity 平面图片', () => { clearProj();
+  map.addIdentityImage({ id: 'identity-img', name: 'Identity 平面投影' });
+  info.textContent = '内置 identity 投影 · 图片按四角坐标 [-60,30]…[60,-30] 无拉伸放置';
+});
+btn('回到墨卡托', () => { clearProj(); map.setMapProjection('mercator');
+  map.map.jumpTo({ center: [116.397, 39.908], zoom: 10 });
+  info.textContent = '已切回 mercator 并恢复内置离线经纬网';
+});
+map.addPolarStereographic({ id: 'polar-3413', name: '北极极方位 · EPSG:3413' });
+info.textContent = 'EPSG:3413 · NASA GIBS {bbox} WMS 已加载 · 可切换 UTM / Identity';
+`,
+    '自定义 CRS 名称须含冒号；proj4 提供 forward/inverse，tileMatrixSet 定义 0 级瓦片原点与宽度，切回墨卡托自动恢复离线经纬网。'),
+
   C('maplibre-service-csw-wps', 'maplibre-services', 'WCS · WFS-T · CSW · WPS · 服务批处理',
     '覆盖图、事务、目录检索、地理处理与 addServiceBatch 批量装配。',
     ['addWcs', 'wfsTransaction', 'addCsw', 'addServiceBatch'],
@@ -724,6 +851,36 @@ btn('服务批处理', async () => { const r = await map.addServiceBatch([
   info.textContent = '批处理成功 ' + r.succeeded.length + ' / ' + r.total; });
 info.textContent = '点击按钮逐项验证 OGC 扩展服务';`,
     'mock OGC 服务在 demo/vite-mock-ogc.ts 中实现，无需外网。'),
+
+  C('maplibre-cog-raster', 'maplibre-services', 'COG 云优化 GeoTIFF 栅格源',
+    'cog:// 协议 + HTTP Range 按需读取远端 GeoTIFF，支持 RGB、单波段色带与 DEM 高程。',
+    ['addCog', 'cogProtocol', 'HTTP Range'],
+`${BLANK_PAGE}
+const RGB_COG = 'https://maplibre.org/maplibre-gl-js/docs/assets/cog.tif';
+const RAMP_COG = 'https://labs.geomatico.es/maplibre-cog-protocol/data/kriging.tif';
+const DEM_COG = 'https://cdn.geomatico.es/pirineo_dem_cog_256.tif';
+const loadRgb = () => { try {
+  map.addCog(RGB_COG, { id: 'cog-rgb', name: 'RGB COG' });
+  map.setLayerVisible('cog-rgb', true);
+  map.map.jumpTo({ center: [11.39831, 47.26244], zoom: 14 });
+  info.textContent = 'cog:// RGB GeoTIFF 已叠加（HTTP Range 按需读取）';
+} catch (e) { info.textContent = 'RGB COG 失败：' + String(e); } };
+btn('RGB COG', loadRgb);
+btn('色带 COG', () => { try {
+  map.setLayerVisible('cog-rgb', false);
+  map.addCog(RAMP_COG, { id: 'cog-ramp', name: '插值色带 COG', colorScheme: 'BrewerSpectral9', colorMin: 1.7, colorMax: 1.8, colorContinuous: true });
+  // kriging.tif 是约 0.6km × 1.2km 的单波段小图，中心 0.5026°E / 41.6565°N（巴塞罗那近郊）
+  map.map.jumpTo({ center: [0.5026, 41.6565], zoom: 15.5 });
+  info.textContent = '单波段 COG 已应用 BrewerSpectral9 连续色带（0.50°E, 41.66°N）';
+} catch (e) { info.textContent = '色带 COG 失败：' + String(e); } });
+btn('DEM COG', () => { try {
+  map.addCog(DEM_COG, { id: 'cog-dem', name: 'DEM COG', dem: true, exaggeration: 1.5 });
+  map.map.jumpTo({ center: [0.5, 42.6], zoom: 9, pitch: 60 });
+  info.textContent = 'cog://...#dem 已作为 raster-dem 地形 + hillshade';
+} catch (e) { info.textContent = 'DEM COG 失败：' + String(e); } });
+loadRgb();
+`,
+    'COG 文件自带 overview 与瓦片索引，浏览器按视口 Range 请求，无需瓦片服务器。'),
 
   // ---------- 纹理与动效 ----------
   C('maplibre-effects-suite', 'maplibre-effects', '流动线 · 脉冲点 · 飞线 · 雷达 · 水波',
@@ -884,6 +1041,79 @@ btn('查看自定义层', () => { const l = map.map.getLayer('wgs-custom-grid');
   info.textContent = '自定义层类型：' + (l?.type ?? '未找到'); });`,
     'CustomLayerInterface 与 MapLibre 共享同一 WebGL 上下文，可直接编写着色器。'),
 
+  C('maplibre-custom-webgl', 'maplibre-extensions', '原生 Custom Style Layer · 贴地自定义层',
+    'WebGL2 着色器直挂 MapLibre 渲染管线，支持贴地网格与地形高程立点。',
+    ['createGlPolygonCustomLayer', 'createTerrainDrapeCustomLayer', 'createTerrainPointsCustomLayer'],
+`const { createMapLibreMapPage, createGlPolygonCustomLayer, createTerrainDrapeCustomLayer, createTerrainPointsCustomLayer } = await loadMapLibre();
+const page = createMapLibreMapPage('#map-root', {
+  engine: 'maplibre', preset: 'blank',
+  view: { center: [116.397, 39.908], zoom: 11, pitch: 25 },
+  toolbar: { position: 'top-right', orientation: 'vertical', items: ['zoom-in', 'zoom-out', 'reset-view', 'fullscreen'] },
+  panels: { layers: { position: 'right', opened: true, width: 240 } },
+});
+setPage(page);
+const map = page.map;
+${BAR}
+map.addCustomWebGlLayer(createGlPolygonCustomLayer({ id: 'wgs-gl-triangle', color: [0.95, 0.25, 0.15, 0.45] }));
+const bounds = [116.2, 39.6, 116.6, 40.0];
+btn('贴地网格 + 高程立点', () => {
+  try {
+    map.addTerrain('https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png',
+      { id: 'custom-dem', name: '地形 DEM', encoding: 'terrarium', exaggeration: 2 });
+    map.addCustomWebGlLayer(createTerrainDrapeCustomLayer({ id: 'wgs-terrain-grid', bounds, spacingDeg: 0.01 }));
+    map.addCustomWebGlLayer(createTerrainPointsCustomLayer({ id: 'wgs-terrain-points', bounds }));
+    map.map.setPitch(60);
+    info.textContent = '贴地网格 + 地形高程立点已挂载（MapLibre 6 走 renderToTerrainTile，5 自动降级高程采样）';
+  } catch (e) { info.textContent = '贴地自定义层失败：' + String(e); }
+});
+btn('移除自定义层', () => {
+  ['wgs-gl-triangle', 'wgs-terrain-grid', 'wgs-terrain-points'].forEach((id) => {
+    if (map.map.getLayer(id)) map.map.removeLayer(id);
+  });
+  info.textContent = '自定义 WebGL 图层已移除，onRemove 释放 GL 资源';
+});
+info.textContent = '原生 WebGL2 三角形已挂入 MapLibre 渲染管线（共享 GL 上下文与相机矩阵）';
+`,
+    'onAdd / render / prerender / renderToTerrainTile / onRemove 生命周期齐备，离页自动清理 GL 资源。'),
+
+  C('maplibre-3d-tiles-raycast', 'maplibre-extensions', '3D Tiles + Three.js 与射线拾取',
+    'maplibre-gl-three + 3d-tiles-renderer 挂载 3D Tiles，THREE.Raycaster 在 LocalSpace / ECEF 间做真实射线相交。',
+    ['add3dTilesWithThree', 'raycast', 'showRayArrow', 'ECEF'],
+`${BLANK_PAGE}
+map.setMapProjection('globe');
+map.addTerrain('https://tiles.mapterhorn.com/tilejson.json',
+  { id: 'tiles-dem', name: '全球 DEM', encoding: 'terrarium', exaggeration: 1, hillshade: false });
+map.map.jumpTo({ center: [-75.596, 40.038], zoom: 16, pitch: 55, bearing: -20 });
+let handle = null;
+const TILESET = 'https://pelican-public.s3.amazonaws.com/3dtiles/agi-hq/tileset.json';
+btn('加载 AGI HQ 3D Tiles', async () => { try {
+  handle?.destroy();
+  handle = await map.add3dTilesWithThree({
+    id: 'wgs-3d-tiles',
+    tilesetUrl: TILESET,
+    offset: { east: 0, up: -234, south: 0 },
+    markers: [{ lngLat: [-75.598, 40.040], height: 130, color: 0xff00ff, radius: 10 }],
+  });
+  info.textContent = '3D Tiles 已挂载 · ' + (handle.tilesAsset ? 'tileset 资源就绪' : '仅图层就绪');
+} catch (e) { info.textContent = '3D Tiles 加载失败：' + String(e).slice(0, 120); } });
+btn('中心射线拾取', () => { if (!handle) { info.textContent = '请先加载 3D Tiles'; return; }
+  const canvas = map.map.getCanvas(); const rect = canvas.getBoundingClientRect();
+  const hit = handle.raycast({ clientX: rect.left + rect.width / 2, clientY: rect.top + rect.height / 2 });
+  if (!hit) { info.textContent = '中心射线未命中 3D Tiles，可平移或调整 pitch 后重试'; return; }
+  handle.showRayArrow(hit);
+  info.textContent = '命中 WGS84 ' + hit.lngLatAlt.point.map((n) => n.toFixed(5)).join(', ')
+    + ' · 正高 ' + hit.lngLatAlt.height.toFixed(1) + 'm · 射线 ' + hit.rayLength.toFixed(1) + 'm';
+});
+btn('销毁 3D Tiles', () => { handle?.destroy(); handle = null; info.textContent = '3D Tiles 与 Three.js 图层已销毁'; });
+map.add3dTilesWithThree({ id: 'wgs-3d-tiles',
+  tilesetUrl: TILESET,
+  offset: { east: 0, up: -234, south: 0 },
+  markers: [{ lngLat: [-75.598, 40.040], height: 130, color: 0xff00ff, radius: 10 }] })
+  .then((h) => { handle = h; info.textContent = '3D Tiles 已加载 · 点击「中心射线拾取」测试 Raycaster'; })
+  .catch((e) => { info.textContent = '3D Tiles 加载失败：' + String(e).slice(0, 120); });
+`,
+    '射线先转 ECEF 再转回 LocalSpace 与 tileset 场景求交，命中点经 ecefToLngLatAlt 还原为经纬度与正高。'),
+
   C('maplibre-overlay-three-deck', 'maplibre-extensions', 'Three.js / deck.gl 透明叠加与相机同步',
     'deck.gl MapView 与 MapLibre zoom / pitch / bearing 同尺度直接对齐，Three.js 同步矩阵。',
     ['createThreeOverlay', 'createDeckOverlay', '相机同步'],
@@ -959,4 +1189,226 @@ btn('切换颜色', () => { option.series[0].itemStyle.color = '#22c55e';
   map.addEchartsLayer(option, { echarts }).then(() => { info.textContent = '已切换为绿色散点'; }); });
 btn('清空图层', () => { map.clearEchartsLayers(); info.textContent = 'ECharts 覆盖层已清空'; });`,
     'overlay 返回 id / redraw / destroy 句柄，可按需更新或清理。'),
+
+  // ---------- 球体与全球进阶 ----------
+  C('maplibre-globe-advanced', 'maplibre-start', '球体与全球进阶 · 大气 / 世界副本 / 跨 180° 经线',
+    'setSky 大气与光照、setRenderWorldCopies、跨 180° 经线折返、球体地形热力图与天空雾效。',
+    ['setGlobeAtmosphere', 'setSkyFog', 'addCrossMeridianLine', 'addGlobeTerrainHeatmap'],
+`${BLANK_PAGE}
+map.addXyz('https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}', { id: 'globe-osm', name: '街道底图' });
+map.map.jumpTo({ center: [137.915, 36.259], zoom: 1.6, pitch: 0 });
+map.setGlobeAtmosphere();
+map.setSkyFog({ skyColor: '#0b3d91', horizonColor: '#93c5fd', fogColor: '#bfdbfe', skyHorizonBlend: 0.5 });
+map.addCrossMeridianLine([[-72.42187, -16.59408], [140.27343, 35.67514]],
+  { id: 'globe-route', label: 'Crosses 180th meridian', color: '#f97316' });
+let copies = true;
+btn('切换世界副本', () => { copies = !copies;
+  // globe 投影不绘制平铺世界副本，切到墨卡托并定位 180° 经线让差异可见
+  map.map.setProjection({ type: 'mercator' });
+  map.setRenderWorldCopies(copies);
+  map.map.jumpTo({ center: [179, 0], zoom: 2.2 });
+  info.textContent = '墨卡托世界副本 renderWorldCopies = ' + copies + (copies ? '（180° 两侧可见重复世界）' : '（中心被限制在单幅世界内，不再重复）'); });
+let heat = null;
+btn('球体地形热力图', () => { if (heat) { heat.remove(); heat = null; info.textContent = '球体地形热力图已移除'; }
+  else { heat = map.addGlobeTerrainHeatmap({ id: 'globe-heat' });
+    map.map.jumpTo({ center: [-120, 37.42], zoom: 6.8, pitch: 65, bearing: 45 });
+    info.textContent = 'Globe + Mapterhorn 地形 + 地震热力图已加载'; } });
+btn('重置全球视角', () => { map.map.setProjection({ type: 'globe' });
+  map.setGlobeAtmosphere();
+  map.setSkyFog({ skyColor: '#0b3d91', horizonColor: '#93c5fd', fogColor: '#bfdbfe', skyHorizonBlend: 0.5 });
+  map.map.jumpTo({ center: [137.915, 36.259], zoom: 1.6, pitch: 0 });
+  info.textContent = '已回到球体全球视角'; });
+info.textContent = '大气光照 + 天空雾效 + 跨 180° 经线折返已生效';`,
+    'splitAntimeridianLine 将相邻经度差 >180° 的线段做 ±360° 折返，避免横跨整幅世界。'),
+
+  // ---------- 动态源与实时数据 ----------
+  C('maplibre-dynamic-sources', 'maplibre-services', '动态源与实时数据 · Canvas / 降级图标 / 数据流',
+    'Canvas 逐帧纹理源、coalesce 降级图标、可拉伸九宫格图标与实时 GeoJSON 数据流。',
+    ['addCanvasSource', 'addFallbackImageSymbols', 'addStretchableImage', 'startLiveTrack'],
+`${BLANK_PAGE}
+map.addXyz('https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}', { id: 'dyn-osm', name: '街道底图' });
+map.map.jumpTo({ center: [95.899, 18.088], zoom: 5 });
+map.addCanvasSource({
+  id: 'dyn-canvas', name: 'Canvas 动态源',
+  coordinates: [[91.4461, 21.5006], [100.3541, 21.5006], [100.3541, 13.9706], [91.4461, 13.9706]],
+  draw(ctx, frame, w, h) {
+    ctx.fillStyle = 'rgba(14,165,233,0.12)'; ctx.fillRect(0, 0, w, h);
+    for (let i = 0; i < 5; i++) {
+      const a = frame * 0.02 + i * 1.256;
+      ctx.beginPath(); ctx.arc(w / 2 + Math.cos(a) * 120, h / 2 + Math.sin(a) * 120, 18, 0, Math.PI * 2);
+      ctx.strokeStyle = ['#f43f5e', '#f59e0b', '#10b981', '#3b82f6', '#a855f7'][i];
+      ctx.lineWidth = 4; ctx.stroke();
+    }
+  },
+});
+const dot = document.createElement('canvas'); dot.width = 24; dot.height = 24;
+const dctx = dot.getContext('2d'); dctx.fillStyle = '#ef4444';
+dctx.beginPath(); dctx.arc(12, 12, 9, 0, Math.PI * 2); dctx.fill();
+map.map.addImage('marker_11', { width: 24, height: 24, data: dctx.getImageData(0, 0, 24, 24).data });
+const fallbackFc = { type: 'FeatureCollection', features: [
+  { type: 'Feature', properties: { title: 'Washington DC', icon: 'monument' }, geometry: { type: 'Point', coordinates: [-77.032, 38.913] } },
+  { type: 'Feature', properties: { title: 'Pittsburgh', icon: 'bridges' }, geometry: { type: 'Point', coordinates: [-79.995, 40.440] } },
+  { type: 'Feature', properties: { title: 'Norfolk', icon: 'harbor' }, geometry: { type: 'Point', coordinates: [-76.285, 36.850] } },
+] };
+map.addFallbackImageSymbols({ id: 'dyn-fallback', features: fallbackFc, suffix: '_11', fallbackIcon: 'marker_11' });
+btn('降级图标', () => { map.map.jumpTo({ center: [-77.6, 39.2], zoom: 5 });
+  info.textContent = 'coalesce 降级图标：missing icon 自动回退 marker_11（美国东部视口）'; });
+let stretch = null;
+btn('可拉伸九宫格图标', () => { if (stretch) { stretch.remove(); stretch = null; info.textContent = '可拉伸图标已移除'; }
+  else { stretch = map.addStretchableImage({
+    id: 'dyn-stretch', url: 'https://maplibre.org/maplibre-gl-js/docs/assets/popup.png',
+    features: { type: 'FeatureCollection', features: [
+      { type: 'Feature', properties: { name: 'Line 1\\nLine 2\\nLine 3' }, geometry: { type: 'Point', coordinates: [20, 25] } },
+      { type: 'Feature', properties: { name: 'One longer line' }, geometry: { type: 'Point', coordinates: [-20, 25] } },
+    ] },
+  }); map.map.jumpTo({ center: [0, 25], zoom: 1.6 });
+  info.textContent = '九宫格拉伸气泡已加载（0°E, 25°N 视口）'; } });
+let live = null;
+btn('实时数据流开关', () => { if (live) { live.remove(); live = null; info.textContent = '实时数据流已停止'; }
+  else { let step = 0;
+    live = map.startLiveTrack({ id: 'dyn-live', intervalMs: 1200, layerColor: '#ef4444',
+      features: () => ({ type: 'FeatureCollection', features: [{ type: 'Feature', properties: { step: step++ },
+        geometry: { type: 'Point', coordinates: [95.9 + Math.sin(step / 3) * 4, 18.1 + Math.cos(step / 3) * 3] } }] }),
+    });
+    map.map.jumpTo({ center: [95.9, 18.1], zoom: 5 });
+    info.textContent = '实时数据流运行中（setData 每 1.2s 更新，红点可见）'; } });
+info.textContent = 'Canvas 动画源 + coalesce 降级图标已生效';`,
+    'Canvas 源设置 animate: true 后 MapLibre 每帧读取画布；实时流通过 GeoJSONSource.setData 无重建更新。'),
+
+  // ---------- 标注与图标进阶 ----------
+  C('maplibre-labels-advanced', 'maplibre-layers', '标注与图标进阶 · 富文本 / 多语言 / 可变锚点 / 生成图标',
+    'format 富文本、name:<lang> 语言切换、text-variable-anchor-offset、符号过滤与代码生成图标动画。',
+    ['setRichTextLabels', 'setMapLanguage', 'addVariablePlacementLabels', 'addGeneratedIcon'],
+`${BLANK_PAGE}
+map.addXyz('https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}', { id: 'lbl-osm', name: '街道底图' });
+map.map.jumpTo({ center: [16.05, 48], zoom: 3.2 });
+const labelFc = { type: 'FeatureCollection', features: [
+  { type: 'Feature', properties: { name: 'Austria', name_zh: '奥地利', desc: 'Vienna' }, geometry: { type: 'Point', coordinates: [14.55, 47.52] } },
+  { type: 'Feature', properties: { name: 'France', name_zh: '法国', desc: 'Paris' }, geometry: { type: 'Point', coordinates: [2.35, 46.60] } },
+  { type: 'Feature', properties: { name: 'Italy', name_zh: '意大利', desc: 'Rome' }, geometry: { type: 'Point', coordinates: [12.57, 41.87] } },
+  { type: 'Feature', properties: { name: 'Germany', name_zh: '德国', desc: 'Berlin' }, geometry: { type: 'Point', coordinates: [10.45, 51.16] } },
+] };
+map.insertLayerBelowLabels({ id: 'lbl-cities', name: '多语言城市', type: 'geojson' },
+  { type: 'geojson', data: labelFc },
+  { id: 'lbl-cities', type: 'symbol', source: 'lbl-cities', layout: {
+    'text-field': ['get', 'name'],
+    'text-font': ['Noto Sans Regular'],
+    'text-allow-overlap': true, 'text-size': 14,
+    'text-anchor': 'top', 'text-offset': [0, 1.3],
+  } });
+map.setRichTextLabels('lbl-cities', [
+  { field: 'name', scale: 1.2, color: '#1d4ed8' },
+  { newline: true, field: 'desc', scale: 0.85, color: '#475569' },
+]);
+// 生成图标只画 ★ 徽标，文字交给 lbl-cities 富文本层，避免同坐标符号碰撞遮挡多语言与过滤效果
+map.addGeneratedIcon({ id: 'lbl-icon', features: labelFc, textField: '', zIndex: 20 });
+let anim = null;
+btn('图标旋转动画', () => { if (anim) { anim.stop(); anim = null; info.textContent = '图标旋转已停止'; }
+  else { anim = map.startGpuIconAnimation({ layerId: 'lbl-icon', degreesPerSecond: 90 });
+    info.textContent = 'icon-rotate GPU 图标旋转运行中'; } });
+btn('切换语言', () => { const ids = map.setMapLanguage('zh', ['lbl-cities']);
+  info.textContent = '已切换 name:zh / name_zh，影响图层：' + ids.join(','); });
+btn('过滤 Austria', () => { map.setSymbolFilter('lbl-cities', { keyword: 'Austria', field: 'name' });
+  info.textContent = '符号过滤：仅保留 Austria'; });
+btn('清除过滤', () => { map.setSymbolFilter('lbl-cities', {}); info.textContent = '符号过滤已清除'; });
+info.textContent = 'format 富文本 + 生成图标 + 标注下插层已生效';`,
+    'insertLayerBelowLabels 自动定位首个 symbol 图层作为 beforeId；setMapLanguage 使用 coalesce 回退到默认 name 字段。'),
+
+  // ---------- 表达式与相机动效进阶 ----------
+  C('maplibre-expressions-advanced', 'maplibre-effects', '表达式与相机动效进阶 · 渐变虚线 / 圆角挤出 / 环绕相机',
+    'lineMetrics + line-gradient 渐变虚线、圆角 3D 挤出、高俯仰 LOD、环绕相机与跟随鼠标符号。',
+    ['addGradientLine', 'addRoundedExtrusion', 'startCameraOrbit', 'setSourceTileLod'],
+`${BLANK_PAGE}
+map.addXyz('https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}', { id: 'expr-osm', name: '街道底图' });
+map.map.jumpTo({ center: [-77.035, 38.875], zoom: 12 });
+const route = { type: 'FeatureCollection', features: [{ type: 'Feature', properties: {},
+  geometry: { type: 'LineString', coordinates: [
+    [-77.0442, 38.8529], [-77.0456, 38.8601], [-77.0442, 38.8623], [-77.0408, 38.8654],
+    [-77.0399, 38.8676], [-77.0403, 38.8694], [-77.0426, 38.8725], [-77.0369, 38.8784],
+    [-77.0323, 38.8793], [-77.0300, 38.8809], [-77.0276, 38.8817], [-77.0280, 38.8920],
+    [-77.0336, 38.8921], [-77.0336, 38.8999],
+  ] } }] };
+map.addGradientLine({ id: 'expr-route', features: route, width: 14, dasharray: [10, 2.4] });
+let orbit = null;
+btn('环绕相机开关', () => { if (orbit) { orbit.stop(); orbit = null; info.textContent = '环绕相机已停止'; }
+  else { orbit = map.startCameraOrbit({ degreesPerSecond: 18, pitch: 55 });
+    info.textContent = '相机绕点环绕中'; } });
+btn('灭点 padding 偏移', () => { map.setVanishingPointPadding({ left: 260 }, 500);
+  info.textContent = 'padding.left = 260，灭点已向右偏移'; });
+btn('复位 padding', () => { map.setVanishingPointPadding({ left: 0 }, 500); info.textContent = 'padding 已复位'; });
+let follow = null;
+btn('跟随鼠标符号', () => { if (follow) { follow.remove(); follow = null; info.textContent = '跟随符号已移除'; }
+  else { follow = map.addFollowMouseSymbol({ id: 'expr-follow', color: '#f43f5e' });
+    info.textContent = '移动鼠标，蓝色圆点实时跟随'; } });
+btn('高俯仰 LOD 调整', () => { map.setSourceTileLod(5, 2.5);
+  map.map.setPitch(77); info.textContent = 'setSourceTileLodParams(5, 2.5) + pitch 77°'; });
+info.textContent = 'line-gradient + line-dasharray 渐变虚线已生效';`,
+    'line-gradient 仅支持 GeoJSON 源且须开启 lineMetrics；LOD 参数控制高俯仰角下屏幕可见瓦片层级。'),
+
+  // ---------- 交互与导航进阶 ----------
+  C('maplibre-interaction-advanced', 'maplibre-extensions', '交互与导航进阶 · 框选 / 性能监视 / hash 路由 / 第一人称',
+    '交互 handler 开关、区域约束、Shift 框选、FPS 监视、导航控件、URL hash 与第一人称漫游。',
+    ['setInteractionHandlers', 'enableBoxSelection', 'startPerformanceMonitor', 'enableFirstPersonWalk'],
+`${BLANK_PAGE}
+map.addXyz('https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}', { id: 'int-osm', name: '街道底图' });
+map.map.jumpTo({ center: [116.397, 39.908], zoom: 11 });
+const nav = map.addNavigationControls({ navigation: true, scale: true, fullscreen: true });
+const monitor = map.startPerformanceMonitor((s) => { info.textContent =
+  'FPS ' + s.fps + ' · load ' + (s.loadMs ? Math.round(s.loadMs) + 'ms' : '—') +
+  ' · idle ' + (s.idleMs ? Math.round(s.idleMs) + 'ms' : '—') + ' · WebGL ' + map.isWebGlSupported(); });
+const sel = map.enableBoxSelection({ onSelect(ids, features) {
+  info.textContent = 'Shift 框选命中 ' + ids.length + ' 个要素／' + features.length + ' 条渲染要素';
+} });
+let hashHandle = null;
+btn('URL hash 路由', () => { if (hashHandle) { hashHandle.stop(); hashHandle = null; info.textContent = 'hash 路由已停止'; }
+  else { hashHandle = map.enableHashRouting(); info.textContent = 'URL hash 视角双向同步已开启：' + location.hash; } });
+let walk = null;
+btn('第一人称漫游', () => { if (walk) { walk.stop(); walk = null; info.textContent = '第一人称漫游已停止'; }
+  else { walk = map.enableFirstPersonWalk({ origin: [-87.629252, 41.876706], zoom: 18 });
+    info.textContent = 'WASD 行走 / A D 转向 · eyeHeight 1.6m'; } });
+btn('关闭旋转与双击缩放', () => { map.setInteractionHandlers({ dragRotate: false, doubleClickZoom: false });
+  info.textContent = 'dragRotate / doubleClickZoom 已禁用'; });
+btn('恢复全部交互', () => { map.setInteractionHandlers({ dragRotate: true, doubleClickZoom: true, scrollZoom: true, boxZoom: true });
+  info.textContent = '交互 handler 已恢复'; });
+btn('限制平移范围', () => { map.restrictPanningArea([116.2, 39.7, 116.6, 40.0]);
+  info.textContent = 'maxBounds 已限制在北京范围'; });
+info.textContent = 'FPS 采样中 · Shift 框选 + 导航控件已就绪';`,
+    'enableBoxSelection 在 boxzoomstart 恢复相机，避免默认缩放；第一人称相机基于 calculateCameraOptionsFromTo 计算眼高与视线。'),
+
+  // ---------- 室内 3D 与聚类 ----------
+  C('maplibre-indoor-cluster', 'maplibre-analysis', '室内 3D 与 HTML 聚类 · 楼层挤出 / 环形图聚类 / 人口密度',
+    '室内楼层平面按 level/height/base_height 挤出，clusterProperties 分级统计绘制 SVG 环形图 Marker。',
+    ['addIndoorExtrusion', 'addHtmlClusters', 'addPopulationDensity'],
+`${BLANK_PAGE}
+${POINTS}
+map.addXyz('https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}', { id: 'ind-osm', name: '街道底图' });
+map.map.jumpTo({ center: [-87.61694, 41.86625], zoom: 16, pitch: 45, bearing: 20 });
+const indoor = map.addIndoorExtrusion({
+  id: 'ind-floor', name: '室内 3D 楼层',
+  data: 'https://maplibre.org/maplibre-gl-js/docs/assets/indoor-3d-map.geojson',
+  opacity: 0.55,
+});
+let clusters = null;
+btn('HTML 环形图聚类', () => { if (clusters) { clusters.remove(); clusters = null; info.textContent = 'HTML 聚类已移除'; }
+  else { clusters = map.addHtmlClusters({ id: 'ind-cluster',
+    data: 'https://maplibre.org/maplibre-gl-js/docs/assets/earthquakes.geojson',
+    onClusterClick(props) { info.textContent = '聚类总数：' + props.point_count; } });
+    map.map.jumpTo({ center: [-100, 40], zoom: 2.2, pitch: 0, bearing: 0 });
+    info.textContent = 'HTML SVG 环形图聚类 Marker 已加载'; } });
+btn('室内楼层切换', () => { indoor.setFloor(1); info.textContent = '仅显示 level=1 楼层（数据源 level 值域为 1）'; });
+btn('显示全楼层', () => { indoor.setFloor(undefined); info.textContent = '显示全部楼层'; });
+btn('人口密度热力', () => {
+  // 城市中心 + 周边加权采样点，保证国家级缩放下热力图可辨识
+  const densityFeatures = { type: 'FeatureCollection', features: points.flatMap((p, idx) => [
+    { type: 'Feature', properties: { name: p.name, pop: p.pop }, geometry: { type: 'Point', coordinates: [p.lng, p.lat] } },
+    ...Array.from({ length: 6 }, (_, k) => ({
+      type: 'Feature', properties: { name: p.name, pop: Math.max(12, p.pop - 8 * (k + 1)) },
+      geometry: { type: 'Point', coordinates: [p.lng + Math.sin(idx + k * 1.7) * 0.45, p.lat + Math.cos(idx * 2 + k) * 0.35] },
+    })),
+  ]) };
+  map.addPopulationDensity({ id: 'ind-density', features: densityFeatures });
+  map.map.jumpTo({ center: [116.4, 37.5], zoom: 4.5, pitch: 0, bearing: 0 });
+  info.textContent = '人口密度热力 + 圆点分层已叠加（56 个加权采样点）'; });
+info.textContent = '室内 3D 楼层挤出已生效';`,
+    'addIndoorExtrusion 支持按 level 字段切换楼层；addHtmlClusters 使用 clusterProperties 表达式统计各震级分段并缓存 Marker。'),
 ];

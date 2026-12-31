@@ -25,9 +25,95 @@ export { registerTool, MAPLIBRE_CAPABILITY_MATRIX, createMapLibreEngine, MapLibr
 export type {
   MapLibreEngineOptions, MapLibreCapabilityMatrix, MapLibreCapabilityEntry,
   MapLibreViewState, MapLibreTerrainExtras, MapLibreExtrusionOptions,
-  MapLibreCameraOptions, MapLibrePaintOptions,
+  MapLibreCameraOptions, MapLibrePaintOptions, MapLibreLocalLabelOptions,
+  MapLibreCogOptions,
 } from '../types/maplibre';
 export type { MapLibreEngineOptionsInternal } from '../engines/maplibre/maplibre-engine';
+export {
+  DEFAULT_LOCAL_IDEOGRAPH_FONT_FAMILY, DEFAULT_LOCAL_TEXT_FONT,
+  buildLocalLabelSpec, addLocalTextLabels,
+} from '../engines/maplibre/maplibre-labels';
+export { toCogProtocolUrl, addCog } from '../engines/maplibre/maplibre-services';
+export {
+  createGlPolygonCustomLayer, createTerrainDrapeCustomLayer, createTerrainPointsCustomLayer,
+} from '../engines/maplibre/maplibre-custom-layers';
+export type {
+  MapLibreTerrainCustomLayer, MapLibreTerrainRenderInput, MapLibreTerrainHeightMapTarget,
+  GlPolygonCustomLayerOptions, TerrainDrapeCustomLayerOptions, TerrainPointsCustomLayerOptions,
+} from '../engines/maplibre/maplibre-custom-layers';
+export {
+  COLOR_RELIEF_RAMPS, DEFAULT_GLYPHS_URL,
+  addContourLines, addMultidirectionalHillshade, addColorRelief, addElevatedSymbols,
+} from '../engines/maplibre/maplibre-terrain-advanced';
+export type {
+  MapLibreContourOptions, MapLibreContourHandle, MapLibreMultidirectionalHillshadeOptions,
+  MapLibreColorReliefOptions, MapLibreElevatedSymbolsOptions,
+} from '../engines/maplibre/maplibre-terrain-advanced';
+export { add3dTilesWithThree } from '../engines/maplibre/maplibre-3d-tiles';
+export type {
+  MapLibre3dTilesOptions, MapLibre3dTilesHandle, MapLibre3dTilesMarker, MapLibre3dTilesRaycastHit,
+} from '../engines/maplibre/maplibre-3d-tiles';
+export {
+  registerAttributeTransformProtocol, enableAttributeTransformForPrefix, addMltStyle,
+} from '../engines/maplibre/maplibre-protocols';
+export type {
+  MapLibreAttributeTransformOptions, MapLibreAttributeTransformHandle, MapLibreMltStyleOptions,
+} from '../engines/maplibre/maplibre-protocols';
+export {
+  MAPLIBRE_CRS_PRESETS, registerCrsProjection, unregisterCrsProjection, setMapProjection,
+  addPolarStereographic, addUtmZone32N, addIdentityImage, projectionLayerDef,
+} from '../engines/maplibre/maplibre-projections';
+export type {
+  MapLibreCrsDefinition, MapLibrePolarOptions, MapLibreUtmOptions, MapLibreIdentityOptions,
+} from '../engines/maplibre/maplibre-projections';
+export {
+  setGlobeAtmosphere, setSkyFog, setRenderWorldCopies, addCrossMeridianLine,
+  addGlobeTerrainHeatmap, addGlobeExtrusion, splitAntimeridianLine,
+} from '../engines/maplibre/maplibre-globe-advanced';
+export type {
+  MapLibreGlobalDeps, MapLibreAtmosphereOptions, MapLibreSkyFogOptions,
+  MapLibreCrossMeridianOptions, MapLibreGlobeHeatmapOptions, MapLibreGlobeExtrusionOptions,
+} from '../engines/maplibre/maplibre-globe-advanced';
+export {
+  addCanvasSource, addVideoSource, addStretchableImage, addFallbackImageSymbols,
+  updateGeoJsonFeature, startLiveTrack,
+} from '../engines/maplibre/maplibre-dynamic-sources';
+export type {
+  MapLibreDynamicDeps, CanvasDrawFn, MapLibreCanvasSourceOptions, MapLibreVideoSourceOptions,
+  MapLibreStretchableImageOptions, MapLibreFallbackImageOptions, MapLibreLiveTrackOptions,
+} from '../engines/maplibre/maplibre-dynamic-sources';
+export {
+  findFirstSymbolLayerId, insertLayerBelowLabels, setRichTextLabels, setMapLanguage,
+  setLabelCase, addVariablePlacementLabels, setSymbolFilter, addGeneratedIcon,
+  startGpuIconAnimation,
+} from '../engines/maplibre/maplibre-labels-advanced';
+export type {
+  MapLibreLabelDeps, MapLibreRichTextSegment, MapLibreVariableLabelOptions,
+  MapLibreGeneratedIconOptions, MapLibreIconAnimationOptions,
+} from '../engines/maplibre/maplibre-labels-advanced';
+export {
+  addGradientLine, addRoundedExtrusion, setZoomBuildingColor, setSourceTileLod,
+  startCameraOrbit, setVanishingPointPadding, addFollowMouseSymbol,
+} from '../engines/maplibre/maplibre-expressions-advanced';
+export type {
+  MapLibreExpressionDeps, MapLibreGradientLineOptions, MapLibreRoundedExtrusionOptions,
+  MapLibreOrbitOptions, MapLibreFollowMouseOptions,
+} from '../engines/maplibre/maplibre-expressions-advanced';
+export {
+  setInteractionHandlers, restrictPanningArea, enableBoxSelection, startPerformanceMonitor,
+  addNavigationControls, enableHashRouting, isWebGlSupported, enableFirstPersonWalk,
+} from '../engines/maplibre/maplibre-interaction-advanced';
+export type {
+  MapLibreInteractionOptions, MapLibreBoxSelectionOptions, MapLibrePerformanceStats,
+  MapLibreNavigationControlsOptions, MapLibreFirstPersonOptions,
+} from '../engines/maplibre/maplibre-interaction-advanced';
+export {
+  addIndoorExtrusion, addHtmlClusters, addPopulationDensity,
+} from '../engines/maplibre/maplibre-indoor-cluster';
+export type {
+  MapLibreIndoorClusterDeps, MapLibreIndoorExtrusionOptions,
+  MapLibreHtmlClustersOptions, MapLibreDensityOptions,
+} from '../engines/maplibre/maplibre-indoor-cluster';
 
 export const MAPLIBRE_ENGINE_ID = 'maplibre' as const;
 

@@ -14,8 +14,72 @@ export interface MapLibreEngineOptions {
   attributionControl?: boolean;
   /** 是否启用 MapLibre 抗锯齿与高 DPI 渲染，默认 true */
   antialias?: boolean;
+  /**
+   * 本机 CJK 字形字体栈（MapLibre localIdeographFontFamily）。
+   * 传入 CSS 字体规则时，中日韩字符直接由本机字形渲染，不请求远程 glyphs PBF；
+   * 传 false 则改用样式提供的服务端 glyphs。默认使用跨平台中文字体栈。
+   */
+  localIdeographFontFamily?: string | false;
+  /** 离线中文标注 symbol 层默认 text-font 栈，默认跨平台中文字体顺序 */
+  localTextFont?: string[];
   /** 底图服务密钥（如天地图 tk）；留空时从全局配置读取 */
   basemapKey?: string;
+}
+
+/** 本地中文字形标注图层选项 */
+export interface MapLibreLocalLabelOptions {
+  /** 图层 id，缺省自动分配 */
+  id?: string;
+  /** 图层树显示名称 */
+  name?: string;
+  /** 标签属性字段，默认 name */
+  textField?: string;
+  /** 字号，默认 16 */
+  fontSize?: number;
+  /** 文字颜色，默认 #0f172a */
+  textColor?: string;
+  /** 描边颜色，默认 #ffffff */
+  haloColor?: string;
+  /** 描边宽度，默认 1.5 */
+  haloWidth?: number;
+  /** 覆盖本次标注的 text-font 栈 */
+  textFont?: string[];
+  /** 文字偏移 [x, y]，默认 [0, 0] */
+  textOffset?: [number, number];
+  minZoom?: number;
+  maxZoom?: number;
+  zIndex?: number;
+}
+
+/** COG（Cloud Optimized GeoTIFF）栅格源选项 */
+export interface MapLibreCogOptions {
+  /** 图层 id，缺省自动分配 */
+  id?: string;
+  /** 图层树显示名称 */
+  name?: string;
+  /** 是否使用 raster-dem + hillshade 渲染高程，默认 false（普通 RGB / 单波段栅格） */
+  dem?: boolean;
+  /** ColorBrewer / CARTOColors 色带名，单波段渲染 #color:Scheme,min,max,c */
+  colorScheme?: string;
+  /** 色带最小值 */
+  colorMin?: number;
+  /** 色带最大值 */
+  colorMax?: number;
+  /** 是否连续色带，默认 false（离散分级） */
+  colorContinuous?: boolean;
+  /** 是否反转色带 */
+  colorReverse?: boolean;
+  /** 高程夸张系数，dem 模式透传给 setTerrain */
+  exaggeration?: number;
+  /** 叠加 hillshade 图层，dem 模式默认 true */
+  hillshade?: boolean;
+  /** 瓦片尺寸，默认 256（与 cogProtocol 输出一致） */
+  tileSize?: number;
+  opacity?: number;
+  visible?: boolean;
+  minZoom?: number;
+  maxZoom?: number;
+  zIndex?: number;
 }
 
 /** MapLibre 视图状态（含原生 bearing / pitch） */

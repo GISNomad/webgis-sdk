@@ -1,6 +1,6 @@
 # WebGIS SDK API · MapLibre GPU 引擎
 
-入口 `webgis-sdk/maplibre`，宿主另装 `maplibre-gl@^5.0.0`。这份文档按「安装 → 配置 → 样式 → 分类 API → 原理与排障 → 能力矩阵」组织，给出参数、返回值、行为边界与可复制示例；想直接看效果可在示例中心切换到「MapLibre GPU」（10 个分类、43 个独立示例）。
+入口 `webgis-sdk/maplibre`，宿主另装 `maplibre-gl@^6.20.0`（高级地形、MLT、3D Tiles 与非墨卡托投影依赖 MapLibre 6 的 `color-relief`、`symbol-height-offset`、`addProjection` 等新 API）。这份文档按「安装 → 配置 → 样式 → 分类 API → 原理与排障 → 能力矩阵」组织，给出参数、返回值、行为边界与可复制示例；想直接看效果可在示例中心切换到「MapLibre GPU」（10 个分类、57 个独立示例）。
 
 ---
 
@@ -129,13 +129,15 @@ map.destroy();
 | `view.minZoom` / `maxZoom` | `number` | `0` / `22` | 缩放边界 |
 | `view.bearing` | `number` | `0` | 初始方位角（度，顺时针） |
 | `view.pitch` | `number` | `0` | 初始俯仰角（度，0–85） |
-| `view.projection` | `'mercator' \| 'globe'` | `'mercator'` | MapLibre 5 原生球体投影 |
+| `view.projection` | `'mercator' \| 'globe'` | `'mercator'` | MapLibre 原生球体投影 |
 | `autoFit` | `AutoFitInput` | `true` | 数据上图自动缩放到范围；传 `false` 关闭 |
 | `mapOptions` | `Record<string, unknown>` | `{}` | 透传给 `maplibregl.Map`，不可覆盖 `container` / `center` / `zoom` / `minZoom` / `maxZoom` |
 | `navigationControl` | `boolean` | `false` | 是否叠加 MapLibre 原生导航控件（页面壳已有工具条） |
 | `scaleControl` | `boolean` | `false` | 是否叠加原生比例尺控件 |
 | `attributionControl` | `boolean` | `true` | 是否显示官方署名 |
 | `antialias` | `boolean` | `true` | 抗锯齿与高 DPI 渲染 |
+| `localIdeographFontFamily` | `string \| false` | 跨平台中文字体栈 | 映射 MapLibre `localIdeographFontFamily`：CJK 字符由本机字形绘制，不请求远程 glyphs PBF；`false` 改用服务端 glyphs |
+| `localTextFont` | `string[]` | `DEFAULT_LOCAL_TEXT_FONT` | `addLocalTextLabels()` 默认 `text-font` 栈 |
 | `basemapKey` | `string` | 全局配置 | 天地图 `tk`，用于底图切换 |
 
 底层 `maplibregl.Map` 还固定设置 `maxPitch: 85`（MapLibre 默认 60°）以匹配能力矩阵声明，并启用 `preserveDrawingBuffer: true`；导出仍按 `render` 事件同步读取当前帧，保证跨版本稳定。
@@ -245,7 +247,7 @@ map.setStyleByRule('cities', (feature, zoom) => ({
 | `setCamera(opts)` | `MapLibreCameraOptions` | `void` | `center/zoom/bearing/pitch/duration/essential/curve/speed/screenSpeed` |
 | `rotateView(angle, opts?)` / `resetRotation(opts?)` | `number`, `{ duration?, onComplete? }` | `void` | 相对旋转与回正到 0° |
 | `setPitchValue(pitch, duration?)` | `0–85`, `number = 600` | `void` | 原生俯仰 |
-| `setProjectionType(type)` | `'mercator' \| 'globe'` | `void` | MapLibre 5 球体投影 |
+| `setProjectionType(type)` | `'mercator' \| 'globe'` | `void` | MapLibre 原生球体投影 |
 | `setSky(opts?)` / `setLight(opts?)` | 原生 Sky / Light 规范 | `void` | 大气与光照，版本不支持时静默忽略 |
 | `addBookmark(name)` / `gotoBookmark(name)` | `string` | 书签对象 / `boolean` | 记录 center/zoom/bearing/pitch，`gotoBookmark` 以 900ms 动画恢复 |
 
@@ -258,14 +260,15 @@ map.setProjectionType('globe');
 
 | 方法 | 参数 | 返回 | 说明 |
 |---|---|---|---|
-| `addTerrain(url, opts?)` | DEM 瓦片模板，`MapLibreTerrainServiceOptions` | `ServiceCapabilityInfo & { id, sourceId, remove }` | 注册 `raster-dem` + `setTerrain`；`encoding` 默认按 URL 含 `terrarium` 自动识别，可选 `hillshade`、`sky`、`exaggeration`、`maxzoom` |
+| `addTerrain(url, opts?)` | DEM 瓦片模板或 TileJSON 地址，`MapLibreTerrainServiceOptions` | `ServiceCapabilityInfo & { id, sourceId, remove }` | 注册 `raster-dem` + `setTerrain`；URL 含 `tilejson` 或 `.json` 时按 `url` 注册 TileJSON，否则按 `tiles: [url]` 注册；`encoding` 默认按 URL 含 `terrarium` 自动识别，可选 `hillshade`、`sky`、`exaggeration`、`maxzoom`；内部等待样式就绪，可在建图后立即调用 |
 | `setTerrainExtras(opts?)` | `{ url?, exaggeration?, sky?, hillshade?, encoding?, maxzoom? }` | 状态对象 | 传 `url` 直接加载地形；仅传 `exaggeration` 调整现有地形夸张系数 |
 | `addExtrusion(data, opts?)` | GeoJSON / WKT / 点数组，`MapLibreExtrusionOptions` | 图层记录 | 原生 `fill-extrusion`，支持 `heightField`、`baseHeightField`、`height`、`color`（可传表达式）、`verticalGradient`、`opacity`、`duration` |
 | `addMvt(url, style, opts?)` | URL、Style JSON/URL/模板、选项 | `Promise<ServiceLayerHandle>` | 原生 `vector` source + GPU 渲染；从 Style 推断 `source-layer`，可传 `layers` 白名单；相对瓦片模板 URL 自动归一化为绝对地址（MapLibre 5 在 Worker 中用 `new Request(url)` 拉取矢量瓦片，相对路径会构造失败），并保留 `{z}/{x}/{y}` 占位符 |
 | `addPmtiles(url, opts?)` | `.pmtiles` 地址 | `Promise<ServiceLayerHandle>` | `addProtocol('pmtiles')`，读取归档 `vector_layers` 元数据自动创建 fill/line/circle 图层；归档地址同样自动绝对化 |
 | `queryVectorFeatures(layerIds, bounds?)` | 原生或 SDK 图层 id 数组 | `Feature[]` | 底层 `queryRenderedFeatures` |
 | `highlightVectorFeature(layerId, keyField, value)` | 图层、属性字段、属性值 | 高亮句柄 | 生成 `['==', ['to-string', ['get', keyField]], value]` 原生过滤层，自动继承源图层的 `source-layer`（适用于 MVT / PMTiles） |
-| `addCustomWebGlLayer(layer)` | `maplibregl.CustomLayerInterface` | `void` | 与主图共享 WebGL 上下文 |
+| `addCustomWebGlLayer(layer, beforeId?)` | `CustomLayerInterface`、可选插入位置 | `void` | 与主图共享 WebGL 上下文；`beforeId` 可把自定义层插到指定层之下 |
+| `addLocalTextLabels(features, opts?)` | `GeoJsonFeatureCollection`，`MapLibreLocalLabelOptions` | `MapLibreLayerRecord` | 注册离线中文 symbol 标注层，纯中文零远程 glyphs 请求，支持图层树显隐/排序 |
 | `setPaintProperty` / `setFilter` | 图层 id、属性/表达式 | `boolean` | 直接下沉 Style Spec，无逐帧重绘 |
 
 ```ts
@@ -283,6 +286,160 @@ await map.addMvt('/mock-ogc/mvt/{z}/{x}/{y}.pbf', {
   sources: { mvt: { type: 'vector', tiles: ['/mock-ogc/mvt/{z}/{x}/{y}.pbf'], maxzoom: 2 } },
   layers: [{ id: 'mvt-fill', type: 'fill', 'source-layer': 'demo', paint: { 'fill-color': '#f59e0b' } }],
 }, { id: 'mvt-demo', sourceLayer: 'demo' });
+```
+
+#### 5.2.1 离线中文标注与原生 Custom Style Layer
+
+对齐 MapLibre 官方案例 `use-locally-generated-ideographs`、`style-labels-with-local-fonts`、`add-a-custom-style-layer` 与 `add-custom-layers-that-follow-the-terrain`：
+
+- 引擎默认注入 `localIdeographFontFamily`（`"Microsoft YaHei", "PingFang SC", "Noto Sans CJK SC", ...`），CJK 字符直接由本机字形渲染；`text-font` 使用 `DEFAULT_LOCAL_TEXT_FONT` 跨平台字体栈，离线中文标注不会请求远程 glyphs PBF。
+- 原生导出工厂：`createGlPolygonCustomLayer()`（WebGL2 着色器多边形，`u_matrix = args.defaultProjectionData.mainMatrix`）、`createTerrainDrapeCustomLayer()`（经纬网格贴地）、`createTerrainPointsCustomLayer()`（地形高程立点）。三者均实现 `onAdd` / `render` / `onRemove`，离页或移除图层时释放 GL buffer / program / texture。
+- 贴地语义：MapLibre 6 走 `renderToTerrainTile` 与 `prerender` + `renderTerrainHeightMap` 自动贴合地形瓦片；MapLibre 5 无该钩子，自动降级为 `map.queryTerrainElevation()` 的 CPU 高程采样，真实页面上同样可见贴地网格与高程立点。
+
+```ts
+import {
+  DEFAULT_LOCAL_IDEOGRAPH_FONT_FAMILY,
+  createGlPolygonCustomLayer, createTerrainDrapeCustomLayer, createTerrainPointsCustomLayer,
+} from 'webgis-sdk/maplibre';
+
+const page = createMapLibreMapPage('#map', config, {
+  localIdeographFontFamily: DEFAULT_LOCAL_IDEOGRAPH_FONT_FAMILY,
+});
+const map = page.map;
+map.addLocalTextLabels(citiesGeoJson, { id: 'cn-labels', fontSize: 22, haloWidth: 2 });
+map.addCustomWebGlLayer(createGlPolygonCustomLayer({
+  id: 'gl-triangle', color: [0.95, 0.25, 0.15, 0.45],
+}));
+map.addCustomWebGlLayer(createTerrainDrapeCustomLayer({ id: 'terrain-grid', bounds: [116.2, 39.6, 116.6, 40.0] }));
+map.addCustomWebGlLayer(createTerrainPointsCustomLayer({ id: 'terrain-points', bounds: [116.2, 39.6, 116.6, 40.0] }));
+```
+
+#### 5.2.2 高级地形：等高线、多向山体阴影、色彩浮雕与悬浮标注
+
+对齐官方案例 `add-contour-lines`、`add-a-multidirectional-hillshade-layer`、`add-a-color-relief-layer`、`elevate-symbols-above-the-terrain`：
+
+| 方法 | 参数 | 返回 | 说明 |
+|---|---|---|---|
+| `addContourLines(opts?)` | `MapLibreContourOptions` | `{ id, demSource, remove }` | `maplibre-contour` 的 `DemSource` + `setupMaplibre` 注册 `dem-shared://` 与 `dem-contour://` 协议，按视口动态生成等高线 MVT；`thresholds` 定义各缩放级次/主线间距（米），`label` 控制主线高程标注；默认 `zIndex: 5` |
+| `addMultidirectionalHillshade(opts?)` | `MapLibreMultidirectionalHillshadeOptions` | `MapLibreLayerRecord` | `hillshade-method: 'multidirectional'` 多光源彩色阴影，`highlightColors` / `shadowColors` / `illuminationDirection` / `illuminationAltitude` 支持四光源数组；默认 `zIndex: 1` |
+| `addColorRelief(opts?)` | `MapLibreColorReliefOptions` | `MapLibreLayerRecord` | MapLibre 6 `type: 'color-relief'` + `['interpolate', ['linear'], ['elevation'], ...]`；`ramp` 支持 `hypsometric` / `terrain` / `thermal` 内置色带或自定义 `[海拔米, 颜色]` 数组；默认 `zIndex: 0` |
+| `addElevatedSymbols(features, opts?)` | `GeoJsonFeatureCollection`、`MapLibreElevatedSymbolsOptions` | `MapLibreLayerRecord` | `symbol-height-offset: ['get', heightField]` 数据驱动抬升，让标注悬浮于地形之上；默认 `zIndex: 20` |
+
+> 叠加顺序由 `zIndex` 控制：色彩浮雕（0）→ 多向阴影（1）→ 等高线（5）→ 悬浮标注（20）。等高线默认使用 `https://demotiles.maplibre.org/terrain-tiles/{z}/{x}/{y}.png`（mapbox 编码，实际覆盖阿尔卑斯 N047E011 区域），换用其他 DEM 时传 `url` 与 `encoding: 'terrarium'`。
+
+```ts
+map.addTerrain('https://demotiles.maplibre.org/terrain-tiles/{z}/{x}/{y}.png', {
+  id: 'dem', encoding: 'mapbox', exaggeration: 1.8, hillshade: false,
+});
+map.addContourLines({ id: 'contours', label: true });
+map.addMultidirectionalHillshade({ id: 'multi-hill', exaggeration: 0.6 });
+map.addColorRelief({ id: 'relief', ramp: 'hypsometric', opacity: 0.72 });
+map.addElevatedSymbols(peaksGeoJson, { id: 'peaks', heightField: 'height', textField: 'label' });
+```
+
+#### 5.2.3 3D Tiles + Three.js 与射线拾取
+
+对齐官方案例 `add-3d-tiles-3d-objects-and-models-using-threejs`、`raycast-3d-tiles-using-threejs`。`add3dTilesWithThree()` 基于 `maplibre-gl-three` 的 `ThreeDManager` 与 `3d-tiles-renderer` 挂载自定义 Three.js 图层，返回可直接做射线求交的句柄：
+
+- `manager.init()` → `createLayer({ id })` → `map.addLayer(layer)` → `layer.load3dTiles({ tilesetUrl, offset })`；`verticalDatum` 默认关闭以避免外部 EGM96 GeoTIFF 依赖。
+- `markers` 在 ECEF 空间放置 Three.js 球体，`gltfUrl` 可给最后一个标记挂 glTF 模型。
+- `raycast({ clientX, clientY })`：相机射线经 `getAnchorLocalToEcefMatrix()` 转 ECEF，再由 `getAnchorEcefToLocalMatrix()` 转回 LocalSpace 与 `tilesAsset.getObject3D()` 求交，命中点通过 `ecefToLngLatAlt()` 还原 `{ point: [lng, lat], height }` 与 ECEF 坐标、射线长度。
+- `showRayArrow(hit)` 在场景中绘制命中射线箭头；`destroy()` 移除自定义层并销毁 ThreeDManager。
+- 数据集通常需要 `projection: 'globe'` 与匹配地形（如 Mapterhorn），并用 `offset: { east, up, south }` 校正垂直基准；公开 AGI HQ b3dm 从 S3 下载可能需十几秒，射线拾取应在资源加载完成后调用。
+
+```ts
+map.setMapProjection('globe');
+map.addTerrain('https://tiles.mapterhorn.com/tilejson.json', { encoding: 'terrarium', hillshade: false });
+const handle = await map.add3dTilesWithThree({
+  id: 'hq-3d',
+  tilesetUrl: 'https://pelican-public.s3.amazonaws.com/3dtiles/agi-hq/tileset.json',
+  offset: { east: 0, up: -234, south: 0 },
+  markers: [{ lngLat: [-75.598, 40.040], height: 130, color: 0xff00ff, radius: 10 }],
+});
+const hit = handle.raycast({ clientX: 640, clientY: 400 });
+if (hit) handle.showRayArrow(hit);
+```
+
+### 5.2.4 球体与全球进阶
+
+| 方法 | 参数 | 返回 / 行为 |
+|---|---|---|
+| `setGlobeAtmosphere(opts?)` | `{ stops?, anchor?, position?, globe? }` | 切 `globe` 并设 `sky.atmosphere-blend` 缩放插值与 `light`；返回 `remove()` |
+| `setSkyFog(opts?)` | `{ skyColor, horizonColor, fogColor, skyHorizonBlend, horizonFogBlend, fogGroundBlend, atmosphereBlend, enabled }` | `setSky` 全参数天空雾效；未传 `atmosphereBlend` 时保留既有大气混合 |
+| `setRenderWorldCopies(enabled)` | `boolean` | `setRenderWorldCopies` + `jumpTo(center)` 无动画重绘，开关世界副本；**仅 `mercator` 投影有视觉差异**，`globe` 下 MapLibre 不绘制平铺副本，需先 `map.setProjection({ type: 'mercator' })` 并定位 180° 经线附近 |
+| `addCrossMeridianLine(coords, opts?)` | `LngLat[]`, `{ id?, color?, width?, label?, zIndex? }` | 相邻经度差 >180° 自动 ±360° 折返，注册折线与沿线标注（`splitAntimeridianLine` 可单独调用） |
+| `addGlobeTerrainHeatmap(opts?)` | `{ id?, features?, demUrl?, weightField?, maxzoom?, exaggeration? }` | Globe + Mapterhorn DEM + hillshade + 热力/圆点分层；返回 `remove()` |
+| `addGlobeExtrusion(opts?)` | `{ id?, source?, sourceLayer?, color?, heightField?, baseField?, opacity? }` | 自动探测 building source-layer 并插到首个 symbol 下方 |
+
+### 5.2.5 动态源与实时数据
+
+| 方法 | 参数 | 返回 / 行为 |
+|---|---|---|
+| `addCanvasSource(opts)` | `{ id?, coordinates, draw(ctx, frame, w, h), width?, height?, animate?, fps?, opacity? }` | 创建隐藏 canvas 逐帧绘制并注册 `canvas` 源；返回 `{ id, canvas, remove() }` |
+| `addVideoSource(opts)` | `{ id?, urls, coordinates, muted?, loop?, autoplay? }` | 注册 `video` 纹理源；返回 `{ id, video, remove() }` |
+| `addStretchableImage(opts)` | `{ id?, url, stretchX?, stretchY?, content?, pixelRatio?, features, textField? }` | `loadImage` + `addImage` 九宫格拉伸 + `icon-text-fit: 'both'` |
+| `addFallbackImageSymbols(opts)` | `{ id?, features, iconField?, suffix?, fallbackIcon?, textField? }` | `coalesce(['image', concat(icon, suffix)], ['image', fallback])` 降级图标 |
+| `updateGeoJsonFeature(sourceId, feature)` | 源 ID 与 Point/FeatureCollection | 直接 `GeoJSONSource.setData`，不重建图层 |
+| `startLiveTrack(opts)` | `{ id?, sourceId?, features, intervalMs?, follow?, flySpeed?, showLayer?, layerColor?, layerRadius? }` | 默认自动注册实时圆点渲染层（纳入图层树），定时 `setData` 推送并可选跟随；返回 `{ stop(), update(), remove() }`，已有渲染层时传 `showLayer: false` |
+
+### 5.2.6 标注与图标进阶
+
+| 方法 | 参数 | 返回 / 行为 |
+|---|---|---|
+| `findFirstSymbolLayerId()` | — | 返回样式中首个 `symbol` 图层 ID，用于 `beforeId` |
+| `insertLayerBelowLabels(def, sourceSpec, layerSpec, beforeId?)` | 图层定义 + source/layer 规范 | 在标注层下方插入图层并纳入图层树托管 |
+| `setRichTextLabels(layerId, segments)` | `Array<{ field, scale?, color?, font?, newline? }>` | 构造 `format` 表达式分段设置字号/字体/颜色；空白样式缺 `glyphs` 时自动补 `DEFAULT_GLYPHS_URL`（CJK 仍走本机字形） |
+| `setMapLanguage(language, layerIds?, fieldTemplate?)` | 语言码（如 `'zh'`）、可选图层 ID 与字段模板如 `'label_{lang}'` | 递归替换 `text-field` 中的 `name` 为 `coalesce(['get', 'name:<lang>'], ['get', 'name_<lang>'], ['get', 'name'])`，保留 `format` 富文本分段；返回受影响图层 ID |
+| `setLabelCase(layerId, mode)` | `'none' \| 'uppercase' \| 'lowercase'` | `text-transform` |
+| `addVariablePlacementLabels(opts)` | `{ features, textField?, iconField?, anchors?, sortKeyField? }` | `text-variable-anchor-offset` + `symbol-sort-key` |
+| `setSymbolFilter(layerId, opts)` | `{ keyword?, field?, ids?, idField? }` | 按文本关键字或 ID 列表设置图层过滤；`{}` 时调用 `setFilter(layerId, null)` **真正清除过滤** |
+| `addGeneratedIcon(opts)` | `{ features, draw?(ctx, size), size?, pixelRatio?, textField? }` | Canvas 生成图标注册到 sprite，配合 `coalesce` 降级 |
+| `startGpuIconAnimation(opts)` | `{ layerId, degreesPerSecond?, frames?, fps? }` | `icon-rotate` 逐帧旋转或 `icon-image` 序列切换，返回 `stop()` |
+
+### 5.2.7 表达式与相机动效进阶
+
+| 方法 | 参数 | 返回 / 行为 |
+|---|---|---|
+| `addGradientLine(opts)` | `{ features, stops?, width?, dasharray?, opacity? }` | GeoJSON 源开启 `lineMetrics` 并用 `['line-progress']` 插值；`dasharray` 可叠加渐变虚线 |
+| `addRoundedExtrusion(opts?)` | `{ source?, sourceLayer?, cornerRadius?, heightField?, baseField?, color?, opacity? }` | `fill-extrusion-rounded-corner-distance`，返回 `setCornerRadius` / `setHeightMultiplier` / `setOpacity` / `remove` |
+| `setZoomBuildingColor(layerId, opts?)` | `{ startZoom?, endZoom?, startColor?, endColor?, fadeIn? }` | `interpolate(['exponential', 0.5], ['zoom'])` 平滑着色与淡入 |
+| `setSourceTileLod(maxZoomLevelsOnScreen, tileCountMaxMinRatio, sourceId?)` | 数值 | 高俯仰角瓦片 LOD 控制 |
+| `startCameraOrbit(opts?)` | `{ degreesPerSecond?, pitch?, bearing? }` | RAF 驱动 `rotateTo` 绕点环绕，返回 `stop()` |
+| `setVanishingPointPadding(padding, duration?)` | `{ top?, bottom?, left?, right? }` | `easeTo({ padding })` 偏移灭点，适配浮动侧栏 |
+| `addFollowMouseSymbol(opts?)` | `{ id?, radius?, color?, wrap? }` | `mousemove` 更新点源，返回 `remove()` |
+
+### 5.2.8 交互与导航进阶
+
+| 方法 | 参数 | 返回 / 行为 |
+|---|---|---|
+| `setInteractionHandlers(opts)` | 7 个 handler 布尔开关 + `cooperativeGestures` | 运行时 `enable()` / `disable()` |
+| `restrictPanningArea(bounds)` | `Bounds` | `setMaxBounds` 限制平移范围 |
+| `enableBoxSelection(opts?)` | `{ layerIds?, onSelect(ids, features) }` | Shift 拖框选，恢复相机避免默认缩放，返回 `stop()` |
+| `startPerformanceMonitor(onUpdate?)` | 回调接收 `{ loadMs, idleMs, fps, frames }` | 监听 `load` / `idle` / `render`，返回 `getStats()` / `stop()` |
+| `addNavigationControls(opts?)` | `{ navigation?, scale?, fullscreen?, globe?, terrain?, visualizePitch? }` | 批量挂载官方控件，返回 `remove()` |
+| `enableHashRouting()` | — | `#zoom/lng/lat/bearing/pitch` 与相机双向同步，返回 `stop()` |
+| `isWebGlSupported()` | — | 检测 WebGL2 / WebGL 可用性 |
+| `enableFirstPersonWalk(opts)` | `{ origin, eyeHeight?, walkSpeed?, turnSpeed?, lookAhead?, zoom?, target? }` | `MercatorCoordinate` + `calculateCameraOptionsFromTo` 眼高漫游（WASD），返回 `stop()` / `getPose()` |
+
+### 5.2.9 室内 3D 与 HTML 聚类
+
+| 方法 | 参数 | 返回 / 行为 |
+|---|---|---|
+| `addIndoorExtrusion(opts)` | `{ data, floor?, floorField?, colorField?, heightField?, baseField?, opacity? }` | 室内楼层平面 `fill-extrusion`，支持 `setFloor(floor?)` 与 `remove()`；`floor` 必须匹配数据 `level` 值域（官方案例 `indoor-3d-map.geojson` 仅 `level: 1`） |
+| `addHtmlClusters(opts)` | `{ data, clusterRadius?, bins?, valueField?, onClusterClick? }` | `clusterProperties` 分级统计 + 缓存 HTML SVG 环形图 Marker；Marker 显隐/透明度与图层树记录同步，返回 `remove()` |
+| `addPopulationDensity(opts)` | `{ features, valueField?, radius? }` | 加权热力 + 高值圆点分层；默认权重/半径/低缩放圆点针对国家级视角优化，`radius` 支持 zoom 插值表达式，返回 `remove()` |
+
+> 图层树透明度通过 `MapLibreLayerManager.onLayerChange()` 与原始 paint 值/表达式相乘，不会覆盖 `heatmap-opacity`、`fill-extrusion-opacity` 等原生插值表达式；DOM Marker 叠加层通过订阅同一事件同步显隐与透明度。
+> COG 色带示例 `kriging.tif` 的实际范围为 `0.500°E–0.505°E / 41.652°N–41.661°N`（约 0.6km × 1.2km），需定位到 `[0.5026, 41.6565]`、zoom 15.5 附近才能看到 `BrewerSpectral9` 色带。
+
+```ts
+map.setGlobeAtmosphere();
+map.setSkyFog({ skyColor: '#0b3d91', horizonColor: '#93c5fd' });
+map.addCrossMeridianLine([[-72.42, -16.59], [140.27, 35.68]], { label: 'Crosses 180th meridian' });
+map.addCanvasSource({
+  coordinates: [[91.44, 21.50], [100.35, 21.50], [100.35, 13.97], [91.44, 13.97]],
+  draw: (ctx, frame, w, h) => { /* 逐帧绘制 */ },
+});
 ```
 
 ### 5.3 图层管理与样式控制
@@ -351,6 +508,7 @@ map.sortLayers(['base', 'roads', 'cities']); // 由底到顶顺序
 | `addWmtsFromCapabilities(url, layer, opts?)` | 地址、图层、`{ capabilities?, capabilitiesUrl?, matrixSet?, wmtsStyle?, format? }` | `Promise<MapLibreLayerRecord>` | **传入已解析的 `capabilities` 可避免重复请求**（EOX 等限流服务强烈建议） |
 | `addArcgisRest(url, opts?)` | MapServer/TileServer 地址 | `MapLibreLayerRecord` | 自动补全 `/tile/{z}/{y}/{x}` |
 | `addTileJson(url, opts?)` | TileJSON 地址 | `Promise<MapLibreLayerRecord>` | 解析 `tiles[0]`、`minzoom`、`maxzoom`、`bounds` |
+| `addCog(url, opts?)` | COG `.tif` 地址，`MapLibreCogOptions` | `MapLibreLayerRecord` | `cog://` 协议 + HTTP Range 按需读取内嵌瓦片，支持 RGB、单波段色带与 `#dem` 高程 |
 | `addOgcApiTiles(url, opts?)` / `addOgcApiMaps(url, opts?)` | OGC API 地址 | `Promise<MapLibreLayerRecord>` | 从 landing page / tileset 元数据解析模板 |
 | `addWfs(url, typeName, opts?)` | WFS 地址、类型名 | `Promise<MapLibreLayerRecord>` | 请求 GeoJSON 并注册矢量图层 |
 | `fetchWfsGeoJson(url, typeName, opts?)` | 同上 | `Promise<GeoJsonFeatureCollection>` | 返回原始要素集合；自动处理 1.1.0 EPSG:4326 轴序 |
@@ -397,6 +555,68 @@ await map.addWmtsFromCapabilities(
 ```
 
 > 注意：EOX 为公开限流服务，并发瓦片请求可能需数秒陆续返回；示例中心提供「3857 影像对齐校验」按钮，用 ArcGIS 3857 影像在同等矩阵集下即时验证对齐。
+
+### 6.4 COG 云优化 GeoTIFF 栅格源
+
+对齐官方案例 `add-a-cog-raster-source`，通过 `@geomatico/maplibre-cog-protocol` 注册 `maplibregl.addProtocol('cog', cogProtocol)`；`toCogProtocolUrl()` 负责把地址绝对化并追加协议片段：
+
+| 模式 | 选项 | 协议 URL | 渲染层 |
+|---|---|---|---|
+| RGB / 灰度影像 | 默认 | `cog://https://.../image.tif` | `raster` |
+| 单波段色带 | `colorScheme`、`colorMin`、`colorMax`、`colorContinuous`、`colorReverse` | `cog://...#color:BrewerSpectral9,1.7,1.8,c-` | `raster` |
+| DEM 高程 | `dem: true`、`exaggeration`、`hillshade` | `cog://...#dem` | `raster-dem` + `hillshade` + `setTerrain` |
+
+COG 必须为 EPSG:3857（Web Mercator）且服务器支持 HTTP Range 与 CORS；浏览器仅按视口请求需要的字节范围，无需瓦片预处理或瓦片服务器。
+
+```ts
+map.addCog('https://maplibre.org/maplibre-gl-js/docs/assets/cog.tif', { id: 'cog-rgb', name: 'RGB COG' });
+map.addCog('https://labs.geomatico.es/maplibre-cog-protocol/data/kriging.tif', {
+  id: 'cog-ramp', colorScheme: 'BrewerSpectral9', colorMin: 1.7, colorMax: 1.8, colorContinuous: true,
+});
+map.addCog('https://cdn.geomatico.es/pirineo_dem_cog_256.tif', { id: 'cog-dem', dem: true, exaggeration: 1.5 });
+```
+
+### 6.5 MLT 矢量瓦片与 addProtocol 属性变换
+
+对齐官方案例 `display-a-map-with-mlt` 与 `use-addprotocol-to-transform-feature-properties`：
+
+| 方法 | 参数 | 返回 | 说明 |
+|---|---|---|---|
+| `addMltStyle(opts?)` | `MapLibreMltStyleOptions`（`styleUrl`、`sourceKey`、`glyphs`） | `Promise<MapLibreLayerRecord>` | 拉取 MLT Style JSON，提取 `vector` 源与同源代码图层，前缀化 id 后注册到当前样式，保留页面壳与离线网格；默认样式 `https://demotiles.maplibre.org/tiles-mlt/plain.json`（`encoding: 'mlt'`） |
+| `registerAttributeTransformProtocol(opts?)` | `MapLibreAttributeTransformOptions`（`protocol`、`fields`、`transform`） | `{ protocol, uninstall() }` | `addProtocol` 在瓦片请求阶段解码 MVT（`pbf` + `@mapbox/vector-tile`），调用 `transform(layerId, properties)` 改写要素属性后用 `vt-pbf` 重编码为 PBF；默认将 `NAME` / `ABBREV` 字符串反转 |
+| `enableAttributeTransformForPrefix(protocol, urlPrefix)` | 协议名、原始瓦片 URL 前缀 | `void` | 通过 `map.setTransformRequest` 将匹配 `resourceType === 'Tile'` 的请求改写为 `protocol://<原URL>` |
+
+```ts
+await map.addMltStyle({ id: 'mlt-world', name: 'MLT 世界矢量' });
+const transform = map.registerAttributeTransformProtocol({ protocol: 'wgs-transform', fields: ['name'] });
+map.enableAttributeTransformForPrefix('wgs-transform', new URL('/mock-ogc/mvt/', location.href).toString());
+await map.addMvt('/mock-ogc/mvt/{z}/{x}/{y}.pbf', mvtStyle, { id: 'mvt-transform', sourceLayer: 'demo' });
+// transform.uninstall() 卸载协议（内部调用 maplibregl.removeProtocol）
+```
+
+> 属性变换协议只适用于 MVT（PBF）瓦片；MLT 编码瓦片由 MapLibre 6 原生解析，不能直接用 `@mapbox/vector-tile` 解码。
+
+### 6.6 非墨卡托投影：极方位 / UTM / Identity / 自定义 CRS
+
+对齐官方案例 `display-a-map-in-a-polar-stereographic-projection`、`display-a-map-in-utm-zone-32n`、`display-an-image-in-the-identity-projection`。通过 `proj4` 提供 `forward` / `inverse`，`maplibregl.addProjection()` 注册平面 CRS 与 `tileMatrixSet`（0 级瓦片左上角 `origin` 与宽度 `extentAtZoom0`）：
+
+| 方法 | 参数 | 说明 |
+|---|---|---|
+| `registerCrsProjection(def)` | `MapLibreCrsDefinition` | 注册幂等，CRS 名称必须含冒号（如 `EPSG:3413`、`custom:floor-plan`）；可选 `definition` 传给 worker 以正确裁切 GeoJSON |
+| `unregisterCrsProjection(name)` | CRS 名称 | `removeProjection`，使用中的地图保持原投影直到切换 |
+| `setMapProjection(name)` | `mercator` / `globe` / `identity` / 已注册 CRS | 切换投影；切离墨卡托自动移除内置离线经纬网，切回归墨卡托自动恢复 |
+| `addPolarStereographic(opts?)` | `MapLibrePolarOptions` | 注册 `EPSG:3413`（`origin: [-4194304, 4194304]`、`extentAtZoom0: 8388608`）+ NASA GIBS `{bbox}` WMS 影像与海岸线 |
+| `addUtmZone32N(opts?)` | `MapLibreUtmOptions` | 注册 `EPSG:25832`（`origin: [-2000000, 9045984]`、`extentAtZoom0: 5545984`）+ Kartverket `utm32n/{z}/{y}/{x}.png` 原生 WMTS 瓦片 |
+| `addIdentityImage(opts?)` | `MapLibreIdentityOptions` | 内置 `identity` 平面投影，按四角坐标放置图片（缺省生成带网格与角标的 512×512 示例画布），无纬度拉伸 |
+
+```ts
+map.addPolarStereographic({ id: 'polar-3413' });              // EPSG:3413 北极
+map.addUtmZone32N({ id: 'utm-25832' });                       // EPSG:25832 UTM 32N
+map.addIdentityImage({ id: 'identity-img', coordinates: [[-60, 30], [60, 30], [60, -30], [-60, -30]] });
+map.setMapProjection('mercator');                             // 切回并恢复离线经纬网
+```
+
+> 自定义投影下所有瓦片源均按 `tileMatrixSet` 原样使用（不重投影瓦片内容），因此底图瓦片必须与目标 CRS 的矩阵集一致；Marker / Popup 仍接收经纬度并由 `projection.forward/inverse` 自动换算。
 
 ---
 
@@ -607,14 +827,13 @@ map.clearEchartsLayers();
 
 ### 15.2 `MAPLIBRE_CAPABILITY_MATRIX`
 
-共 38 项，通过 `map.getCapabilities()` / `map.getCapabilityEntry(key)` 运行时查询。仅两项为引擎模型限制：
+共 53 项，通过 `map.getCapabilities()` / `map.getCapabilityEntry(key)` 运行时查询。仅一项为引擎模型限制：
 
 | 能力键 | 状态 | 说明 |
 |---|---|---|
-| `layer:3d-tiles` | `false` | `add3dTiles()` 返回 `{ supported: false, requiredEngine: 'cesium' }` |
 | `layer:i3s` | `false` | `addI3s()` 返回 `{ supported: false, requiredEngine: 'cesium' }` |
 
-MapLibre 原生亮点能力：`layer:mvt`、`layer:terrain`、`layer:3d-extrusion`、`layer:vector-tile-pick`、`style:expressions`、`layer:custom-webgl`、`view:globe`、`view:rotate`、`view:pitch`、`compare:swipe`（双实例真裁剪）、`export:image`（原生高 DPI）、`overlay:three-deck`、`overlay:echarts`。
+MapLibre 原生亮点能力：`layer:mvt`、`layer:terrain`、`terrain:contours`、`terrain:multidirectional-hillshade`、`terrain:color-relief`、`terrain:elevated-symbols`、`layer:3d-extrusion`、`layer:3d-tiles`（maplibre-gl-three + Raycast；通用 `add3dTiles()` 服务契约仍返回不支持提示）、`layer:vector-tile-pick`、`style:expressions`、`layer:custom-webgl`（含贴地自定义层）、`layer:cog`（COG Range 栅格源）、`style:local-labels`（本机 CJK 字形）、`layer:mlt`、`protocol:attribute-transform`、`projection:non-mercator`、`view:globe-advanced`、`source:dynamic-canvas`、`style:labels-advanced`、`style:expressions-advanced`、`interaction:advanced`、`layer:indoor-3d`、`layer:html-clusters`、`view:globe`、`view:rotate`、`view:pitch`、`compare:swipe`（双实例真裁剪）、`export:image`（原生高 DPI）、`overlay:three-deck`、`overlay:echarts`。
 
 ---
 
@@ -627,6 +846,9 @@ MapLibre 原生亮点能力：`layer:mvt`、`layer:terrain`、`layer:3d-extrusio
 | EOX WMTS | `https://tiles.maps.eox.at/wmts/1.0.0/WMTSCapabilities.xml` | `s2cloudless-2024_3857` + `GoogleMapsCompatible`（限流） |
 | terrestris WMS | `https://ows.terrestris.de/osm/service` | `TOPO-WMS` |
 | MapLibre DEM | `https://demotiles.maplibre.org/terrain-tiles/{z}/{x}/{y}.png` | 三维地形 |
+| COG RGB 样例 | `https://maplibre.org/maplibre-gl-js/docs/assets/cog.tif` | `addCog` 影像 |
+| COG 单波段样例 | `https://labs.geomatico.es/maplibre-cog-protocol/data/kriging.tif` | `addCog` 色带 |
+| COG DEM 样例 | `https://cdn.geomatico.es/pirineo_dem_cog_256.tif` | `addCog({ dem: true })` 高程 |
 | ArcGIS World Imagery | `https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer` | 3857 影像对齐校验 |
 | 本地 mock OGC | `/mock-ogc/wmts`、`/mock-ogc/wfs`、`/mock-ogc/tiles/{z}/{x}/{y}.png`、`/mock-ogc/tiles.pmtiles` | 示例中心离线服务 |
 
@@ -646,5 +868,5 @@ MapLibre 原生亮点能力：`layer:mvt`、`layer:terrain`、`layer:3d-extrusio
 
 ## 18. 示例入口与测试覆盖
 
-- 示例中心切换「MapLibre GPU」可浏览 10 个分类的 43 个独立示例；示例源码支持在线编辑重跑。
-- E2E 回归位于 `e2e/maplibre-engine.spec.ts`，覆盖页面壳、绘制保留、过滤/锁定/排序、卷帘与辅助视图、高 DPI PNG/PDF、时间轴逐帧、WMS/TMS/WMTS、ECharts、Three.js / deck.gl 跟随等能力。
+- 示例中心切换「MapLibre GPU」可浏览 10 个分类的 57 个独立示例；示例源码支持在线编辑重跑。
+- E2E 回归位于 `e2e/maplibre-engine.spec.ts`，覆盖页面壳、绘制保留、过滤/锁定/排序、卷帘与辅助视图、高 DPI PNG/PDF、时间轴逐帧、WMS/TMS/WMTS、COG、离线中文标注、原生 Custom Style Layer / 贴地自定义层、高级地形（等高线/多向阴影/色彩浮雕/悬浮标注）、3D Tiles + Three.js 射线拾取、MLT + addProtocol 属性变换、非墨卡托投影切换、球体与全球进阶、动态源与实时数据、标注与图标进阶、表达式与相机动效进阶、交互与导航进阶、室内 3D 与 HTML 聚类、ECharts、Three.js / deck.gl 跟随等能力。

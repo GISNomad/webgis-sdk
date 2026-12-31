@@ -1,6 +1,6 @@
 /** MapLibre 引擎的 ECharts 地理坐标系联动适配（原生 map.project 投影） */
 
-import type maplibregl from 'maplibre-gl';
+import type * as maplibregl from 'maplibre-gl';
 import type { LngLat } from '../../types/common';
 import type { EchartsGeoConverter, EchartsGeoOverlay, EchartsLayerOptions, EchartsLike } from '../../types/echarts';
 import { createEchartsGeoOverlay, resolveEcharts } from '../../shared/echarts-bridge';

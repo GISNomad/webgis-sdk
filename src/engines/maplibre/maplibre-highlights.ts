@@ -7,7 +7,7 @@
  * - CustomLayerInterface 自定义 WebGL 图层（与 Three.js / deck.gl 共享上下文）
  */
 
-import maplibregl from 'maplibre-gl';
+import * as maplibregl from 'maplibre-gl';
 import type { Bounds, GeoJsonFeatureCollection, LngLat } from '../../types';
 import type { MapLibreCameraOptions, MapLibreExtrusionOptions } from '../../types/maplibre';
 import { buildGeoJsonSpec, styleToPaint } from './maplibre-layers';
@@ -149,7 +149,7 @@ export function setPaintProperty(deps: MapLibreHighlightDeps, layerId: string, p
   whenStyleReady(deps.map, () => {
     for (const lid of targets) {
       if (!deps.map.getLayer(lid)) continue;
-      try { deps.map.setPaintProperty(lid, property, value as never); ok = true; } catch { /* 属性不适用于该图层类型 */ }
+      try { deps.map.setPaintProperty(lid, property as never, value as never); ok = true; } catch { /* 属性不适用于该图层类型 */ }
     }
   });
   return ok;
@@ -216,10 +216,15 @@ export function highlightVectorFeature(
 }
 
 /** 注册自定义 WebGL 图层（MapLibre CustomLayerInterface，与 Three.js / deck.gl 共享 GL 上下文） */
-export function addCustomWebGlLayer(deps: MapLibreHighlightDeps, layer: maplibregl.CustomLayerInterface): void {
+export function addCustomWebGlLayer(
+  deps: MapLibreHighlightDeps,
+  layer: maplibregl.CustomLayerInterface,
+  beforeId?: string,
+): void {
   whenStyleReady(deps.map, () => {
     if (deps.map.getLayer(layer.id)) deps.map.removeLayer(layer.id);
-    deps.map.addLayer(layer);
+    const before = beforeId && deps.map.getLayer(beforeId) ? beforeId : undefined;
+    deps.map.addLayer(layer, before);
   });
 }
 

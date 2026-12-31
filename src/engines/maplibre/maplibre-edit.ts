@@ -3,7 +3,7 @@
  * 使用 map.project / map.unproject 与临时 GeoJSON 编辑层，天然兼容 bearing / pitch 视图。
  */
 
-import type maplibregl from 'maplibre-gl';
+import type * as maplibregl from 'maplibre-gl';
 import type {
   EditFeatureHandle, EditFeatureOptions, GeoJsonFeature, GeoJsonGeometry,
   LngLat, SnapHandle, SnapOptions,

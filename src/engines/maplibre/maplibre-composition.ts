@@ -3,7 +3,7 @@
  * 辅助视图均为独立 maplibregl.Map 实例，克隆离线经纬网与可见矢量，互不影响主图 WebGL 状态。
  */
 
-import maplibregl from 'maplibre-gl';
+import * as maplibregl from 'maplibre-gl';
 import type { Bounds, GeoJsonFeatureCollection, LngLat } from '../../types';
 import type {
   DifferenceHighlightHandle, DifferenceHighlightOptions, InsetMapHandle, InsetMapOptions,

@@ -2,7 +2,7 @@
  * MapLibre 视图与定位扩展：视图历史、视图锁定、沿路径漫游、定位点、持续跟踪与地理编码。
  */
 
-import type maplibregl from 'maplibre-gl';
+import type * as maplibregl from 'maplibre-gl';
 import { SdkError, type EventHandler, type LngLat } from '../../types';
 import type {
   AnimateAlongHandle, AnimateAlongOptions, CurrentPositionOptions, FollowLocationOptions,

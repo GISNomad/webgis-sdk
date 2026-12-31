@@ -3,7 +3,7 @@
  * 提供 OverlayHost 视图契约；deck.gl MapView 与 MapLibre 相机（zoom/pitch/bearing）原生同尺度。
  */
 
-import type maplibregl from 'maplibre-gl';
+import type * as maplibregl from 'maplibre-gl';
 import { lonLatToMercator } from '../../shared/web-mercator';
 import { createOverlayExtensionFacade } from '../../shared/overlay-extension-facade';
 import type { OverlayHost } from '../../shared/overlay-host';
@@ -35,14 +35,14 @@ export function createMapLibreOverlayHost(
     if (type === 'postrender') {
       if (typeof listener === 'function') listeners.add(listener as () => void);
     } else {
-      map.on(type, listener as never);
+      map.on(type as never, listener as never);
     }
   };
   const off = (type: string, listener: (evt?: unknown) => void): void => {
     if (type === 'postrender') {
       if (typeof listener === 'function') listeners.delete(listener as () => void);
     } else {
-      map.off(type, listener as never);
+      map.off(type as never, listener as never);
     }
   };
   const offMove = onMapEvents(map, 'move rotate pitch', onMove);

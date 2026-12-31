@@ -4,8 +4,9 @@
  * 支持要素拾取、独立样式层与 Style Spec 表达式；地形走原生 raster-dem + setTerrain + hillshade + sky。
  */
 
-import maplibregl from 'maplibre-gl';
+import * as maplibregl from 'maplibre-gl';
 import { PMTiles, Protocol } from 'pmtiles';
+import { cogProtocol } from '@geomatico/maplibre-cog-protocol';
 import { SdkError } from '../../types/common';
 import type {
   Bounds, CswResult, EventHandler, GeoJsonFeatureCollection, ServiceLayerHandle,
@@ -16,13 +17,14 @@ import type {
   ServiceBatchOptions, ServiceBatchResult, ServiceFetchOptions, ServiceCapabilityInfo,
   TerrainOptions, TileJsonOptions, TmsOptions, WcsOptions, WpsHandle,
 } from '../../types/service-ext';
+import type { MapLibreCogOptions } from '../../types/maplibre';
 import type { WfsOptions } from '../../types/services';
 import type { AutoFitInput } from '../../types';
 import {
   ensureKvp, executeWps, fetchCsw, fetchJson, fetchOgcApiMapsId,
   fetchOgcApiTilesTemplate, fetchWmtsCapabilities, wmtsTileTemplate,
 } from '../../shared/ogc-services';
-import { EventBus, nextId, normalizeFeatureCollection } from './maplibre-utils';
+import { EventBus, nextId, normalizeFeatureCollection, whenStyleReady } from './maplibre-utils';
 import type { MapLibreLayerManager, MapLibreLayerRecord } from './maplibre-layers';
 import { buildGeoJsonSpec } from './maplibre-layers';
 
@@ -97,10 +99,15 @@ async function renderOfflineGridTile(z: number, x: number, y: number): Promise<A
   return data;
 }
 
-/** 注册 PMTiles、WMS 1.3.0 轴序与离线经纬网自定义协议（MapLibre 原生 addProtocol 能力） */
+/** 注册 COG / PMTiles、WMS 1.3.0 轴序与离线经纬网自定义协议（MapLibre 原生 addProtocol 能力） */
 export function ensureMapLibreProtocols(): void {
   if (protocolsReady) return;
   protocolsReady = true;
+  try {
+    maplibregl.addProtocol('cog', cogProtocol);
+  } catch (err) {
+    console.warn('[MapLibre] COG 协议注册失败', err);
+  }
   try {
     const protocol = new Protocol();
     maplibregl.addProtocol('pmtiles', protocol.tile.bind(protocol));
@@ -485,6 +492,73 @@ export interface MapLibreTerrainServiceOptions extends TerrainOptions {
   zIndex?: number;
 }
 
+/**
+ * 将 COG 地址归一化为 MapLibre `cog://` 协议 URL。
+ * 支持 #dem（高程）与 #color:Scheme,min,max,modifiers（单波段色带）片段，
+ * 与 @geomatico/maplibre-cog-protocol 的 URL 约定一致。
+ */
+export function toCogProtocolUrl(url: string, opts: MapLibreCogOptions = {}): string {
+  let raw = url.trim();
+  if (raw.startsWith('cog://')) raw = raw.slice('cog://'.length);
+  if (raw.includes('#')) raw = raw.split('#')[0];
+  const abs = /^(https?:|blob:|data:)/i.test(raw)
+    ? raw
+    : typeof location !== 'undefined' ? new URL(raw, location.href).toString() : raw;
+  let fragment = '';
+  if (opts.dem) {
+    fragment = '#dem';
+  } else if (opts.colorScheme) {
+    const min = opts.colorMin ?? 0;
+    const max = opts.colorMax ?? 1;
+    const mods = `${opts.colorContinuous ? 'c' : ''}${opts.colorReverse ? '-' : ''}`;
+    fragment = `#color:${opts.colorScheme},${min},${max}${mods ? `,${mods}` : ''}`;
+  }
+  return `cog://${abs}${fragment}`;
+}
+
+/** COG（Cloud Optimized GeoTIFF）栅格源：HTTP Range 按需读取内嵌瓦片，无需瓦片服务器 */
+export function addCog(
+  deps: MapLibreServiceDeps,
+  url: string,
+  opts: MapLibreCogOptions = {},
+): MapLibreLayerRecord {
+  const id = opts.id ?? nextId('cog');
+  const sourceId = `wgs-s-${id}`;
+  const cogUrl = toCogProtocolUrl(url, opts);
+  const source: Record<string, unknown> = {
+    type: opts.dem ? 'raster-dem' : 'raster',
+    url: cogUrl,
+    tileSize: opts.tileSize ?? 256,
+  };
+  const layerId = `wgs-l-${id}-${opts.dem ? 'hillshade' : 'raster'}`;
+  const layer: Record<string, unknown> = opts.dem
+    ? {
+      id: layerId, type: 'hillshade', source: sourceId,
+      paint: { 'hillshade-exaggeration': 0.35 },
+    }
+    : {
+      id: layerId, type: 'raster', source: sourceId,
+      paint: { 'raster-opacity': opts.opacity ?? 1, 'raster-fade-duration': 0 },
+    };
+  const rec = deps.layers.register({
+    id, name: opts.name ?? id, type: 'cog',
+    visible: opts.visible, opacity: opts.opacity,
+    minZoom: opts.minZoom, maxZoom: opts.maxZoom, zIndex: opts.zIndex,
+    metadata: { cogUrl, dem: Boolean(opts.dem) },
+  }, {
+    sources: [[sourceId, source]],
+    layers: opts.dem && opts.hillshade === false ? [] : [layer],
+  });
+  if (opts.dem) {
+    whenStyleReady(deps.map, () => {
+      if (deps.map.getSource(sourceId)) {
+        deps.map.setTerrain({ source: sourceId, exaggeration: opts.exaggeration ?? 1.5 });
+      }
+    });
+  }
+  return rec;
+}
+
 export function addTerrain(
   deps: MapLibreServiceDeps,
   url: string,
@@ -495,18 +569,21 @@ export function addTerrain(
   const encoding = String(opts.encoding ?? (/terrarium/i.test(url) ? 'terrarium' : 'mapbox')) as 'mapbox' | 'terrarium';
   const exaggeration = Number(opts.exaggeration ?? 1.5);
   const map = deps.map;
-  if (map.getSource(sourceId)) map.removeSource(sourceId);
-  map.addSource(sourceId, {
-    type: 'raster-dem',
-    tiles: [url],
-    tileSize: 256,
-    encoding,
-    maxzoom: Number(opts.maxzoom ?? 14),
-  } as never);
-  map.setTerrain({ source: sourceId, exaggeration });
-  if (opts.sky !== false) {
-    try { map.setSky({ 'sky-color': '#87ceeb', 'horizon-color': '#e0f2fe', 'sky-horizon-blend': 0.5 }); } catch { /* 版本兼容 */ }
-  }
+  whenStyleReady(map, () => {
+    if (!map.getSource(sourceId)) {
+      map.addSource(sourceId, {
+        type: 'raster-dem',
+        ...(/tilejson|\.json(\?|$)/i.test(url) ? { url } : { tiles: [url] }),
+        tileSize: 256,
+        encoding,
+        maxzoom: Number(opts.maxzoom ?? 14),
+      } as never);
+    }
+    map.setTerrain({ source: sourceId, exaggeration });
+    if (opts.sky !== false) {
+      try { map.setSky({ 'sky-color': '#87ceeb', 'horizon-color': '#e0f2fe', 'sky-horizon-blend': 0.5 }); } catch { /* 版本兼容 */ }
+    }
+  });
   const layerIds: string[] = [];
   const hlLayer: Record<string, unknown> = {
     id: `wgs-l-${id}-hillshade`, type: 'hillshade', source: sourceId,

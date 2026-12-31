@@ -3,7 +3,7 @@
  * 时间过滤直接下沉为 ['<=', ['to-number', ['get', field]], t]，无需每帧重建要素。
  */
 
-import type maplibregl from 'maplibre-gl';
+import type * as maplibregl from 'maplibre-gl';
 import type { EventHandler, GeoJsonFeature, LngLat } from '../../types';
 import type {
   ExportFramesOptions, MovingFeatureHandle, TimeSeriesServiceConfig,

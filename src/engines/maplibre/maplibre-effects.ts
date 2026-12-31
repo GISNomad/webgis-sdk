@@ -3,7 +3,7 @@
  * 每种动效返回统一 EffectHandle（pause / resume / stop），并由引擎统一登记生命周期。
  */
 
-import type maplibregl from 'maplibre-gl';
+import type * as maplibregl from 'maplibre-gl';
 import type {
   Bounds, EffectHandle, EventHandler, FlowLineOptions, FlyLineOptions, GeoJsonGeometry, ImageOverlayOptions,
   ImageTrackOptions, LngLat, MarkerIconOptions, PatternFillOptions, PulsePointOptions,

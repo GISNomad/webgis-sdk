@@ -3,7 +3,7 @@
  * 借助 map.project / map.unproject 与 queryRenderedFeatures，交互精度不受瓦片缩放与旋转俯仰影响。
  */
 
-import maplibregl from 'maplibre-gl';
+import * as maplibregl from 'maplibre-gl';
 import type {
   Bounds, ContextMenuHandle, ContextMenuItem, ContextMenuOptions, DrawHandle, DrawOptions,
   GeoJsonFeature, GeoJsonFeatureCollection, GeoJsonGeometry, HighlightHandle, HighlightOptions,

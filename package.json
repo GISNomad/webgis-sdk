@@ -60,6 +60,7 @@
     "test:e2e": "playwright test"
   },
   "dependencies": {
+    "@geomatico/maplibre-cog-protocol": "^0.9.3",
     "@mapbox/vector-tile": "^1.3.1",
     "@maplibre/maplibre-gl-style-spec": "^26.11.0",
     "@turf/boolean-intersects": "^7.5.1",
@@ -71,12 +72,17 @@
     "@turf/distance": "^7.5.1",
     "@turf/intersect": "^7.5.1",
     "@turf/union": "^7.5.1",
+    "3d-tiles-renderer": "^0.5.5",
+    "maplibre-contour": "^0.2.0",
+    "maplibre-gl-three": "^3.1.0",
     "ol": "^10.3.1",
     "ol-mapbox-style": "^13.11.0",
     "pbf": "^5.1.2",
     "pmtiles": "^4.5.0",
+    "proj4": "^2.23.1",
     "shpjs": "^6.2.0",
-    "topojson-client": "^3.1.0"
+    "topojson-client": "^3.1.0",
+    "vt-pbf": "^3.1.3"
   },
   "peerDependencies": {
     "@deck.gl/aggregation-layers": "^9.4.3",
@@ -86,7 +92,7 @@
     "cesium": ">=1.120.0",
     "echarts": ">=5.4.0 <7",
     "leaflet": "^1.9.4",
-    "maplibre-gl": "^5.0.0",
+    "maplibre-gl": "^6.20.0",
     "three": "^0.188.0"
   },
   "peerDependenciesMeta": {
@@ -121,8 +127,10 @@
   "devDependencies": {
     "@deck.gl/aggregation-layers": "^9.4.3",
     "@deck.gl/core": "^9.4.3",
+    "@deck.gl/extensions": "^9.4.3",
     "@deck.gl/geo-layers": "^9.4.3",
     "@deck.gl/layers": "^9.4.3",
+    "@deck.gl/mesh-layers": "^9.4.3",
     "@playwright/test": "^1.66.1",
     "@types/geojson": "^7946.0.16",
     "@types/leaflet": "^1.9.23",
@@ -134,7 +142,7 @@
     "echarts": "^5.6.0",
     "happy-dom": "^15.11.7",
     "leaflet": "^1.9.4",
-    "maplibre-gl": "^5.24.2",
+    "maplibre-gl": "^6.23.1",
     "three": "^0.188.0",
     "typescript": "^5.7.3",
     "vite": "^6.1.0",

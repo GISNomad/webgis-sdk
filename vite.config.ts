@@ -18,6 +18,9 @@ function docsRedirectPlugin(): Plugin {
 
 export default defineConfig(({ command }) => ({
   plugins: [mockOgcPlugin(), cesiumAssetsPlugin(), docsRedirectPlugin()],
+  // MapLibre 6 通过 new URL('./maplibre-gl-worker.mjs', import.meta.url) 定位 Worker；
+  // 预构建会把入口搬进 deps/ 导致 Worker 404，因此开发态排除预构建
+  optimizeDeps: { exclude: ['maplibre-gl'] },
   // 开发服务与构建进程分开缓存，避免 HTML inline-proxy 模块冲突
   cacheDir: process.env.WEBGIS_VITE_CACHE_DIR ?? (command === 'build' ? 'node_modules/.vite-build-cache' : 'node_modules/.vite-cache-v8'),
   server: { host: '127.0.0.1', port: 5173, watch: { ignored: ['**/.tmp-*/**', '**/.workbuddy/**'] } },

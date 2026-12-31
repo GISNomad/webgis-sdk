@@ -3,7 +3,7 @@
  * 所有样式、过滤、缩放区间直接下沉到 GPU；这是 MapLibre 相对 DOM/SVG 引擎的核心差异。
  */
 
-import maplibregl from 'maplibre-gl';
+import * as maplibregl from 'maplibre-gl';
 import type {
   AutoFitInput, Bounds, GeoJsonFeature, GeoJsonFeatureCollection, LayerDef,
   LayerFilterExpr, LayerGroupHandle, LayerTreeNode, LegendItem,
@@ -33,6 +33,8 @@ export interface MapLibreLayerRecord {
   layerIds: string[];
   features?: GeoJsonFeatureCollection;
   def: LayerDef;
+  /** 注册时各 MapLibre 图层原始 opacity 值/表达式，供图层面板透明度叠加而不破坏原生表达式 */
+  baseOpacity?: Map<string, unknown>;
   group?: string;
   onBounds?: (b: Bounds) => void;
   autoFit?: AutoFitInput;
@@ -45,6 +47,36 @@ export interface MapLibreLayerManagerDeps {
 }
 
 const toKebab = (key: string): string => key.replace(/[A-Z]/g, (m) => `-${m.toLowerCase()}`);
+
+/** 各 MapLibre 图层类型对应的透明度 paint 属性 */
+const OPACITY_PROPS: Record<string, string> = {
+  fill: 'fill-opacity', line: 'line-opacity', circle: 'circle-opacity',
+  raster: 'raster-opacity', heatmap: 'heatmap-opacity', symbol: 'text-opacity',
+  'fill-extrusion': 'fill-extrusion-opacity', hillshade: 'hillshade-exaggeration',
+  'color-relief': 'color-relief-opacity',
+};
+
+function captureBaseOpacity(map: MLMap, layerIds: readonly string[]): Map<string, unknown> {
+  const out = new Map<string, unknown>();
+  for (const lid of layerIds) {
+    const layer = map.getLayer(lid) as unknown as { type?: string } | undefined;
+    const prop = layer?.type ? OPACITY_PROPS[layer.type] : undefined;
+    if (!prop) continue;
+    try {
+      const value = map.getPaintProperty(lid, prop as never);
+      if (value !== undefined) out.set(lid, value);
+    } catch { /* 部分自定义图层不支持读取 paint 属性 */ }
+  }
+  return out;
+}
+
+/** 将图层面板透明度乘到原始值/表达式上，保留 zoom / data 驱动的插值表达式 */
+function scaleOpacity(base: unknown, opacity: number): unknown {
+  if (opacity >= 1) return base;
+  if (typeof base === 'number') return base * opacity;
+  if (Array.isArray(base)) return ['*', base, opacity];
+  return opacity;
+}
 
 /** 将 SDK LayerStyleSpec 映射为 MapLibre paint 属性（表达式直通，无需引擎求值） */
 export function styleToPaint(style: StyleInput | StyleRuleFn | undefined, feature?: GeoJsonFeature): Record<string, unknown> {
@@ -116,6 +148,13 @@ export class MapLibreLayerManager {
   get(id: string): MapLibreLayerRecord | undefined { return this.records.get(id); }
   getAll(): MapLibreLayerRecord[] { return [...this.records.values()]; }
   getGroup(id: string): LayerGroupHandle | undefined { return this.groups.get(id); }
+
+  /** 订阅图层树变更（供自定义 DOM Marker / 叠加层与图层面板联动），返回取消订阅函数 */
+  onLayerChange(cb: (e: { action?: string; id?: string }) => void): () => void {
+    const wrapped = (e: unknown): void => cb((e ?? {}) as { action?: string; id?: string });
+    this.deps.bus.on('layer:change', wrapped);
+    return () => this.deps.bus.off('layer:change', wrapped);
+  }
 
   /** 图层树：分组作为父节点，组内子图层仅出现在 children 中；按 zIndex 升序（自底向顶） */
   getTree(): LayerTreeNode[] {
@@ -200,6 +239,7 @@ export class MapLibreLayerManager {
         if (map.getLayer(layerId)) map.removeLayer(layerId);
         map.addLayer(layer as never);
       }
+      rec.baseOpacity = captureBaseOpacity(map, rec.layerIds);
       this.applyRecord(rec);
       this.syncLayerOrder();
     });
@@ -339,7 +379,10 @@ export class MapLibreLayerManager {
         const type = layer.type;
         for (const [prop, value] of Object.entries(rulePaint)) {
           if (!isPaintForType(prop, type)) continue;
-          try { map.setPaintProperty(lid, prop, value as never); } catch { /* 忽略不兼容属性 */ }
+          try {
+            map.setPaintProperty(lid, prop as never, value as never);
+            if (type && prop === OPACITY_PROPS[type]) rec.baseOpacity?.set(lid, value);
+          } catch { /* 忽略不兼容属性 */ }
         }
       }
     });
@@ -593,15 +636,10 @@ export class MapLibreLayerManager {
         const visible = rec.visible && !(rec.blendMode && rec.blendMode !== 'normal');
         map.setLayoutProperty(lid, 'visibility', visible ? 'visible' : 'none');
         const layer = map.getLayer(lid) as unknown as { type?: string };
-        const opacityProps: Record<string, string> = {
-          fill: 'fill-opacity', line: 'line-opacity', circle: 'circle-opacity',
-          raster: 'raster-opacity', heatmap: 'heatmap-opacity', symbol: 'text-opacity',
-          'fill-extrusion': 'fill-extrusion-opacity', hillshade: 'hillshade-exaggeration',
-        };
-        const prop = layer.type ? opacityProps[layer.type] : undefined;
+        const prop = layer.type ? OPACITY_PROPS[layer.type] : undefined;
         if (!prop) continue;
-        const base = Number((rec.def.style as Record<string, unknown> | undefined)?.opacity ?? 1);
-        try { map.setPaintProperty(lid, prop, base * rec.opacity); } catch { /* 部分属性不支持 */ }
+        const base = rec.baseOpacity?.get(lid) ?? Number((rec.def.style as Record<string, unknown> | undefined)?.opacity ?? 1);
+        try { map.setPaintProperty(lid, prop as never, scaleOpacity(base, rec.opacity) as never); } catch { /* 部分属性不支持 */ }
       }
     });
   }

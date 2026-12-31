@@ -5,7 +5,7 @@
  * Style Spec 表达式直通、自定义 WebGL 图层、原生高 DPI 重渲染导出。
  */
 
-import maplibregl from 'maplibre-gl';
+import * as maplibregl from 'maplibre-gl';
 import { feature as topoFeature } from 'topojson-client';
 import type {
   AutoFitInput, BasemapOption, Bounds, BufferOptions, CswResult, EventHandler,
@@ -19,7 +19,74 @@ import type {
 } from '../../types';
 import type { CswQuery, MvtOptions, OgcApiOptions, PmtilesOptions, ServiceCapabilityInfo, TerrainOptions, TileJsonOptions, TmsOptions, WcsOptions, WpsExecuteOptions, WpsHandle } from '../../types/service-ext';
 import type { WfsOptions, WfsTransactionOptions, WfsTransactionResult, WmtsCapabilitiesInfo } from '../../types/services';
-import type { MapLibreCapabilityEntry, MapLibreCapabilityMatrix, MapLibreEngineOptions, MapLibreTerrainExtras, MapLibreExtrusionOptions, MapLibreCameraOptions } from '../../types/maplibre';
+import type { MapLibreCapabilityEntry, MapLibreCapabilityMatrix, MapLibreEngineOptions, MapLibreTerrainExtras, MapLibreExtrusionOptions, MapLibreCameraOptions, MapLibreLocalLabelOptions, MapLibreCogOptions } from '../../types/maplibre';
+import { addLocalTextLabels, DEFAULT_LOCAL_IDEOGRAPH_FONT_FAMILY } from './maplibre-labels';
+import {
+  addColorRelief, addContourLines, addElevatedSymbols, addMultidirectionalHillshade,
+} from './maplibre-terrain-advanced';
+import type {
+  MapLibreColorReliefOptions, MapLibreContourHandle, MapLibreContourOptions,
+  MapLibreElevatedSymbolsOptions, MapLibreMultidirectionalHillshadeOptions,
+} from './maplibre-terrain-advanced';
+import { add3dTilesWithThree } from './maplibre-3d-tiles';
+import type { MapLibre3dTilesOptions } from './maplibre-3d-tiles';
+import {
+  addMltStyle, enableAttributeTransformForPrefix, registerAttributeTransformProtocol,
+} from './maplibre-protocols';
+import type { MapLibreAttributeTransformOptions, MapLibreMltStyleOptions } from './maplibre-protocols';
+import {
+  addIdentityImage, addPolarStereographic, addUtmZone32N, registerCrsProjection,
+  setMapProjection, unregisterCrsProjection,
+} from './maplibre-projections';
+import type {
+  MapLibreCrsDefinition, MapLibreIdentityOptions, MapLibrePolarOptions, MapLibreUtmOptions,
+} from './maplibre-projections';
+import {
+  addCrossMeridianLine, addGlobeExtrusion, addGlobeTerrainHeatmap, setGlobeAtmosphere,
+  setRenderWorldCopies, setSkyFog,
+} from './maplibre-globe-advanced';
+import type {
+  MapLibreAtmosphereOptions, MapLibreCrossMeridianOptions, MapLibreGlobeExtrusionOptions,
+  MapLibreGlobeHeatmapOptions, MapLibreSkyFogOptions,
+} from './maplibre-globe-advanced';
+import {
+  addCanvasSource, addFallbackImageSymbols, addStretchableImage, addVideoSource,
+  startLiveTrack, updateGeoJsonFeature,
+} from './maplibre-dynamic-sources';
+import type {
+  MapLibreCanvasSourceOptions, MapLibreFallbackImageOptions, MapLibreLiveTrackOptions,
+  MapLibreStretchableImageOptions, MapLibreVideoSourceOptions,
+} from './maplibre-dynamic-sources';
+import {
+  addGeneratedIcon, addVariablePlacementLabels, findFirstSymbolLayerId, insertLayerBelowLabels,
+  setLabelCase, setMapLanguage, setRichTextLabels, setSymbolFilter, startGpuIconAnimation,
+} from './maplibre-labels-advanced';
+import type {
+  MapLibreGeneratedIconOptions, MapLibreIconAnimationOptions,
+  MapLibreRichTextSegment, MapLibreVariableLabelOptions,
+} from './maplibre-labels-advanced';
+import {
+  addFollowMouseSymbol, addGradientLine, addRoundedExtrusion, setSourceTileLod,
+  setVanishingPointPadding, setZoomBuildingColor, startCameraOrbit,
+} from './maplibre-expressions-advanced';
+import type {
+  MapLibreFollowMouseOptions, MapLibreGradientLineOptions,
+  MapLibreOrbitOptions, MapLibreRoundedExtrusionOptions,
+} from './maplibre-expressions-advanced';
+import {
+  addNavigationControls, enableBoxSelection, enableFirstPersonWalk, enableHashRouting,
+  isWebGlSupported, restrictPanningArea, setInteractionHandlers, startPerformanceMonitor,
+} from './maplibre-interaction-advanced';
+import type {
+  MapLibreBoxSelectionOptions, MapLibreFirstPersonOptions, MapLibreInteractionOptions,
+  MapLibreNavigationControlsOptions, MapLibrePerformanceStats,
+} from './maplibre-interaction-advanced';
+import {
+  addHtmlClusters, addIndoorExtrusion, addPopulationDensity,
+} from './maplibre-indoor-cluster';
+import type {
+  MapLibreDensityOptions, MapLibreHtmlClustersOptions, MapLibreIndoorExtrusionOptions,
+} from './maplibre-indoor-cluster';
 import { SdkError } from '../../types/common';
 import { OFFLINE_GRID_ID, resolveBasemapOptionKey } from '../../shared/basemap-presets';
 import { transformCoord } from '../../shared/coord-transform';
@@ -42,7 +109,7 @@ import { createMapLibreEcharts } from './maplibre-echarts';
 import type { MapLibreEchartsApi } from './maplibre-echarts';
 import { createMapLibreOverlayExtensions } from './maplibre-overlay';
 import {
-  addArcgisRest, addCsw, addMvt, addOgcApiCoverages, addOgcApiFeatures,
+  addArcgisRest, addCog, addCsw, addMvt, addOgcApiCoverages, addOgcApiFeatures,
   addOgcApiMaps, addOgcApiTiles, addPmtiles, addServiceBatch, addTerrain, addTileJson,
   addTms, addWcs, addWfs, addWms, addWmts, addWmtsFromCapabilities, addWps, addXyz,
   asServiceHandle, ensureMapLibreProtocols, executeWfsTransaction, fetchWfsGeoJson,
@@ -115,7 +182,7 @@ export const MAPLIBRE_CAPABILITY_MATRIX: MapLibreCapabilityMatrix = {
   'view:pitch': { supported: true, note: '原生 0–85° 俯仰倾斜视角' },
   'view:history': { supported: true, note: 'viewHistory / lockView / animateAlong / showLocation / 持续定位' },
   'view:geocode': { supported: true, note: 'addressToCoord / coordToAddress，可注入 provider' },
-  'view:globe': { supported: true, note: 'MapLibre 5 原生 Globe 球体投影与墨卡托自由切换' },
+  'view:globe': { supported: true, note: 'MapLibre 原生 Globe 球体投影、墨卡托与自定义 CRS 自由切换' },
   'measure:distance': { supported: true, note: '球面大地线距离，实时绘制预览' },
   'measure:area': { supported: true, note: '球面多边形面积' },
   'measure:angle': { supported: true, note: '三点夹角' },
@@ -134,11 +201,27 @@ export const MAPLIBRE_CAPABILITY_MATRIX: MapLibreCapabilityMatrix = {
   'overlay:echarts': { supported: true, note: 'ECharts 地理坐标系联动，map.project 实时投影' },
   'layer:mvt': { supported: true, note: '原生 vector source + GPU 矢量瓦片渲染，queryRenderedFeatures 要素拾取与高亮' },
   'layer:terrain': { supported: true, note: 'MapLibre 原生 raster-dem + setTerrain + hillshade + sky 三维地形' },
+  'terrain:contours': { supported: true, note: 'maplibre-contour 从 DEM 动态切分等高线矢量瓦片并标注高程' },
+  'terrain:multidirectional-hillshade': { supported: true, note: 'hillshade-method: multidirectional 多光源彩色山体阴影' },
+  'terrain:color-relief': { supported: true, note: 'color-relief 图层 + ["elevation"] 插值色带，支持内置与自定义高程色带' },
+  'terrain:elevated-symbols': { supported: true, note: 'symbol-height-offset 数据驱动标注随地形悬浮抬升' },
   'layer:3d-extrusion': { supported: true, note: 'fill-extrusion 3D 建筑挤出与垂直渐变' },
   'layer:vector-tile-pick': { supported: true, note: 'MVT / PMTiles GPU 要素拾取与表达式高亮' },
   'style:expressions': { supported: true, note: 'MapLibre Style Spec 表达式直通（setPaintProperty / setFilter）' },
-  'layer:custom-webgl': { supported: true, note: 'CustomLayerInterface 自定义 WebGL 图层，共享 GL 上下文' },
-  'layer:3d-tiles': { supported: false, note: '引擎模型限制：3D Tiles 为三维引擎专属能力' },
+  'layer:custom-webgl': { supported: true, note: 'CustomLayerInterface 原生 WebGL2 图层与贴地网格/高程立点，共享 GL 上下文' },
+  'layer:cog': { supported: true, note: 'COG 云优化 GeoTIFF：cog:// 协议 + HTTP Range 按需读取，支持 RGB / 色带 / DEM' },
+  'style:local-labels': { supported: true, note: 'localIdeographFontFamily 本机 CJK 字形，离线中文标注不依赖远程 glyphs' },
+  'layer:3d-tiles': { supported: true, note: 'maplibre-gl-three + 3d-tiles-renderer 挂载 3D Tiles，THREE.Raycaster 在 LocalSpace/ECEF 间射线拾取' },
+  'layer:mlt': { supported: true, note: 'MLT 矢量瓦片样式接入，支持 addProtocol 解码 MVT 并改写要素属性' },
+  'protocol:attribute-transform': { supported: true, note: 'addProtocol + pbf / @mapbox/vector-tile / vt-pbf 属性变换管线' },
+  'projection:non-mercator': { supported: true, note: 'proj4 + addProjection 非墨卡托投影：EPSG:3413 极方位、EPSG:25832 UTM、内置 identity 与自定义 CRS' },
+  'view:globe-advanced': { supported: true, note: '大气光照、世界副本、跨 180° 经线折返、球体地形热力图与天空雾效' },
+  'source:dynamic-canvas': { supported: true, note: 'Canvas / Video 逐帧纹理源、可拉伸九宫格图标、coalesce 降级图标与实时 GeoJSON 数据流' },
+  'style:labels-advanced': { supported: true, note: 'format 富文本、多语言切换、大小写、可变锚点偏移、标注下插层、符号过滤与生成图标动画' },
+  'style:expressions-advanced': { supported: true, note: 'line-gradient / line-dasharray、圆角挤出、缩放着色、高俯仰 LOD、环绕相机与跟随鼠标符号' },
+  'interaction:advanced': { supported: true, note: '交互 handler 开关、协同手势、区域约束、Shift 框选、性能监视、URL hash 路由与第一人称漫游' },
+  'layer:indoor-3d': { supported: true, note: '室内楼层平面 3D 挤出（height / base_height / level 过滤）' },
+  'layer:html-clusters': { supported: true, note: 'clusterProperties 分级统计 + HTML SVG 环形图聚类 Marker' },
   'layer:i3s': { supported: false, note: '引擎模型限制：I3S 为三维引擎专属能力' },
   'layer:blend-css': { supported: true, note: 'WebGL 画布 CSS mix-blend-mode 合成' },
   'data:reproject': { supported: true, note: 'crs / srsName 自动归算到 EPSG:4326' },
@@ -172,6 +255,8 @@ export interface MapLibreEngine
 
 export class MapLibreEngineImpl implements MapLibreEngine {
   readonly map: maplibregl.Map;
+  /** 本机 CJK 字形字体栈（MapLibre localIdeographFontFamily） */
+  readonly localIdeographFontFamily: string | false;
   readonly sprites: SpriteRegistry = createSpriteRegistry();
   readonly bus = new EventBus();
   readonly layers: MapLibreLayerManager;
@@ -196,6 +281,7 @@ export class MapLibreEngineImpl implements MapLibreEngine {
     const view = opts.view;
     const center: LngLat = view?.center ?? [116.397, 39.908];
     const zoom = view?.zoom ?? 12;
+    this.localIdeographFontFamily = opts.localIdeographFontFamily ?? DEFAULT_LOCAL_IDEOGRAPH_FONT_FAMILY;
     this.map = new maplibregl.Map({
       container: mapHost,
       style: { version: 8, sources: {}, layers: [] },
@@ -209,6 +295,7 @@ export class MapLibreEngineImpl implements MapLibreEngine {
       attributionControl: opts.attributionControl ?? true,
       antialias: opts.antialias ?? true,
       preserveDrawingBuffer: true,
+      localIdeographFontFamily: this.localIdeographFontFamily,
       ...(opts.mapOptions ?? {}),
     } as maplibregl.MapOptions);
     if (opts.navigationControl) this.map.addControl(new maplibregl.NavigationControl(), 'top-right');
@@ -390,7 +477,115 @@ export class MapLibreEngineImpl implements MapLibreEngine {
   highlightVectorFeature(layerId: string, keyField: string, value: string | number) {
     return highlightVectorFeature(this, layerId, keyField, value);
   }
-  addCustomWebGlLayer(layer: maplibregl.CustomLayerInterface): void { addCustomWebGlLayer(this, layer); }
+  addCustomWebGlLayer(layer: maplibregl.CustomLayerInterface, beforeId?: string): void { addCustomWebGlLayer(this, layer, beforeId); }
+  /** 离线中文标注：本机 CJK 字形渲染，无需远程 glyphs PBF */
+  addLocalTextLabels(features: GeoJsonFeatureCollection, opts?: MapLibreLocalLabelOptions) {
+    return addLocalTextLabels(this, features, opts);
+  }
+  /** 等高线：DEM 动态计算等高线矢量瓦片 + 主线高程标注 */
+  addContourLines(opts?: MapLibreContourOptions): MapLibreContourHandle { return addContourLines(this, opts); }
+  /** 多向山体阴影：hillshade-method = multidirectional */
+  addMultidirectionalHillshade(opts?: MapLibreMultidirectionalHillshadeOptions) {
+    return addMultidirectionalHillshade(this, opts);
+  }
+  /** 高程色彩浮雕：color-relief 图层 + 高程插值色带 */
+  addColorRelief(opts?: MapLibreColorReliefOptions) { return addColorRelief(this, opts); }
+  /** 随地形悬浮抬升的 3D 标注（symbol-height-offset） */
+  addElevatedSymbols(features: GeoJsonFeatureCollection, opts?: MapLibreElevatedSymbolsOptions) {
+    return addElevatedSymbols(this, features, opts);
+  }
+  /** 3D Tiles + Three.js 图层，返回 THREE.Raycaster 射线拾取句柄 */
+  add3dTilesWithThree(opts?: MapLibre3dTilesOptions) { return add3dTilesWithThree(this, opts); }
+  /** 注册 addProtocol 属性变换协议：解码 MVT → 改写要素属性 → 重编码 */
+  registerAttributeTransformProtocol(opts?: MapLibreAttributeTransformOptions) {
+    return registerAttributeTransformProtocol(opts);
+  }
+  /** 为指定瓦片 URL 前缀启用属性变换 */
+  enableAttributeTransformForPrefix(protocol: string, urlPrefix: string): void {
+    enableAttributeTransformForPrefix(this.map, protocol, urlPrefix);
+  }
+  /** 从 MLT Style JSON 提取矢量源与图层叠加到当前样式 */
+  addMltStyle(opts?: MapLibreMltStyleOptions) { return addMltStyle(this, opts); }
+  /** 注册自定义平面 CRS（proj4 + addProjection） */
+  registerCrsProjection(def: MapLibreCrsDefinition): void { registerCrsProjection(def); }
+  /** 卸载已注册的自定义 CRS */
+  unregisterCrsProjection = unregisterCrsProjection;
+  /** 切换地图投影（mercator / globe / identity / EPSG:xxxx） */
+  setMapProjection(name: string): void { setMapProjection(this.map, name, this.layers); }
+  /** 北极极方位立体投影（EPSG:3413）+ NASA GIBS {bbox} WMS */
+  addPolarStereographic(opts?: MapLibrePolarOptions) { return addPolarStereographic(this, opts); }
+  /** UTM 32N 投影（EPSG:25832）+ Kartverket WMTS */
+  addUtmZone32N(opts?: MapLibreUtmOptions) { return addUtmZone32N(this, opts); }
+  /** Identity 平面投影 + 四角定位图片 */
+  addIdentityImage(opts?: MapLibreIdentityOptions) { return addIdentityImage(this, opts); }
+
+  // ---------- 球体与全球进阶 ----------
+  setGlobeAtmosphere(opts?: MapLibreAtmosphereOptions) { return setGlobeAtmosphere(this, opts); }
+  setSkyFog(opts?: MapLibreSkyFogOptions) { return setSkyFog(this.map, opts); }
+  setRenderWorldCopies(enabled: boolean): void { setRenderWorldCopies(this.map, enabled); }
+  addCrossMeridianLine(coords: LngLat[], opts?: MapLibreCrossMeridianOptions) { return addCrossMeridianLine(this, coords, opts); }
+  addGlobeTerrainHeatmap(opts?: MapLibreGlobeHeatmapOptions) { return addGlobeTerrainHeatmap(this, opts); }
+  addGlobeExtrusion(opts?: MapLibreGlobeExtrusionOptions) { return addGlobeExtrusion(this, opts); }
+
+  // ---------- 动态源与实时数据 ----------
+  addCanvasSource(opts: MapLibreCanvasSourceOptions) { return addCanvasSource(this, opts); }
+  addVideoSource(opts: MapLibreVideoSourceOptions) { return addVideoSource(this, opts); }
+  addStretchableImage(opts: MapLibreStretchableImageOptions) { return addStretchableImage(this, opts); }
+  addFallbackImageSymbols(opts: MapLibreFallbackImageOptions) { return addFallbackImageSymbols(this, opts); }
+  updateGeoJsonFeature(sourceId: string, feature: GeoJsonFeature | GeoJsonFeatureCollection) {
+    return updateGeoJsonFeature(this.map, sourceId, feature);
+  }
+  startLiveTrack(opts: MapLibreLiveTrackOptions) { return startLiveTrack(this, opts); }
+
+  // ---------- 标注与图标进阶 ----------
+  findFirstSymbolLayerId(): string | undefined { return findFirstSymbolLayerId(this.map); }
+  insertLayerBelowLabels(def: LayerDef, sourceSpec: Record<string, unknown>, layerSpec: Record<string, unknown>, beforeId?: string) {
+    insertLayerBelowLabels(this, def, sourceSpec, layerSpec, beforeId);
+  }
+  setRichTextLabels(layerId: string, segments: MapLibreRichTextSegment[]) { setRichTextLabels(this.map, layerId, segments); }
+  setMapLanguage(language: string, layerIds?: readonly string[], fieldTemplate?: string) {
+    return setMapLanguage(this.map, language, layerIds, fieldTemplate);
+  }
+  setLabelCase(layerId: string, mode: 'none' | 'uppercase' | 'lowercase') { setLabelCase(this.map, layerId, mode); }
+  addVariablePlacementLabels(opts: MapLibreVariableLabelOptions) { return addVariablePlacementLabels(this, opts); }
+  setSymbolFilter(layerId: string, opts: { keyword?: string; field?: string; ids?: Array<string | number>; idField?: string }) {
+    setSymbolFilter(this.map, layerId, opts);
+  }
+  addGeneratedIcon(opts: MapLibreGeneratedIconOptions) { return addGeneratedIcon(this, opts); }
+  startGpuIconAnimation(opts: MapLibreIconAnimationOptions) { return startGpuIconAnimation(this.map, opts); }
+
+  // ---------- 表达式与相机动效进阶 ----------
+  addGradientLine(opts: MapLibreGradientLineOptions) { return addGradientLine(this, opts); }
+  addRoundedExtrusion(opts?: MapLibreRoundedExtrusionOptions) { return addRoundedExtrusion(this, opts); }
+  setZoomBuildingColor(layerId: string, opts?: Parameters<typeof setZoomBuildingColor>[2]) {
+    setZoomBuildingColor(this.map, layerId, opts);
+  }
+  setSourceTileLod(maxZoomLevelsOnScreen: number, tileCountMaxMinRatio: number, sourceId?: string) {
+    setSourceTileLod(this.map, maxZoomLevelsOnScreen, tileCountMaxMinRatio, sourceId);
+  }
+  startCameraOrbit(opts?: MapLibreOrbitOptions) { return startCameraOrbit(this.map, opts); }
+  setVanishingPointPadding(padding: { top?: number; bottom?: number; left?: number; right?: number }, duration?: number) {
+    setVanishingPointPadding(this.map, padding, duration);
+  }
+  addFollowMouseSymbol(opts?: MapLibreFollowMouseOptions) { return addFollowMouseSymbol(this, opts); }
+
+  // ---------- 交互与导航进阶 ----------
+  setInteractionHandlers(opts: MapLibreInteractionOptions) { setInteractionHandlers(this.map, opts); }
+  restrictPanningArea(bounds: Bounds) { restrictPanningArea(this.map, bounds); }
+  enableBoxSelection(opts?: MapLibreBoxSelectionOptions) { return enableBoxSelection(this.map, opts); }
+  startPerformanceMonitor(onUpdate?: (stats: MapLibrePerformanceStats) => void) {
+    return startPerformanceMonitor(this.map, onUpdate);
+  }
+  addNavigationControls(opts?: MapLibreNavigationControlsOptions) { return addNavigationControls(this.map, opts); }
+  enableHashRouting() { return enableHashRouting(this.map); }
+  isWebGlSupported(): boolean { return isWebGlSupported(); }
+  enableFirstPersonWalk(opts: MapLibreFirstPersonOptions) { return enableFirstPersonWalk(this.map, opts); }
+
+  // ---------- 室内 3D 与聚类 ----------
+  addIndoorExtrusion(opts: MapLibreIndoorExtrusionOptions) { return addIndoorExtrusion(this, opts); }
+  addHtmlClusters(opts: MapLibreHtmlClustersOptions) { return addHtmlClusters(this, opts); }
+  addPopulationDensity(opts: MapLibreDensityOptions) { return addPopulationDensity(this, opts); }
+
   makeZoomInterpolate(stops: readonly [number, string][]): unknown[] { return makeZoomInterpolate(stops); }
   makeDataStep(field: string, stops: readonly [number, string][]): unknown[] { return makeDataStep(field, stops); }
 
@@ -783,6 +978,8 @@ export class MapLibreEngineImpl implements MapLibreEngine {
   add3dTiles(): ServiceCapabilityInfo { return unsupported3d('add3dTiles'); }
   addI3s(): ServiceCapabilityInfo { return unsupported3d('addI3s'); }
   addTerrain = (url: string, opts: TerrainOptions = {}): ServiceCapabilityInfo & { id: string; remove(): void } => addTerrain(this, url, opts);
+  /** COG 云优化 GeoTIFF：HTTP Range 按需读取，支持 RGB / 单波段色带 / DEM */
+  addCog = (url: string, opts: MapLibreCogOptions = {}): MapLibreLayerRecord => addCog(this, url, opts);
 
   // ---------- 专题与动效 ----------
   addHeatmap = (points: unknown, opts?: HeatmapOptions): unknown => addMapLibreHeatmap(this.layers, points, opts);

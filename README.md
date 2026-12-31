@@ -20,7 +20,7 @@ WebGIS 前端 SDK：一份配置生成完整地图页面，OpenLayers、Cesium�
 | OpenLayers 2D | `webgis-sdk`（等价 `webgis-sdk/ol`） | 无额外引擎包 | 全量二维 GIS：矢量/瓦片、OGC 服务、MVT/PMTiles、地形高程分析、在线制图、时间轴 | 53 项 | [`docs/sdk-api.md`](./docs/sdk-api.md) |
 | Cesium 3D | `webgis-sdk/cesium` | `cesium` | 三维地球：影像、3D Tiles / I3S、地形、通视与可视域、挖填方、节点编辑、三维动效 | 33 项 | [`docs/api/cesium.md`](./docs/api/cesium.md) |
 | Leaflet 2D | `webgis-sdk/leaflet` | `leaflet` | 轻量二维全量契约：DOM 瓦片 + SVG 矢量、独立 pane 分层、裁剪卷帘、MVT/PMTiles、WFS-T/WCS、要素编辑吸附、时间轴与专题动效、Three.js / deck.gl / ECharts 叠加 | 65 项 | [`docs/api/leaflet.md`](./docs/api/leaflet.md) |
-| MapLibre GPU | `webgis-sdk/maplibre` | `maplibre-gl` | GPU 矢量与三维：原生 MVT/PMTiles 要素拾取、3D 地形与建筑挤出、bearing/pitch/Globe 相机、Style Spec 表达式直通、自定义 WebGL 图层与原生高 DPI 出图 | 43 项 | [`docs/api/maplibre.md`](./docs/api/maplibre.md) |
+| MapLibre GPU | `webgis-sdk/maplibre` | `maplibre-gl` | GPU 矢量与三维：原生 MVT/PMTiles 要素拾取、3D 地形与建筑挤出、bearing/pitch/Globe 相机、Style Spec 表达式直通、自定义 WebGL 图层与原生高 DPI 出图 | 57 项 | [`docs/api/maplibre.md`](./docs/api/maplibre.md) |
 
 示例中心共 194 项独立示例，按引擎分组。
 
@@ -160,7 +160,7 @@ Leaflet 示例共 **10 类 65 项**，示例中心选择「Leaflet 2D 引擎」�
 
 ## MapLibre GPU 引擎
 
-MapLibre 引擎基于 `maplibre-gl` 5.x 构建，使用 WebGL 渲染管线承载原生 `vector` / `raster` / `raster-dem` / `image` source 与 Style Spec 表达式。它有独立的实现、API 手册与示例树，页面壳、服务协议、图层树和扩展联动均为本引擎自有设计。
+MapLibre 引擎基于 `maplibre-gl` 6.x 构建，使用 WebGL 渲染管线承载原生 `vector` / `raster` / `raster-dem` / `image` source 与 Style Spec 表达式。它有独立的实现、API 手册与示例树，页面壳、服务协议、图层树和扩展联动均为本引擎自有设计。
 
 ### 快速开始
 
@@ -198,15 +198,17 @@ page.destroy();
 
 **GPU 矢量瓦片与原生拾取**：`addMvt` / `addPmtiles` 走 MapLibre 原生 `vector` source；PMTiles 通过 `addProtocol('pmtiles')` 加载，并读取归档元数据自动为每个 `source-layer` 建立 fill / line / circle 图层。`pickFeature`、`queryVectorFeatures`、`highlightVectorFeature` 基于 `queryRenderedFeatures`，支持表达式高亮，不需要把瓦片栅格化成图片再按像素猜。
 
-**三维地形与建筑**：`addTerrain` 使用 `raster-dem` + `setTerrain` + `hillshade` + `setSky` + `setLight`；`addExtrusion` 使用 `fill-extrusion` 挤出建筑体块并支持高度字段与垂直渐变。
+**三维地形与建筑**：`addTerrain` 使用 `raster-dem` + `setTerrain` + `hillshade` + `setSky` + `setLight`；`addExtrusion` 使用 `fill-extrusion` 挤出建筑体块并支持高度字段与垂直渐变。进阶地形提供 `addContourLines`（DEM 动态等高线）、`addMultidirectionalHillshade`（多向山体阴影）、`addColorRelief`（高程色彩浮雕）与 `addElevatedSymbols`（`symbol-height-offset` 悬浮标注）；`add3dTilesWithThree` 挂载 3D Tiles 并提供 `THREE.Raycaster` 射线拾取。
 
-**相机与投影**：`setCamera` 支持 `center` / `zoom` / `bearing` / `pitch` / `curve` / `speed` 组合飞行；`rotateView` / `resetRotation` / `setPitchValue` 直接驱动原生相机；`setProjectionType('globe')` 启用 MapLibre 5 球体投影。
+**相机与投影**：`setCamera` 支持 `center` / `zoom` / `bearing` / `pitch` / `curve` / `speed` 组合飞行；`rotateView` / `resetRotation` / `setPitchValue` 直接驱动原生相机；`setProjectionType('globe')` 启用球体投影，`addPolarStereographic` / `addUtmZone32N` / `addIdentityImage` / `registerCrsProjection` 支持极方位、UTM、Identity 与自定义 CRS。
 
 **Style Spec 表达式直通**：`setPaintProperty`、`setLayerFilter`、`setLayerStyle`、`makeZoomInterpolate`、`makeDataStep` 将表达式下沉到 MapLibre 图层，缩放与属性变化由 GPU 求值；`addCustomWebGlLayer` 接受 `CustomLayerInterface`，与地图共享 WebGL 上下文。
 
+**官方案例进阶能力**：`setGlobeAtmosphere` / `setSkyFog` / `addCrossMeridianLine` / `addGlobeTerrainHeatmap` 覆盖球体大气、世界副本与跨 180° 经线；`addCanvasSource` / `addVideoSource` / `addStretchableImage` / `addFallbackImageSymbols` / `startLiveTrack` 提供动态纹理源与实时数据流；`setRichTextLabels` / `setMapLanguage` / `addVariablePlacementLabels` / `addGeneratedIcon` 覆盖富文本、多语言、可变锚点与代码生成图标；`addGradientLine` / `addRoundedExtrusion` / `startCameraOrbit` / `setSourceTileLod` / `addFollowMouseSymbol` 提供渐变虚线、圆角挤出与相机动效；`enableBoxSelection` / `startPerformanceMonitor` / `enableHashRouting` / `enableFirstPersonWalk` 补齐交互导航；`addIndoorExtrusion` / `addHtmlClusters` / `addPopulationDensity` 覆盖室内 3D 与 HTML 聚类。
+
 **原生高 DPI 出图与全量契约**：`exportImage` 通过 `setPixelRatio(scale)` 触发原生 WebGL 重渲染输出 PNG / JPEG / PDF；WMS 1.3.0 轴序由 `wgs-wms://` 自定义协议修正；数据、服务、专题、动效、交互编辑吸附、卷帘编排、时间轴与 Three.js / deck.gl / ECharts 扩展均按统一契约实现。
 
-示例共 **10 类 43 项**，示例中心选择「MapLibre GPU」即可逐项运行与查看源码；能力矩阵见 `MAPLIBRE_CAPABILITY_MATRIX`，仅 `layer:3d-tiles` / `layer:i3s` 为引擎模型限制不支持，详细 API 见 [`docs/api/maplibre.md`](./docs/api/maplibre.md)。
+示例共 **10 类 57 项**，示例中心选择「MapLibre GPU」即可逐项运行与查看源码；能力矩阵见 `MAPLIBRE_CAPABILITY_MATRIX`，仅 `layer:i3s` 为引擎模型限制不支持，详细 API 见 [`docs/api/maplibre.md`](./docs/api/maplibre.md)。
 
 ---
 
