@@ -20,9 +20,9 @@ WebGIS 前端 SDK：一份配置生成完整地图页面，OpenLayers、Cesium�
 | OpenLayers 2D | `webgis-sdk`（等价 `webgis-sdk/ol`） | 无额外引擎包 | 全量二维 GIS：矢量/瓦片、OGC 服务、MVT/PMTiles、地形高程分析、在线制图、时间轴 | 53 项 | [`docs/sdk-api.md`](./docs/sdk-api.md) |
 | Cesium 3D | `webgis-sdk/cesium` | `cesium` | 三维地球：影像、3D Tiles / I3S、地形、通视与可视域、挖填方、节点编辑、三维动效 | 33 项 | [`docs/api/cesium.md`](./docs/api/cesium.md) |
 | Leaflet 2D | `webgis-sdk/leaflet` | `leaflet` | 轻量二维全量契约：DOM 瓦片 + SVG 矢量、独立 pane 分层、裁剪卷帘、MVT/PMTiles、WFS-T/WCS、要素编辑吸附、时间轴与专题动效、Three.js / deck.gl / ECharts 叠加 | 65 项 | [`docs/api/leaflet.md`](./docs/api/leaflet.md) |
-| MapLibre GPU | `webgis-sdk/maplibre` | `maplibre-gl` | GPU 矢量与三维：原生 MVT/PMTiles 要素拾取、3D 地形与建筑挤出、bearing/pitch/Globe 相机、Style Spec 表达式直通、自定义 WebGL 图层与原生高 DPI 出图 | 57 项 | [`docs/api/maplibre.md`](./docs/api/maplibre.md) |
+| MapLibre GPU | `webgis-sdk/maplibre` | `maplibre-gl` | GPU 矢量与三维：原生 MVT/PMTiles 要素拾取、3D 地形与建筑挤出、bearing/pitch/Globe 相机、Style Spec 表达式直通、自定义 WebGL 图层与原生高 DPI 出图 | 68 项 | [`docs/api/maplibre.md`](./docs/api/maplibre.md) |
 
-示例中心共 194 项独立示例，按引擎分组。
+示例中心共 201 项独立示例，按引擎分组。
 
 ## 安装与运行
 
@@ -208,7 +208,9 @@ page.destroy();
 
 **原生高 DPI 出图与全量契约**：`exportImage` 通过 `setPixelRatio(scale)` 触发原生 WebGL 重渲染输出 PNG / JPEG / PDF；WMS 1.3.0 轴序由 `wgs-wms://` 自定义协议修正；数据、服务、专题、动效、交互编辑吸附、卷帘编排、时间轴与 Three.js / deck.gl / ECharts 扩展均按统一契约实现。
 
-示例共 **10 类 57 项**，示例中心选择「MapLibre GPU」即可逐项运行与查看源码；能力矩阵见 `MAPLIBRE_CAPABILITY_MATRIX`，仅 `layer:i3s` 为引擎模型限制不支持，详细 API 见 [`docs/api/maplibre.md`](./docs/api/maplibre.md)。
+**官方案例第三方集成与垂直场景**：`addQuantizedMeshTerrain` 把 Cesium quantized-mesh 地形注册为 `raster-dem` 协议源；`addBabylonModel` 以 Custom Layer 共享 GL 上下文渲染 Babylon.js glTF 模型；`addTerraDrawControl` / `addMapboxDrawControl` 集成第三方绘制并兼容 MapLibre 6 类名与样式；`addLocalGeoJsonFileLoader` 通过 File System Access API（或 `input[type=file]` 回退）零上传加载本地 GeoJSON；`addPhotosphere` 实现 360° 全景与实时底图混合；`createScrollStory` 以章节滚动驱动 `flyTo`。上述第三方包均为 optional peerDependency，按需动态加载。
+
+示例共 **10 类 68 项**，示例中心选择「MapLibre GPU」即可逐项运行与查看源码；能力矩阵见 `MAPLIBRE_CAPABILITY_MATRIX`（67 项，仅 `layer:i3s` 为引擎模型限制不支持），详细 API 见 [`docs/api/maplibre.md`](./docs/api/maplibre.md)。
 
 ---
 

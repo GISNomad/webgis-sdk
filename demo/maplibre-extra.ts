@@ -1409,6 +1409,486 @@ btn('人口密度热力', () => {
   map.addPopulationDensity({ id: 'ind-density', features: densityFeatures });
   map.map.jumpTo({ center: [116.4, 37.5], zoom: 4.5, pitch: 0, bearing: 0 });
   info.textContent = '人口密度热力 + 圆点分层已叠加（56 个加权采样点）'; });
-info.textContent = '室内 3D 楼层挤出已生效';`,
+  info.textContent = '室内 3D 楼层挤出已生效';`,
     'addIndoorExtrusion 支持按 level 字段切换楼层；addHtmlClusters 使用 clusterProperties 表达式统计各震级分段并缓存 Marker。'),
+
+  // ---------- 地图级选项进阶 ----------
+  C('maplibre-map-options-advanced', 'maplibre-start', '地图级选项进阶 · 抬高视角 / 协作手势 / 署名位置',
+    'centerClampedToGround=false + elevation 抬高相机中心，cooperativeGestures 协作手势，AttributionControl 自定义角。',
+    ['centerClampedToGround', 'cooperativeGestures', 'AttributionControl'],
+`const { createMapLibreMapPage, buildMapLibreMapOptions } = await loadMapLibre();
+const page = createMapLibreMapPage('#map-root', {
+  engine: 'maplibre', preset: 'blank',
+  view: { center: [-74.01318, 40.713], zoom: 15.5, pitch: 85, bearing: -17.6 },
+  toolbar: { position: 'top-right', orientation: 'vertical', items: ['zoom-in', 'zoom-out', 'reset-view', 'fullscreen'] },
+  panels: { layers: { position: 'right', opened: true, width: 240 } },
+}, { mapOptions: buildMapLibreMapOptions({
+  centerClampedToGround: false, elevation: 541,
+  cooperativeGestures: true, attributionPosition: 'top-left', maxPitch: 105,
+}) });
+setPage(page);
+const map = page.map;
+${BAR}
+map.addXyz('https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}', { id: 'mo-osm', name: '街道底图' });
+// 对齐官方案例 3D 建筑体块，抬头至 pitch 100 时能从 541m 高空俯瞰真实建筑
+void map.addMvt('https://tiles.openfreemap.org/planet', {
+  sources: { openfreemap: { type: 'vector', url: 'https://tiles.openfreemap.org/planet' } },
+  layers: [{
+    id: 'mo-3d', type: 'fill-extrusion', 'source-layer': 'building', minzoom: 13,
+    filter: ['!=', ['get', 'hide_3d'], true],
+    paint: {
+      'fill-extrusion-color': ['interpolate', ['linear'], ['coalesce', ['get', 'render_height'], 0],
+        0, '#dfe6ee', 120, '#5b8def', 300, '#93c5fd', 541, '#f59e0b'],
+      'fill-extrusion-height': ['interpolate', ['linear'], ['zoom'], 13, 0, 14, ['coalesce', ['get', 'render_height'], 90]],
+      'fill-extrusion-base': ['interpolate', ['linear'], ['zoom'], 13, 0, 14, ['coalesce', ['get', 'render_min_height'], 0]],
+      'fill-extrusion-opacity': 0.85,
+    },
+  }],
+}, { id: 'mo-buildings', name: '3D 建筑', sourceLayer: 'building' });
+map.setAttributionPosition('top-left');
+info.textContent = 'centerClampedToGround=false · elevation=541m · maxPitch=105 · 协作手势已开启';
+btn('中心抬高 541m + pitch 100', () => {
+  map.setCenterClampedToGround(false, 541);
+  map.map.setPitch(100);
+  info.textContent = '中心高程 ' + map.getCenterElevation() + 'm · pitch ' + map.map.getPitch() + '°';
+});
+btn('中心贴地 + pitch 70', () => {
+  map.setCenterClampedToGround(true, 0);
+  map.map.setPitch(70);
+  info.textContent = '中心贴地 · pitch ' + map.map.getPitch() + '°';
+});
+btn('协作手势开关', () => {
+  const next = !map.isCooperativeGesturesEnabled();
+  map.setCooperativeGestures(next);
+  info.textContent = 'cooperativeGestures = ' + map.isCooperativeGesturesEnabled() + '（需按住 Ctrl 滚轮缩放）';
+});
+let attrTop = true;
+btn('署名位置切换', () => {
+  attrTop = !attrTop;
+  map.setAttributionPosition(attrTop ? 'top-left' : 'bottom-right');
+  info.textContent = '署名控件已移至 ' + (attrTop ? '左上角' : '右下角');
+});`,
+    '官方案例 set-center-point-above-ground / cooperative-gestures / change-the-default-position-for-attribution 的 SDK 封装。'),
+
+  // ---------- 图标与字体进阶 ----------
+  C('maplibre-symbols-fonts', 'maplibre-data', '图标与字体进阶 · 远程 SVG / 动画图标 / 帧序列 / Web Font',
+    'setMissingStyleImageResolver 解析远程 SVG，StyleImageInterface 生成脉冲动画图标，image source 轮播雷达帧，font-faces 与 Web Font 标注。',
+    ['setMissingStyleImageResolver', 'font-faces', 'Web Font'],
+`const { createMapLibreMapPage, DEFAULT_GLYPHS_URL } = await loadMapLibre();
+const page = createMapLibreMapPage('#map-root', {
+  engine: 'maplibre', preset: 'blank',
+  view: { center: [116.397, 39.908], zoom: 10 },
+  toolbar: { position: 'top-right', orientation: 'vertical', items: ['zoom-in', 'zoom-out', 'reset-view', 'fullscreen'] },
+  panels: { layers: { position: 'right', opened: true, width: 240 } },
+});
+setPage(page);
+const map = page.map;
+${BAR}
+map.addXyz('https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}', { id: 'sf-osm', name: '街道底图' });
+map.map.once('style.load', () => { if (!map.map.getStyle()?.glyphs) map.map.setGlyphs(DEFAULT_GLYPHS_URL); });
+const pt = (lng, lat, props) => ({ type: 'Feature', properties: props || {}, geometry: { type: 'Point', coordinates: [lng, lat] } });
+let svgSym = null;
+btn('远程 SVG 符号', () => {
+  if (svgSym) { svgSym.remove(); svgSym = null; }
+  svgSym = map.addRemoteSvgSymbol({
+    id: 'sf-svg', url: 'https://maplibre.org/maplibre-gl-js/docs/assets/logo.svg',
+    features: { type: 'FeatureCollection', features: [pt(0, 0, { name: 'MapLibre SVG' })] },
+    iconSize: 1.5,
+  });
+  map.map.jumpTo({ center: [0, 0], zoom: 2 });
+  info.textContent = '远程 SVG 已通过 setMissingStyleImageResolver 注册为 icon-image';
+});
+let animIcon = null;
+btn('Canvas 动画图标', () => {
+  if (animIcon) { animIcon.remove(); animIcon = null; }
+  animIcon = map.addAnimatedIcon({
+    id: 'sf-pulse', durationMs: 1000,
+    features: { type: 'FeatureCollection', features: [pt(116.397, 39.908, { name: '北京' }), pt(121.473, 31.230, { name: '上海' })] },
+  });
+  map.map.jumpTo({ center: [116.397, 39.908], zoom: 4 });
+  info.textContent = 'StyleImageInterface 逐帧绘制脉冲图标并 triggerRepaint';
+});
+let radar = null;
+btn('雷达帧序列', () => {
+  if (radar) { radar.remove(); radar = null; }
+  const urls = [0, 1, 2, 3, 4].map((i) => 'https://maplibre.org/maplibre-gl-js/docs/assets/radar' + i + '.gif');
+  radar = map.addImageSeries({
+    id: 'sf-radar', urls, intervalMs: 250, opacity: 0.85,
+    coordinates: [[-80.425, 46.437], [-71.516, 46.437], [-71.516, 37.936], [-80.425, 37.936]],
+  });
+  map.map.jumpTo({ center: [-75.789, 41.874], zoom: 5 });
+  info.textContent = '5 帧 image source 每 250ms updateImage 轮播';
+});
+const fontFaces = {
+  'Noto Sans Regular': [
+    { url: 'https://cdn.jsdelivr.net/gh/notofonts/notofonts.github.io/fonts/NotoSansGeorgian/hinted/ttf/NotoSansGeorgian-Regular.ttf', 'unicode-range': ['U+10A0-10FF', 'U+1C90-1CBF'] },
+    { url: 'https://cdn.jsdelivr.net/gh/notofonts/notofonts.github.io/fonts/NotoSansArmenian/hinted/ttf/NotoSansArmenian-Regular.ttf', 'unicode-range': ['U+0530-058F'] },
+  ],
+};
+const fontData = [
+  ['თბილისი', 44.8271, 41.7151], ['ბათუმი', 41.6367, 41.6168],
+  ['Երևան', 44.5152, 40.1872], ['Գյումրի', 43.8453, 40.7894],
+  ['Trabzon', 39.7168, 41.0027], ['Erzurum', 41.2769, 39.9043],
+];
+btn('Font Faces 小语种', () => {
+  map.setFontFaces(fontFaces);
+  const src = map.map.getSource('sf-font-src');
+  const fc = { type: 'FeatureCollection', features: fontData.map(([name, lng, lat]) => pt(lng, lat, { name })) };
+  if (src) src.setData(fc);
+  else {
+    map.map.addSource('sf-font-src', { type: 'geojson', data: fc });
+    map.map.addLayer({ id: 'sf-font-layer', type: 'symbol', source: 'sf-font-src',
+      layout: { 'text-field': ['get', 'name'], 'text-font': ['Noto Sans Regular'], 'text-size': 20 },
+      paint: { 'text-color': '#ffffff', 'text-halo-color': '#000000', 'text-halo-width': 1 } });
+  }
+  map.map.jumpTo({ center: [42.3, 40.95], zoom: 5.8 });
+  info.textContent = 'style font-faces 按 unicode-range 渲染格鲁吉亚语 / 亚美尼亚语 / 拉丁标注';
+});
+btn('Web Font 标注', async () => {
+  const link = document.createElement('link');
+  link.rel = 'stylesheet';
+  link.href = 'https://fonts.googleapis.com/css2?family=Rampart+One&display=swap';
+  document.head.appendChild(link);
+  const ok = await map.useWebFont({ family: 'Rampart One', fontSpec: "24px 'Rampart One'", layerIds: ['sf-font-layer'] });
+  map.map.getSource('sf-font-src')?.setData({ type: 'FeatureCollection', features: [
+    pt(137.9054972, 36.3044083, { name: 'Azumino' }), pt(137.9687141, 36.2382047, { name: 'Matsumoto' }),
+  ] });
+  map.map.jumpTo({ center: [137.915, 36.259], zoom: 9 });
+  info.textContent = 'Web Font Rampart One 已加载：' + ok;
+});
+info.textContent = '点击按钮逐项体验图标与字体进阶能力';`,
+    '远程 SVG 通过 setMissingStyleImageResolver 按需加载；font-faces 使用 MapLibre 6 原生字体文件声明。'),
+
+  // ---------- Globe 自定义 WebGL 层 ----------
+  C('maplibre-globe-custom-advanced', 'maplibre-start', 'Globe 自定义 WebGL 层 · 三角面 / 细分瓦片 / 缩放换算',
+    'shaderData.variantName 自适应 globe/mercator 的 projectTile 着色器；createTileMesh 细分瓦片；高纬度缩放补偿。',
+    ['CustomLayerInterface', 'createTileMesh', 'getGlobeZoomAdjustment'],
+`${BLANK_PAGE}
+map.addXyz('https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}', { id: 'gc-osm', name: '街道底图' });
+map.setMapProjection('globe');
+map.map.jumpTo({ center: [7.5, 58], zoom: 2.5, pitch: 0 });
+let simple = null;
+btn('Globe 三角面', () => {
+  if (simple) simple.remove();
+  simple = map.addGlobeSimpleCustomLayer({ id: 'gc-tri', color: [1, 0, 1, 0.75] });
+  info.textContent = '自定义 WebGL 三角面已随 globe/mercator 自动切换 projectTile 着色器';
+});
+let tiles = null;
+btn('细分瓦片网格', () => {
+  if (tiles) tiles.remove();
+  tiles = map.addGlobeTileMeshCustomLayer({ id: 'gc-mesh', alpha: 0.45 });
+  info.textContent = 'createTileMesh 细分瓦片网格已贴合球面渲染';
+});
+btn('保持星球大小飞行', () => {
+  const adj = map.getGlobeZoomAdjustment(map.map.getCenter().lat, 80);
+  map.flyToGlobeWithConsistentSize({ center: [0, 80], zoomDelta: 1.5 });
+  info.textContent = '高纬度缩放补偿量 ' + adj.toFixed(2) + '，抵消球体自动放大';
+});
+btn('移除自定义层', () => { simple?.remove(); tiles?.remove(); simple = null; tiles = null;
+  info.textContent = 'Globe 自定义层已移除'; });
+info.textContent = 'Globe 投影已启用 · 点击叠加自定义 WebGL 层';`,
+    '官方案例 add-a-simple-custom-layer-on-a-globe / add-a-custom-layer-with-tiles-to-a-globe / zoom-and-planet-size-relation-on-globe。'),
+
+  // ---------- 极方位 GeoJSON 与地理编码 ----------
+  C('maplibre-polar-geojson-geocode', 'maplibre-services', '非墨卡托 GeoJSON 与 Nominatim 地理编码',
+    'importScriptInWorkers 注入 proj4 处理器使 GeoJSON 在 EPSG:3413 下正确切片；Nominatim 正向地理编码纯 fetch 封装。',
+    ['importScriptInWorkers', 'EPSG:3413', 'Nominatim'],
+`${BLANK_PAGE}
+map.addPolarGeoJson({ id: 'pg-polar' });
+info.textContent = 'EPSG:3413 极方位投影 + NASA GIBS 影像 + 北极城市 GeoJSON 已叠加';
+btn('Worker 投影处理器', async () => {
+  try { await map.importProjectionHandlerInWorkers(); info.textContent = 'Worker setProjectionHandler(proj4) 已注入，GeoJSON 按 CRS 切片'; }
+  catch (e) { info.textContent = 'Worker 投影脚本注入失败：' + String(e); }
+});
+btn('Nominatim 地理编码', async () => {
+  const geoPromise = (async () => {
+    try { return { res: await map.geocodeWithNominatim('Beijing', { limit: 3 }), source: 'Nominatim 在线' }; }
+    catch {
+      const mockFetch = async () => new Response(JSON.stringify({ features: [
+        { bbox: [116.20, 39.70, 116.60, 40.10], properties: { display_name: '北京市, 中国' } },
+        { bbox: [121.30, 31.10, 121.70, 31.50], properties: { display_name: '上海市, 中国' } },
+        { bbox: [113.95, 22.45, 114.35, 22.85], properties: { display_name: '深圳市, 中国' } },
+      ] }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+      return { res: await map.geocodeWithNominatim('中国城市', { limit: 3, fetchImpl: mockFetch }),
+        source: '离线样例（线上 Nominatim 不可达）' };
+    }
+  })();
+  map.setMapProjection('mercator');
+  await new Promise((resolve) => { let done = false; const finish = () => { if (!done) { done = true; resolve(); } };
+    map.map.once('idle', finish); setTimeout(finish, 2000); });
+  if (!map.layers.get('pg-osm')) map.addXyz('https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}', { id: 'pg-osm', name: '街道底图' });
+  const { res, source } = await geoPromise;
+  const src = map.map.getSource('pg-geocode-src');
+  const fc = { type: 'FeatureCollection', features: res.features };
+  if (src) src.setData(fc);
+  else {
+    map.map.addSource('pg-geocode-src', { type: 'geojson', data: fc });
+    map.map.addLayer({ id: 'pg-geocode-layer', type: 'circle', source: 'pg-geocode-src',
+      paint: { 'circle-radius': 10, 'circle-color': '#ef4444', 'circle-stroke-width': 2, 'circle-stroke-color': '#fff' } });
+  }
+  const first = res.features[0]?.center;
+  if (first) map.map.jumpTo({ center: first, zoom: 8 });
+  info.textContent = source + ' · 命中 ' + res.features.length + ' 条：' + res.features.map((f) => f.text).join(' / ');
+});`,
+    'Worker 注入 proj4 与 maplibregl.importScriptInWorkers 是 MapLibre 6 非墨卡托 GeoJSON 正确切片的关键。'),
+
+  // ---------- B/C 档：官方案例第三方集成与垂直场景 ----------
+  C('maplibre-quantized-mesh', 'maplibre-services', 'Quantized Mesh 3D Tiles 地形 · swisstopo',
+    '把 quantized-mesh 地形数据集注册为 raster-dem 协议源，驱动 setTerrain、hillshade 与 2D 底图贴地。',
+    ['quantized-mesh', 'setTerrain', 'swisstopo'],
+`${BASE}
+const { buildMapLibreMapOptions } = await loadMapLibre();
+const page = createMapLibreMapPage('#map-root', {
+  engine: 'maplibre', preset: 'blank',
+  view: { center: [7.74, 45.96], zoom: 10.6, pitch: 60, bearing: -15 },
+  toolbar: { position: 'top-right', orientation: 'vertical', items: ['zoom-in', 'zoom-out', 'reset-view', 'fullscreen'] },
+  panels: { layers: { position: 'right', opened: true, width: 240 } },
+}, { mapOptions: buildMapLibreMapOptions({ maxPitch: 85 }) });
+setPage(page);
+const map = page.map;
+map.addXyz('https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}', { id: 'qm-basemap', name: '街道底图' });
+${BAR}
+let qmHandle = null;
+info.textContent = '正在加载 swisstopo quantized-mesh layer.json ...';
+try {
+  qmHandle = await map.addQuantizedMeshTerrain({
+    layerJsonUrl: 'https://3d.geo.admin.ch/ch.swisstopo.terrain.3d/v1/layer.json',
+    boundsOverride: { west: 5.6, south: 45.5, east: 11.0, north: 48.2 },
+    maxZoom: 14, attribution: 'Terrain: swisstopo', exaggeration: 1.2, hillshade: true,
+  });
+  window.__quantized = qmHandle;
+  info.textContent = 'Quantized Mesh 地形已接入 · 协议 ' + qmHandle.protocol + ' · 最大缩放 ' + qmHandle.dataset.maxZoom;
+} catch (e) {
+  info.textContent = '地形加载失败：' + String(e);
+}
+btn('查看中心高程', () => {
+  const c = map.map.getCenter();
+  const h = map.map.queryTerrainElevation(c);
+  info.textContent = '中心 [' + c.lng.toFixed(3) + ', ' + c.lat.toFixed(3) + '] 高程 ' + (h == null ? '无数据' : h.toFixed(1) + ' m');
+});
+btn('放大地形夸张', () => {
+  map.map.setTerrain({ source: qmHandle?.terrainSourceId, exaggeration: 2.4 });
+  info.textContent = '地形夸张系数 2.4';
+});
+btn('移除地形', () => { if (qmHandle) { qmHandle.remove(); qmHandle = null; info.textContent = 'Quantized Mesh 地形与 hillshade 已移除'; } });`,
+    '官方案例 add-3d-terrain-from-quantized-mesh-tiles 的 SDK 封装；地形瓦片按需重采样为 terrarium raster-dem。'),
+
+  C('maplibre-babylon-model', 'maplibre-extensions', 'Babylon.js 3D 模型 · glTF 与相机同步',
+    'Custom Style Layer 共享 WebGL 上下文，Mercator worldMatrix 驱动 Babylon 场景，随底图缩放旋转俯仰。',
+    ['babylonjs', 'glTF', 'CustomLayerInterface'],
+`${BASE}
+const page = createMapLibreMapPage('#map-root', {
+  engine: 'maplibre', preset: 'blank',
+  view: { center: [148.9819, -35.3981], zoom: 18, pitch: 60 },
+  toolbar: { position: 'top-right', orientation: 'vertical', items: ['zoom-in', 'zoom-out', 'reset-view', 'fullscreen'] },
+  panels: { layers: { position: 'right', opened: true, width: 240 } },
+});
+setPage(page);
+const map = page.map;
+map.addXyz('https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}', { id: 'bb-base', name: '街道底图' });
+${BAR}
+info.textContent = '正在加载 Babylon.js 与 glTF 模型 ...';
+// 本地轻量 glTF 与官方案例 34M_17.gltf 同走 SceneLoader.LoadAssetContainerAsync 链路
+const MODEL = '/assets/babylon-tower.gltf';
+const OFFICIAL_MODEL = 'https://maplibre.org/maplibre-gl-js/docs/assets/34M_17/34M_17.gltf';
+const handle = await map.addBabylonModel({
+  layerId: 'bb-model', lngLat: [148.9819, -35.39847], modelUrl: MODEL,
+  cloneOffsets: [{ x: 25, z: 25 }], showAxes: true,
+  onModelLoaded: ({ cloned }) => { info.textContent = 'Babylon.js glTF 模型就绪 · 克隆 ' + cloned + ' 个 · 拖拽底图验证相机同步'; },
+  onModelError: (e) => { info.textContent = '模型加载失败，显示占位几何：' + String(e); },
+});
+window.__babylon = handle;
+btn('切换模型显隐', () => {
+  if (map.map.getLayer(handle.layerId)) { map.map.removeLayer(handle.layerId); info.textContent = 'Babylon 图层已移除'; }
+  else { void map.addBabylonModel({ layerId: handle.layerId, lngLat: [148.9819, -35.39847], modelUrl: MODEL, cloneOffsets: [{ x: 25, z: 25 }] }); info.textContent = 'Babylon 图层已重新挂载'; }
+});
+btn('加载官方案例大模型', () => {
+  info.textContent = '正在加载官方案例 34M_17.gltf（约 5.7MB，受网络带宽影响）...';
+  void handle.loadModel(OFFICIAL_MODEL);
+});
+btn('强调俯视视角', () => { map.map.easeTo({ pitch: 72, bearing: -28, zoom: 18.4 }); info.textContent = '相机已俯视旋转，模型随视角同步'; });`,
+    '官方案例 add-a-3d-model-with-babylonjs 的 SDK 封装；按官方案例设置 useHighPrecisionMatrix 与 scene.autoClear=false。'),
+
+  C('maplibre-terra-draw', 'maplibre-extensions', 'Terra Draw 第三方绘制控件',
+    '通过 @watergis/maplibre-gl-terradraw 挂载点/线/面/矩形/圆/自由手绘/扇形等绘制模式。',
+    ['terra-draw', '第三方绘制', 'IControl'],
+`${BASE}
+const page = createMapLibreMapPage('#map-root', {
+  engine: 'maplibre', preset: 'blank',
+  view: { center: [-91.874, 42.76], zoom: 12 },
+  toolbar: { position: 'top-right', orientation: 'vertical', items: ['zoom-in', 'zoom-out', 'reset-view', 'fullscreen'] },
+  panels: { layers: { position: 'right', opened: true, width: 240 } },
+});
+setPage(page);
+const map = page.map;
+map.addXyz('https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}', { id: 'td-base', name: '街道底图' });
+${BAR}
+const draw = await map.addTerraDrawControl({ open: true });
+window.__terraDraw = draw;
+info.textContent = 'Terra Draw 已挂载 · 左上角选择绘制模式（点 / 线 / 面 / 矩形 / 圆 / 自由手绘）';
+btn('查看已绘制要素', () => {
+  const fc = draw.control?.getFeatures?.();
+  info.textContent = 'Terra Draw 已绘制要素：' + (fc?.features?.length ?? 0) + ' 个（左上角可切换绘制模式）';
+});`,
+    '官方案例 draw-geometries-with-terra-draw 的 SDK 封装；控件与样式按需加载。'),
+
+  C('maplibre-mapbox-draw', 'maplibre-extensions', 'Mapbox GL Draw 多边形与球面面积',
+    '修正 Mapbox Draw 的 MapLibre CSS 类名并注入兼容样式，绘制/修改/删除多边形时实时计算面积。',
+    ['mapbox-gl-draw', '面积', 'draw.create'],
+`${BASE}
+const { sphericalPolygonArea } = await loadMapLibre();
+const page = createMapLibreMapPage('#map-root', {
+  engine: 'maplibre', preset: 'blank',
+  view: { center: [-91.874, 42.76], zoom: 12 },
+  toolbar: { position: 'top-right', orientation: 'vertical', items: ['zoom-in', 'zoom-out', 'reset-view', 'fullscreen'] },
+  panels: { layers: { position: 'right', opened: true, width: 240 } },
+});
+setPage(page);
+const map = page.map;
+map.addXyz('https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}', { id: 'md-base', name: '街道底图' });
+${BAR}
+const draw = await map.addMapboxDrawControl();
+window.__mapboxDraw = draw;
+const box = document.createElement('div');
+box.setAttribute('data-testid', 'mapbox-draw-area');
+box.style.cssText = 'position:absolute;left:12px;bottom:42px;z-index:5;padding:10px 14px;background:rgba(15,23,42,.88);color:#fff;font:13px/1.5 system-ui;border-radius:6px;';
+box.textContent = '点击左上角多边形工具开始绘制';
+document.querySelector('.g-stage').appendChild(box);
+const updateArea = () => {
+  const data = draw.getAll();
+  const area = sphericalPolygonArea(data.features);
+  box.textContent = data.features.length
+    ? '要素 ' + data.features.length + ' 个 · 面积 ' + Math.round(area * 100) / 100 + ' 平方米'
+    : '点击左上角多边形工具开始绘制';
+};
+map.map.on('draw.create', updateArea);
+map.map.on('draw.update', updateArea);
+map.map.on('draw.delete', updateArea);
+info.textContent = 'Mapbox GL Draw 已挂载（MapLibre 类名兼容已开启）';
+btn('进入多边形绘制', () => draw.changeMode('draw_polygon'));
+btn('清空绘制', () => { draw.deleteAll(); updateArea(); });`,
+    '官方案例 draw-polygon-with-mapbox-gl-draw 的 SDK 封装；sphericalPolygonArea 对齐 turf.area 量级。'),
+
+  C('maplibre-local-geojson', 'maplibre-data', '本地 GeoJSON · File System Access 与回退上传',
+    '优先 window.showOpenFilePicker 直接读取磁盘 GeoJSON，不支持时回退 input[type=file]，按点/线/面自动分层。',
+    ['showOpenFilePicker', 'FileReader', '本地文件'],
+`${BASE}
+const page = createMapLibreMapPage('#map-root', {
+  engine: 'maplibre', preset: 'blank',
+  view: { center: [116.397, 39.908], zoom: 10 },
+  toolbar: { position: 'top-right', orientation: 'vertical', items: ['zoom-in', 'zoom-out', 'reset-view', 'fullscreen'] },
+  panels: { layers: { position: 'right', opened: true, width: 240 } },
+});
+setPage(page);
+const map = page.map;
+map.addXyz('https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}', { id: 'lf-base', name: '街道底图' });
+${BAR}
+const loader = map.addLocalGeoJsonFileLoader({
+  name: '本地 GeoJSON',
+  onLoaded: (data) => { info.textContent = '本地 GeoJSON 已加载 · ' + data.features.length + ' 个要素（自动分点/线/面三层）'; },
+  onError: (e) => { info.textContent = '解析失败：' + String(e); },
+});
+window.__localGeoJson = loader;
+info.textContent = '支持 ' + ('showOpenFilePicker' in window ? 'File System Access API' : 'input[type=file] 回退') + '，无需服务端上传';
+btn('选择本地 GeoJSON 文件', () => { void loader.pickFile(); });
+btn('加载内置点线面样例', () => {
+  const fc = { type: 'FeatureCollection', features: [
+    { type: 'Feature', properties: { name: '北京' }, geometry: { type: 'Point', coordinates: [116.397, 39.908] } },
+    { type: 'Feature', properties: { name: '天津' }, geometry: { type: 'Point', coordinates: [117.200, 39.134] } },
+    { type: 'Feature', properties: { name: '京沪线' }, geometry: { type: 'LineString', coordinates: [[116.397, 39.908], [117.200, 39.134]] } },
+    { type: 'Feature', properties: { name: '京津冀示意面' }, geometry: { type: 'Polygon', coordinates: [[[115.6, 39.2], [117.6, 39.2], [117.6, 40.2], [115.6, 40.2], [115.6, 39.2]]] } },
+  ] };
+  void loader.loadText(JSON.stringify(fc));
+});
+btn('移除本地图层', () => { loader.remove(); info.textContent = '本地 GeoJSON 图层已移除'; });`,
+    '官方案例 view-local-geojson-experimental / view-local-geojson 的 SDK 统一封装。'),
+
+  C('maplibre-photosphere', 'maplibre-start', '360° 全景 · 与实时底图混合',
+    '点击蓝色标记平滑进入巴黎塞纳河 360° 全景球，拖拽环视，退出后恢复原相机视角。',
+    ['photosphere', '360°', 'CustomLayerInterface'],
+`${BASE}
+const { buildMapLibreMapOptions } = await loadMapLibre();
+const OUTSIDE = { center: [2.286828, 48.856625], zoom: 17, pitch: 60, bearing: -30 };
+const page = createMapLibreMapPage('#map-root', {
+  engine: 'maplibre', preset: 'blank', view: OUTSIDE,
+  toolbar: { position: 'top-right', orientation: 'vertical', items: ['zoom-in', 'zoom-out', 'reset-view', 'fullscreen'] },
+  panels: { layers: { position: 'right', opened: true, width: 240 } },
+}, { mapOptions: buildMapLibreMapOptions({ centerClampedToGround: false, maxPitch: 175 }) });
+setPage(page);
+const map = page.map;
+map.addXyz('https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}', { id: 'ps-base', name: '街道底图' });
+${BAR}
+const exitBtn = document.createElement('button');
+exitBtn.className = 'g-btn';
+exitBtn.textContent = '退出 360° 全景';
+exitBtn.style.display = 'none';
+exitBtn.setAttribute('data-testid', 'photosphere-exit');
+bar.appendChild(exitBtn);
+const p = await map.addPhotosphere({
+  lngLat: [2.286828, 48.856625],
+  imageUrl: '/assets/photosphere-panorama.jpg',
+  exitView: OUTSIDE,
+  onEnter: () => { info.textContent = '已进入全景 · 按住拖拽环视'; exitBtn.style.display = ''; },
+  onExit: () => { info.textContent = '已退出全景 · 点击蓝色标记可再次进入'; exitBtn.style.display = 'none'; },
+});
+window.__photosphere = p;
+info.textContent = '点击蓝色标记进入 360° 全景 · 当前模式：' + p.getMode();
+exitBtn.onclick = () => p.exit();
+btn('直接进入全景', () => p.enter());`,
+    '官方案例 enter-a-360-photosphere 的 SDK 封装；需 centerClampedToGround=false 与 maxPitch > 90。'),
+
+  C('maplibre-scroll-story', 'maplibre-start', '滚动叙事 · 章节驱动相机飞行',
+    '右侧滚动文本章节，检测当前可见章节并 flyTo 到对应地点与相机视角，同步高亮章节。',
+    ['scrollytelling', 'flyTo', 'isElementOnScreen'],
+`${BASE}
+const page = createMapLibreMapPage('#map-root', {
+  engine: 'maplibre', preset: 'blank',
+  view: { center: [-0.15591514, 51.51830379], zoom: 15.5, bearing: 27, pitch: 20 },
+  toolbar: { position: 'top-right', orientation: 'vertical', items: ['zoom-in', 'zoom-out', 'reset-view', 'fullscreen'] },
+});
+setPage(page);
+const map = page.map;
+map.addXyz('https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}', { id: 'ss-base', name: '伦敦街道底图' });
+${BAR}
+const root = document.getElementById('map-root');
+root.style.cssText = 'position:absolute;left:0;top:0;width:50%;height:100%;';
+const story = document.createElement('div');
+story.id = 'wgs-scroll-story';
+story.setAttribute('data-testid', 'scroll-story');
+story.style.cssText = 'position:absolute;right:0;top:0;width:50%;height:100%;overflow-y:auto;background:#f8fafc;color:#0f172a;font:14px/1.6 system-ui;z-index:4;';
+const chapters = [
+  { id: 'baker', title: '221B Baker St.', center: [-0.15591514, 51.51830379], zoom: 15.5, bearing: 27, pitch: 20, text: '1895 年 11 月，伦敦雾气弥漫，福尔摩斯与华生收到迈克罗夫特的电报。' },
+  { id: 'aldgate', title: 'Aldgate Station', center: [-0.07571203, 51.51424049], zoom: 15, bearing: 150, pitch: 0, text: '韦斯特的尸体在奥尔德盖特车站铁轨上被发现，潜艇图纸失窃。' },
+  { id: 'london-bridge', title: 'London Bridge', center: [-0.08533793, 51.50438536], zoom: 13, bearing: 90, pitch: 40, text: '福尔摩斯在伦敦桥发电报，请迈克罗夫特列出所有在英外国间谍名单。' },
+  { id: 'woolwich', title: 'Woolwich Arsenal', center: [0.05991101, 51.48752939], zoom: 12.3, bearing: 90, pitch: 0, text: '伍尔维奇兵工厂：韦斯特并不掌握盗窃所需的三把钥匙。' },
+  { id: 'gloucester', title: 'Gloucester Road', center: [-0.18335806, 51.49439521], zoom: 15.3, bearing: 45, pitch: 20, text: '线索指向格洛斯特路附近的考菲尔德花园 13 号。' },
+  { id: 'caulfield-gardens', title: '13 Caulfield Gardens', center: [-0.19684993, 51.5033856], zoom: 12.3, bearing: 180, pitch: 0, text: '凶手把尸体置于停靠列车顶，列车驶向奥尔德盖特后尸体坠落。' },
+  { id: 'telegraph', title: 'The Daily Telegraph', center: [-0.10669358, 51.51433123], zoom: 17.3, bearing: 90, pitch: 40, text: '福尔摩斯刊登广告引出真凶：瓦尔特上校。' },
+  { id: 'charing-cross', title: 'Charing Cross Hotel', center: [-0.12416858, 51.50779757], zoom: 14.3, bearing: 90, pitch: 20, text: '查令十字饭店吸烟室，福尔摩斯与华生抓获全部罪犯。' },
+];
+for (const ch of chapters) {
+  const sec = document.createElement('section');
+  sec.id = ch.id;
+  sec.setAttribute('data-chapter-id', ch.id);
+  sec.style.cssText = 'padding:22px 26px;border-bottom:1px solid #e2e8f0;opacity:.3;transition:opacity .25s;min-height:160px;';
+  sec.innerHTML = '<h3 style="margin:0 0 8px;font-size:16px;">' + ch.title + '</h3><p style="margin:0;">' + ch.text + '</p>';
+  story.appendChild(sec);
+}
+document.querySelector('.g-stage').appendChild(story);
+const syncOpacity = () => {
+  story.querySelectorAll('section').forEach((s) => { s.style.opacity = s.classList.contains('active') ? '1' : '.3'; });
+};
+const scroller = map.createScrollStory({ chapters, scrollContainer: story, activeClass: 'active',
+  onChange: (id, index) => { info.textContent = '章节 ' + (index + 1) + '/' + chapters.length + '：' + id; syncOpacity(); } });
+syncOpacity();
+window.__scrollStory = scroller;
+info.textContent = '向下滚动右侧章节，地图按章节坐标飞行';
+btn('下一章', () => {
+  const list = chapters.map((c) => c.id);
+  const next = list[(list.indexOf(scroller.getActiveChapter()) + 1) % list.length];
+  story.querySelector('#' + next)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  scroller.goTo(next);
+  info.textContent = '当前章节：' + next;
+});`,
+    '官方案例 fly-to-a-location-based-on-scroll-position 的 SDK 封装。'),
 ];

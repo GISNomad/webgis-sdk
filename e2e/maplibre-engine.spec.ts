@@ -22,6 +22,11 @@ const MAPLIBRE_EXAMPLES = [
   'maplibre-echarts-scatter', 'maplibre-echarts-lines', 'maplibre-echarts-custom',
   'maplibre-globe-advanced', 'maplibre-dynamic-sources', 'maplibre-labels-advanced',
   'maplibre-expressions-advanced', 'maplibre-interaction-advanced', 'maplibre-indoor-cluster',
+  'maplibre-map-options-advanced', 'maplibre-symbols-fonts', 'maplibre-globe-custom-advanced',
+  'maplibre-polar-geojson-geocode',
+  'maplibre-quantized-mesh', 'maplibre-babylon-model', 'maplibre-terra-draw',
+  'maplibre-mapbox-draw', 'maplibre-local-geojson', 'maplibre-photosphere',
+  'maplibre-scroll-story',
 ];
 
 test('示例中心与 API 文档切换到 MapLibre GPU 引擎', async ({ page }) => {
@@ -892,16 +897,16 @@ test('MapLibre MLT 矢量瓦片与 addProtocol 属性变换', async ({ page }) =
 test('MapLibre 非墨卡托投影：EPSG:3413 / EPSG:25832 / identity 切换', async ({ page }) => {
   await page.goto('/example.html?demo=maplibre-non-mercator');
   await expect(page.locator('#map-root canvas.maplibregl-canvas').first()).toBeVisible();
-  await expect.poll(() => page.evaluate(() => (window as any).__page?.map?.map?.getProjection().type)).toBe('EPSG:3413');
+  await expect.poll(() => page.evaluate(() => (window as any).__page?.map?.map?.getProjection()?.type)).toBe('EPSG:3413');
   await expect.poll(() => page.evaluate(() => Boolean((window as any).__page?.map?.map?.getLayer('wgs-l-polar-3413-base')))).toBe(true);
   await page.getByRole('button', { name: 'UTM 32N EPSG:25832' }).click();
-  await expect.poll(() => page.evaluate(() => (window as any).__page?.map?.map?.getProjection().type)).toBe('EPSG:25832');
+  await expect.poll(() => page.evaluate(() => (window as any).__page?.map?.map?.getProjection()?.type)).toBe('EPSG:25832');
   await expect.poll(() => page.evaluate(() => Boolean((window as any).__page?.map?.map?.getLayer('wgs-l-utm-25832')))).toBe(true);
   await page.getByRole('button', { name: 'Identity 平面图片' }).click();
-  await expect.poll(() => page.evaluate(() => (window as any).__page?.map?.map?.getProjection().type)).toBe('identity');
+  await expect.poll(() => page.evaluate(() => (window as any).__page?.map?.map?.getProjection()?.type)).toBe('identity');
   await expect.poll(() => page.evaluate(() => Boolean((window as any).__page?.map?.map?.getLayer('wgs-l-identity-img-img')))).toBe(true);
   await page.getByRole('button', { name: '回到墨卡托' }).click();
-  await expect.poll(() => page.evaluate(() => (window as any).__page?.map?.map?.getProjection().type)).toBe('mercator');
+  await expect.poll(() => page.evaluate(() => (window as any).__page?.map?.map?.getProjection()?.type)).toBe('mercator');
   await expect.poll(() => page.evaluate(() => Boolean((window as any).__page?.map?.map?.getLayer('wgs-l-offline-grid-tile')))).toBe(true);
   await expectNoRuntimeErrors(page, 'maplibre-non-mercator');
 });
@@ -909,7 +914,7 @@ test('MapLibre 非墨卡托投影：EPSG:3413 / EPSG:25832 / identity 切换', a
 test('MapLibre 球体与全球进阶：大气 / 世界副本 / 跨 180° 经线 / 球体地形热力', async ({ page }) => {
   await page.goto('/example.html?demo=maplibre-globe-advanced');
   await expect(page.locator('#map-root canvas.maplibregl-canvas').first()).toBeVisible();
-  await expect.poll(() => page.evaluate(() => (window as any).__page?.map?.map?.getProjection().type)).toBe('globe');
+  await expect.poll(() => page.evaluate(() => (window as any).__page?.map?.map?.getProjection()?.type)).toBe('globe');
   await expect.poll(() => page.evaluate(() => Boolean((window as any).__page?.map?.map?.getLayer('globe-route')))).toBe(true);
   const state = await page.evaluate(() => {
     const map = (window as any).__page.map.map;
@@ -927,7 +932,7 @@ test('MapLibre 球体与全球进阶：大气 / 世界副本 / 跨 180° 经线 
   // 再次开启则允许定位到 180° 经线并绘制重复世界
   await expect.poll(() => page.evaluate(() => {
     const m = (window as any).__page.map.map;
-    return m.getProjection().type === 'mercator' && m.getCenter().lng < 100;
+    return m.getProjection()?.type === 'mercator' && m.getCenter().lng < 100;
   })).toBe(true);
   await page.getByRole('button', { name: '切换世界副本' }).click();
   await expect.poll(() => page.evaluate(() => {
@@ -1062,4 +1067,223 @@ test('MapLibre 室内 3D 与 HTML 聚类：楼层挤出 / 环形图 Marker / 人
       && Array.isArray(m.getPaintProperty('ind-density', 'heatmap-opacity'));
   })).toBe(true);
   await expectNoRuntimeErrors(page, 'maplibre-indoor-cluster');
+});
+
+test('MapLibre 地图级选项：抬高中心点 / 协作手势 / 署名位置', async ({ page }) => {
+  await page.goto('/example.html?demo=maplibre-map-options-advanced');
+  await expect(page.locator('#map-root canvas.maplibregl-canvas').first()).toBeVisible();
+  const init = await page.evaluate(() => ({
+    maxPitch: (window as any).__page.map.map.getMaxPitch(),
+    elevation: (window as any).__page.map.getCenterElevation(),
+    cooperative: (window as any).__page.map.isCooperativeGesturesEnabled(),
+  }));
+  expect(init.maxPitch).toBeGreaterThanOrEqual(100);
+  expect(init.elevation).toBe(541);
+  expect(init.cooperative).toBe(true);
+  await page.getByRole('button', { name: '中心抬高 541m + pitch 100' }).click();
+  await expect.poll(() => page.evaluate(() => (window as any).__page.map.map.getPitch())).toBeGreaterThan(95);
+  await page.getByRole('button', { name: '协作手势开关' }).click();
+  await expect.poll(() => page.evaluate(() => (window as any).__page.map.isCooperativeGesturesEnabled())).toBe(false);
+  await page.getByRole('button', { name: '署名位置切换' }).click();
+  await expect(page.locator('#r-controls')).toContainText('右下角');
+  await expectNoRuntimeErrors(page, 'maplibre-map-options-advanced');
+});
+
+test('MapLibre 图标与字体进阶：远程 SVG / 动画图标 / 帧序列 / font-faces / Web Font', async ({ page }) => {
+  await page.goto('/example.html?demo=maplibre-symbols-fonts');
+  await expect(page.locator('#map-root canvas.maplibregl-canvas').first()).toBeVisible();
+  await page.getByRole('button', { name: '远程 SVG 符号' }).click();
+  await expect.poll(() => page.evaluate(() =>
+    (window as any).__page.map.map.hasImage('https://maplibre.org/maplibre-gl-js/docs/assets/logo.svg'),
+  ), { timeout: 15_000 }).toBe(true);
+  await page.getByRole('button', { name: 'Canvas 动画图标' }).click();
+  await expect.poll(() => page.evaluate(() => {
+    const m = (window as any).__page.map.map;
+    return m.hasImage('sf-pulse') && m.queryRenderedFeatures().filter((f: any) => f.layer.id === 'sf-pulse').length > 0;
+  }), { timeout: 15_000 }).toBe(true);
+  await page.getByRole('button', { name: '雷达帧序列' }).click();
+  await expect.poll(() => page.evaluate(() =>
+    String((window as any).__page.map.map.getSource('sf-radar-src')?.url ?? ''),
+  ), { timeout: 15_000 }).toContain('radar');
+  await page.getByRole('button', { name: 'Font Faces 小语种' }).click();
+  await expect.poll(() => page.evaluate(() => {
+    const m = (window as any).__page.map.map;
+    return Boolean(m.getFontFaces()) && m.queryRenderedFeatures().filter((f: any) => f.layer.id === 'sf-font-layer').length > 0;
+  }), { timeout: 20_000 }).toBe(true);
+  await page.getByRole('button', { name: 'Web Font 标注' }).click();
+  await expect.poll(() => page.evaluate(() =>
+    JSON.stringify((window as any).__page.map.map.getStyle().layers.find((l: any) => l.id === 'sf-font-layer')?.layout?.['text-font']),
+  ), { timeout: 20_000 }).toContain('Rampart One');
+  await expectNoRuntimeErrors(page, 'maplibre-symbols-fonts');
+});
+
+test('MapLibre Globe 自定义 WebGL 层：三角面 / 细分瓦片 / 缩放换算', async ({ page }) => {
+  await page.goto('/example.html?demo=maplibre-globe-custom-advanced');
+  await expect(page.locator('#map-root canvas.maplibregl-canvas').first()).toBeVisible();
+  await expect.poll(() => page.evaluate(() => (window as any).__page.map.map.getProjection()?.type)).toBe('globe');
+  await page.getByRole('button', { name: 'Globe 三角面' }).click();
+  await expect.poll(() => page.evaluate(() => (window as any).__page.map.map.getLayer('gc-tri')?.type)).toBe('custom');
+  await page.getByRole('button', { name: '细分瓦片网格' }).click();
+  await expect.poll(() => page.evaluate(() => (window as any).__page.map.map.getLayer('gc-mesh')?.type)).toBe('custom');
+  await page.getByRole('button', { name: '保持星球大小飞行' }).click();
+  await expect.poll(() => page.evaluate(() => (window as any).__page.map.map.getCenter().lat), { timeout: 10_000 })
+    .toBeGreaterThan(75);
+  await expectNoRuntimeErrors(page, 'maplibre-globe-custom-advanced');
+});
+
+test('MapLibre 非墨卡托 GeoJSON 与 Nominatim 地理编码：Worker 投影 / 在线与离线回退', async ({ page }) => {
+  await page.goto('/example.html?demo=maplibre-polar-geojson-geocode');
+  await expect(page.locator('#map-root canvas.maplibregl-canvas').first()).toBeVisible();
+  await expect.poll(() => page.evaluate(() => (window as any).__page.map.map.getProjection()?.type)).toBe('EPSG:3413');
+  // Worker 注入 proj4 投影处理器后，EPSG:3413 下原生经纬度 GeoJSON 必须真实切片并渲染
+  await expect.poll(() => page.evaluate(() =>
+    (window as any).__page.map.map.querySourceFeatures('wgs-s-pg-polar').length > 0
+    && (window as any).__page.map.map.queryRenderedFeatures().some((f: any) => f.layer.id === 'wgs-l-pg-polar'),
+  ), { timeout: 25_000 }).toBe(true);
+  await page.getByRole('button', { name: 'Worker 投影处理器' }).click();
+  await expect(page.locator('#r-controls')).toContainText('已注入');
+  await page.getByRole('button', { name: 'Nominatim 地理编码' }).click();
+  await expect.poll(() => page.evaluate(() =>
+    (window as any).__page.map.map.queryRenderedFeatures().some((f: any) => f.layer.id === 'pg-geocode-layer'),
+  ), { timeout: 25_000 }).toBe(true);
+  await expect(page.locator('#r-controls')).toContainText('命中 3 条');
+  await expectNoRuntimeErrors(page, 'maplibre-polar-geojson-geocode');
+});
+
+test('MapLibre Quantized Mesh 地形：raster-dem 协议源、hillshade、高程查询与移除', async ({ page }) => {
+  await page.goto('/example.html?demo=maplibre-quantized-mesh');
+  await expect(page.locator('#map-root canvas.maplibregl-canvas').first()).toBeVisible();
+  await expect.poll(() => page.evaluate(() => Boolean((window as any).__quantized)), { timeout: 30_000 }).toBe(true);
+  const state = await page.evaluate(() => {
+    const h = (window as any).__quantized;
+    const m = (window as any).__page.map.map;
+    return {
+      protocol: h.protocol,
+      terrain: m.getTerrain(),
+      hasSource: Boolean(m.getSource(h.terrainSourceId)),
+      hasHillshade: Boolean(m.getLayer(h.hillshadeLayerId)),
+      maxZoom: h.dataset.maxZoom,
+    };
+  });
+  expect(state.protocol).toMatch(/^quantized-mesh/);
+  expect(state.terrain.source).toBeTruthy();
+  expect(state.hasSource).toBe(true);
+  expect(state.hasHillshade).toBe(true);
+  expect(state.maxZoom).toBeGreaterThanOrEqual(10);
+  await page.getByRole('button', { name: '查看中心高程' }).click();
+  await expect(page.locator('#r-controls')).toContainText('高程');
+  await expect(page.locator('#r-controls')).not.toContainText('无数据');
+  await page.getByRole('button', { name: '放大地形夸张' }).click();
+  await expect.poll(() => page.evaluate(() => (window as any).__page.map.map.getTerrain()?.exaggeration)).toBe(2.4);
+  await page.getByRole('button', { name: '移除地形' }).click();
+  await expect.poll(() => page.evaluate(() => (window as any).__page.map.map.getTerrain())).toBeNull();
+  await expectNoRuntimeErrors(page, 'maplibre-quantized-mesh');
+});
+
+test('MapLibre Babylon.js 3D 模型：Custom Layer 共享 GL 上下文与相机同步', async ({ page }) => {
+  await page.goto('/example.html?demo=maplibre-babylon-model');
+  await expect(page.locator('#map-root canvas.maplibregl-canvas').first()).toBeVisible();
+  await expect.poll(() => page.evaluate(() => {
+    const h = (window as any).__babylon;
+    return Boolean(h?.getState?.()?.scene);
+  }), { timeout: 30_000 }).toBe(true);
+  await expect.poll(() => page.evaluate(() => (window as any).__babylon.getState().scene.meshes.length), { timeout: 30_000 })
+    .toBeGreaterThan(2);
+  await expect(page.locator('#r-controls')).toContainText('Babylon.js glTF 模型就绪');
+  await page.getByRole('button', { name: '强调俯视视角' }).click();
+  await expect.poll(() => page.evaluate(() => (window as any).__page.map.map.getPitch())).toBeGreaterThan(70);
+  await expect(page.evaluate(() => Boolean((window as any).__page.map.map.getLayer('bb-model')))).resolves.toBe(true);
+  await expectNoRuntimeErrors(page, 'maplibre-babylon-model');
+});
+
+test('MapLibre Terra Draw 第三方绘制控件挂载与要素读取', async ({ page }) => {
+  await page.goto('/example.html?demo=maplibre-terra-draw');
+  await expect(page.locator('#map-root canvas.maplibregl-canvas').first()).toBeVisible();
+  await expect.poll(() => page.evaluate(() => Boolean((window as any).__terraDraw?.control)), { timeout: 20_000 }).toBe(true);
+  await expect.poll(() => page.locator('.maplibregl-ctrl-top-left button').count()).toBeGreaterThan(8);
+  await expect(page.locator('.maplibregl-ctrl-top-left button[title="Point"]')).toBeVisible();
+  await page.getByRole('button', { name: '查看已绘制要素' }).click();
+  await expect(page.locator('#r-controls')).toContainText('Terra Draw 已绘制要素：0 个');
+  await expectNoRuntimeErrors(page, 'maplibre-terra-draw');
+});
+
+test('MapLibre Mapbox GL Draw 多边形绘制与球面面积计算', async ({ page }) => {
+  await page.goto('/example.html?demo=maplibre-mapbox-draw');
+  await expect(page.locator('#map-root canvas.maplibregl-canvas').first()).toBeVisible();
+  await expect.poll(() => page.evaluate(() => Boolean((window as any).__mapboxDraw?.control)), { timeout: 20_000 }).toBe(true);
+  // 通过官方 draw.create 事件链路注入一个 0.01° 方形多边形，验证 MapLibre 类名兼容样式与面积计算
+  await page.evaluate(() => {
+    const draw = (window as any).__mapboxDraw.control;
+    draw.add({
+      type: 'Feature', properties: {},
+      geometry: { type: 'Polygon', coordinates: [[[-91.9, 42.7], [-91.89, 42.7], [-91.89, 42.71], [-91.9, 42.71], [-91.9, 42.7]]] },
+    });
+    (window as any).__page.map.map.fire('draw.create', { features: draw.getAll().features });
+  });
+  await expect(page.locator('[data-testid="mapbox-draw-area"]')).toContainText('平方米');
+  await expect(page.locator('[data-testid="mapbox-draw-area"]')).toContainText('要素 1 个');
+  await expect.poll(() => page.evaluate(() =>
+    (window as any).__page.map.map.getStyle().layers.some((l: any) =>
+      l.id.startsWith('gl-draw-polygon-fill-inactive')),
+  )).toBe(true);
+  await page.getByRole('button', { name: '清空绘制' }).click();
+  await expect(page.locator('[data-testid="mapbox-draw-area"]')).toContainText('点击左上角多边形工具开始绘制');
+  await expectNoRuntimeErrors(page, 'maplibre-mapbox-draw');
+});
+
+test('MapLibre 本地 GeoJSON：File System Access 封装、点线面分层与移除', async ({ page }) => {
+  await page.goto('/example.html?demo=maplibre-local-geojson');
+  await expect(page.locator('#map-root canvas.maplibregl-canvas').first()).toBeVisible();
+  await expect.poll(() => page.evaluate(() => Boolean((window as any).__localGeoJson)), { timeout: 20_000 }).toBe(true);
+  await page.getByRole('button', { name: '加载内置点线面样例' }).click();
+  await expect.poll(() => page.evaluate(() => {
+    const m = (window as any).__page.map.map;
+    const sid = (window as any).__localGeoJson.sourceId;
+    const src = m.getSource(sid) as any;
+    return (src?._data?.geojson?.features?.length ?? src?._data?.features?.length) === 4
+      && ['-polygons', '-lines', '-points'].every((suffix) =>
+        m.getLayer((window as any).__localGeoJson.layerId + suffix));
+  }), { timeout: 15_000 }).toBe(true);
+  await expect(page.locator('#r-controls')).toContainText('4 个要素');
+  await expect.poll(() => page.evaluate(() => (window as any).__page.map.map.queryRenderedFeatures()
+    .some((f: any) => f.layer.id.endsWith('-points')))).toBe(true);
+  await page.getByRole('button', { name: '移除本地图层' }).click();
+  await expect.poll(() => page.evaluate(() => Boolean((window as any).__page.map.map.getSource((window as any).__localGeoJson.sourceId))))
+    .toBe(false);
+  await expectNoRuntimeErrors(page, 'maplibre-local-geojson');
+});
+
+test('MapLibre 360° 全景：标记进入、全景模式与退出恢复', async ({ page }) => {
+  await page.goto('/example.html?demo=maplibre-photosphere');
+  await expect(page.locator('#map-root canvas.maplibregl-canvas').first()).toBeVisible();
+  await expect.poll(() => page.evaluate(() => Boolean((window as any).__photosphere)), { timeout: 20_000 }).toBe(true);
+  await expect(page.locator('[data-testid="photosphere-marker"]')).toBeVisible();
+  await page.getByRole('button', { name: '直接进入全景' }).click();
+  await expect.poll(() => page.evaluate(() => (window as any).__photosphere.getMode()), { timeout: 15_000 }).toBe('inside');
+  await expect(page.locator('[data-testid="photosphere-exit"]')).toBeVisible();
+  await expect(page.locator('#r-controls')).toContainText('已进入全景');
+  await page.locator('[data-testid="photosphere-exit"]').click();
+  await expect.poll(() => page.evaluate(() => (window as any).__photosphere.getMode()), { timeout: 15_000 }).toBe('outside');
+  await expect(page.locator('#r-controls')).toContainText('已退出全景');
+  await expectNoRuntimeErrors(page, 'maplibre-photosphere');
+});
+
+test('MapLibre 滚动叙事：章节滚动驱动 flyTo 与高亮同步', async ({ page }) => {
+  await page.goto('/example.html?demo=maplibre-scroll-story');
+  await expect(page.locator('#map-root canvas.maplibregl-canvas').first()).toBeVisible();
+  await expect(page.locator('#wgs-scroll-story section')).toHaveCount(8);
+  await expect.poll(() => page.evaluate(() => Boolean((window as any).__scrollStory)), { timeout: 20_000 }).toBe(true);
+  await page.evaluate(() => {
+    const el = document.querySelector('#wgs-scroll-story section#aldgate');
+    (document.querySelector('#wgs-scroll-story') as HTMLElement).scrollTop = (el as HTMLElement).offsetTop;
+  });
+  await expect.poll(() => page.evaluate(() => (window as any).__scrollStory.getActiveChapter()), { timeout: 10_000 })
+    .toBe('aldgate');
+  await expect(page.locator('#wgs-scroll-story section#aldgate')).toHaveClass(/active/);
+  await expect.poll(() => page.evaluate(() =>
+    Math.abs((window as any).__page.map.map.getCenter().lng - (-0.07571203)) < 0.02,
+  ), { timeout: 15_000 }).toBe(true);
+  await page.getByRole('button', { name: '下一章' }).click();
+  await expect.poll(() => page.evaluate(() => (window as any).__scrollStory.getActiveChapter())).toBe('london-bridge');
+  await expectNoRuntimeErrors(page, 'maplibre-scroll-story');
 });

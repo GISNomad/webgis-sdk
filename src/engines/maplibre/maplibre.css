@@ -136,3 +136,14 @@
   box-shadow: 0 1px 4px rgba(15, 23, 42, 0.16);
   pointer-events: none;
 }
+
+/* 360° 全景入口标记（官方案例 enter-a-360-photosphere） */
+.wgs-photosphere-marker {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  border: 2px solid #fff;
+  background: #2266ff;
+  box-shadow: 0 0 8px rgba(0, 0, 0, 0.55);
+  cursor: pointer;
+}

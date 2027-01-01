@@ -429,6 +429,31 @@ if (hit) handle.showRayArrow(hit);
 | `addHtmlClusters(opts)` | `{ data, clusterRadius?, bins?, valueField?, onClusterClick? }` | `clusterProperties` 分级统计 + 缓存 HTML SVG 环形图 Marker；Marker 显隐/透明度与图层树记录同步，返回 `remove()` |
 | `addPopulationDensity(opts)` | `{ features, valueField?, radius? }` | 加权热力 + 高值圆点分层；默认权重/半径/低缩放圆点针对国家级视角优化，`radius` 支持 zoom 插值表达式，返回 `remove()` |
 
+### 5.2.10 地图级选项、图标字体与 Globe 自定义层
+
+| 方法 / 导出 | 参数 | 返回 / 行为 |
+|---|---|---|
+| `buildMapLibreMapOptions(opts)` | `{ centerClampedToGround?, elevation?, cooperativeGestures?, attributionPosition?, maxPitch? }` | 生成可合并进 `createMapLibreMapPage(..., config, { mapOptions })` 的 MapOptions；抬高视角需 `centerClampedToGround: false` + `maxPitch: 105` |
+| `setCenterClampedToGround(enabled, elevation?)` | `boolean`, `number?` | 运行时切换相机中心地面钳制并设定高程（米）；`getCenterElevation()` 读取 |
+| `setCooperativeGestures(enabled)` / `isCooperativeGesturesEnabled()` | `boolean` | 运行时开关协作手势；构造时 `cooperativeGestures: true` 为官方推荐方式 |
+| `setAttributionPosition(position)` | `ControlPosition` | 移动 `AttributionControl` 到指定角，返回恢复函数 |
+| `setMissingStyleImageResolver(resolver?)` | `(id) => Promise<HTMLImageElement \| ImageBitmap \| void>` | 注册缺失图标解析器；默认 `createRemoteSvgResolver()` 把远程 SVG 转 data URL 后 `addImage` |
+| `addRemoteSvgSymbol(opts)` | `{ url, features, iconSize?, name? }` | 以远程 SVG URL 作为 `icon-image` 的符号图层，返回 `remove()` |
+| `addAnimatedIcon(opts)` | `{ features, size?, durationMs?, color?, draw?, pixelRatio? }` | `StyleImageInterface` 逐帧 Canvas 绘制脉冲图标并 `triggerRepaint`，返回 `remove()` |
+| `addImageSeries(opts)` | `{ urls, coordinates, intervalMs?, opacity? }` | 多帧 `image` source 轮播（雷达/云图时序），返回 `stop()` / `remove()` |
+| `setFontFaces(faces)` | `Record<string, unknown> \| null` | MapLibre 6 `style.font-faces`：按字体栈声明字体文件与 `unicode-range` |
+| `useWebFont(opts)` | `{ family, fontSpec?, layerIds?, textFont? }` | `document.fonts.load` 加载 Web Font 后更新 symbol 图层 `text-font`，返回布尔值 |
+| `addGlobeSimpleCustomLayer(opts?)` | `{ vertices?, color?, beforeId? }` | `shaderData.variantName` 自适应 globe/mercator 的 `projectTile` 自定义 WebGL 三角面 |
+| `addGlobeTileMeshCustomLayer(opts?)` | `{ wraps?, alpha?, beforeId? }` | `createTileMesh` 细分瓦片网格 + `getProjectionData` 自定义球面瓦片层 |
+| `getGlobeZoomAdjustment(oldLat, newLat)` / `flyToGlobeWithConsistentSize(opts)` | `number, number` / `{ center, zoomDelta?, duration? }` | 抵消球体在高纬度自动放大的缩放补偿量并据此飞行 |
+| `importProjectionHandlerInWorkers(workerScriptUrl?)` | `string?` | `maplibregl.importScriptInWorkers` 注入 proj4 投影处理器（默认内联本地 UMD 构建，零 CDN），使 GeoJSON 在非墨卡托投影下正确切片 |
+| `addPolarGeoJson(opts?)` | `{ features?, basemap?, center?, zoom? }` | EPSG:3413 极方位投影 + NASA GIBS 底图 + 原生经纬度 GeoJSON 叠加与点击弹窗 |
+| `geocodeWithNominatim(query, opts?)` | `{ endpoint?, limit?, acceptLanguage?, countryCodes?, timeoutMs?, fetchImpl? }` | 纯 `fetch` 正向地理编码（默认 8s 超时），返回带 `bbox` 中心的 `MapLibreGeocodeResult[]` |
+
+> `registerCrsProjection()` 会自动触发 `importProjectionHandlerInWorkers()`；底层 `setMapProjection()` 返回投影应用完成的 `Promise<void>`，内部先等待 Worker 处理器注入再切换投影，`addPolarGeoJson()` 则在该 Promise 完成后才注册 GeoJSON 源，避免 Worker 侧 `createWorkerCRSHelper` 在 handler 就绪前缓存空投影。MapLibre 6.23 Worker 的 `setProjectionHandler` 为模块函数，注入脚本会先调用再赋值以兼容不同小版本。
+> 默认内联 UMD 脚本在 Worker 中通过 `globalThis.eval` 执行，若生产 CSP 禁止 `unsafe-eval`，请把自定义 Worker 脚本部署到自有静态资源并通过 `importProjectionHandlerInWorkers(workerScriptUrl)` 传入。
+> Nominatim 公开服务有速率限制（≤1 req/s）且要求合规 User-Agent；当前网络不可达时应通过 `endpoint` 指向自有代理实例，或用 `fetchImpl` 注入 mock 响应。
+
 > 图层树透明度通过 `MapLibreLayerManager.onLayerChange()` 与原始 paint 值/表达式相乘，不会覆盖 `heatmap-opacity`、`fill-extrusion-opacity` 等原生插值表达式；DOM Marker 叠加层通过订阅同一事件同步显隐与透明度。
 > COG 色带示例 `kriging.tif` 的实际范围为 `0.500°E–0.505°E / 41.652°N–41.661°N`（约 0.6km × 1.2km），需定位到 `[0.5026, 41.6565]`、zoom 15.5 附近才能看到 `BrewerSpectral9` 色带。
 
@@ -440,6 +465,54 @@ map.addCanvasSource({
   coordinates: [[91.44, 21.50], [100.35, 21.50], [100.35, 13.97], [91.44, 13.97]],
   draw: (ctx, frame, w, h) => { /* 逐帧绘制 */ },
 });
+```
+
+### 5.2.11 官方案例第三方集成与垂直场景（B / C 档）
+
+以下能力按 MapLibre 官方案例逐条封装，第三方依赖均为 **optional peerDependency + 按需动态 import**，不使用该能力的宿主无需安装。
+
+| 方法 / 导出 | 参数 | 返回 / 行为 |
+|---|---|---|
+| `addQuantizedMeshTerrain(opts)` | `{ layerJsonUrl, boundsOverride?, maxZoom?, attribution?, exaggeration?, hillshade?, hillshadeExaggeration?, protocol?, fetchImpl?, name?, zIndex? }` | `Promise<MapLibreQuantizedMeshHandle>`：`{ terrainSourceId, hillshadeLayerId?, protocol, dataset, remove() }`；加载 Cesium `layer.json`，用 `maplibre-gl-3dtiles-terrain` 注册 `quantized-mesh` 协议与 `@here/quantized-mesh-decoder` 解码，将不规则 TIN 重采样为 terrarium `raster-dem` 瓦片后调用 `setTerrain()`；可选独立 hillshade 源（避免与地形争抢瓦片缓存）并纳入图层树。另导出 `loadQuantizedMeshDataset()` |
+| `addBabylonModel(opts)` | `{ lngLat, altitude?, modelUrl?, worldRotate?, scale?, lightIntensity?, showAxes?, cloneOffsets?, babylon?, onModelLoaded?, onModelError?, beforeId?, layerId? }` | `Promise<MapLibreBabylonHandle>`：`{ layerId, babylon, getState(), loadModel(url), remove() }`；以 `CustomLayerInterface` 与 MapLibre 共享 GL 上下文，Mercator `worldMatrix` × `defaultProjectionData.mainMatrix` 驱动 Babylon 投影矩阵，`scene.autoClear=false` + `engine.wipeCaches(true)` 保证与底图混合；模型不可达时生成可见占位盒 |
+| `addTerraDrawControl(opts?)` | `{ modes?, open?, position?, controlClass? }` | `Promise<MapLibreTerraDrawHandle>`：`{ control, remove() }`；挂载 `@watergis/maplibre-gl-terradraw` 控件并自动加载其 CSS，默认开启官方案例 13 种模式（`DEFAULT_TERRA_DRAW_MODES`），可通过 `control.getFeatures()` 读取绘制结果 |
+| `addMapboxDrawControl(opts?)` | `{ displayControlsDefault?, controls?, styles?, position?, drawClass? }` | `Promise<MapLibreMapboxDrawHandle>`：`{ control, getAll(), getMode(), changeMode(), deleteAll(), remove() }`；自动把 `MapboxDraw.constants.classes` 映射到 `maplibregl-*`，注入 17 层 MapLibre 兼容样式 `MAPBOX_DRAW_MAPLIBRE_STYLES`，监听 `draw.create / draw.update / draw.delete` |
+| `sphericalPolygonArea(features)` | GeoJSON 要素数组 | 球面多边形面积（平方米，对齐 `turf.area` 量级），支持 Polygon / MultiPolygon 与内环扣除 |
+| `addLocalGeoJsonFileLoader(opts?)` | `{ sourceId?, layerId?, name?, fillColor?, outlineColor?, fillOpacity?, lineColor?, circleColor?, autoFit?, preferFileSystemAccess?, onLoaded?, onError? }` | `MapLibreLocalGeoJsonHandle`：`{ sourceId, layerId, pickFile(), loadFile(file), loadText(text), remove() }`；优先 `window.showOpenFilePicker`（File System Access API），不支持或拒绝时回退动态 `<input type=file>` + `FileReader`；解析后按点 / 线 / 面三层注册进图层树。另导出 `parseGeoJsonText()`、`readFileAsText()` |
+| `addPhotosphere(opts)` | `{ lngLat, imageUrl, zoom?, eyeHeight?, exitView?, showMarker?, autoPrepareCamera?, maxPitch?, onEnter?, onExit? }` | `Promise<MapLibrePhotosphereHandle>`：`{ photosphere, marker?, enter(), exit(), getMode(), remove() }`；基于 `maplibre-gl-photosphere` 的 360° 全景球，点击蓝色标记平滑进入、拖拽环视、退出恢复视角；默认自动设置 `centerClampedToGround: false`、`minPitch: 5`、`maxPitch: 175` |
+| `createScrollStory(opts)` | `{ chapters: MapLibreScrollStoryChapter[], scrollContainer?, activeClass?, initialChapter?, onChange?, throttleMs? }` | `MapLibreScrollStoryHandle`：`{ goTo(id), refresh(), getActiveChapter(), destroy() }`；按 `isChapterOnScreen()` 检测当前可见章节，调用 `map.flyTo()` 并切换章节高亮类；`scrollContainer` 默认 `window`，也可传右侧滚动面板元素。另导出 `isChapterOnScreen()` |
+
+**对应官方案例**：`add-3d-terrain-from-quantized-mesh-tiles`、`add-a-3d-model-with-babylonjs`、`draw-geometries-with-terra-draw`、`draw-polygon-with-mapbox-gl-draw`、`view-local-geojson-experimental`、`view-local-geojson`、`enter-a-360-photosphere`、`fly-to-a-location-based-on-scroll-position`。
+
+**依赖与边界**：
+
+- Quantized Mesh 需要数据集 `layer.json` 的 `format === 'quantized-mesh-1.0'`；swisstopo 公开服务省略 `available` 字段，须传 `boundsOverride` 与 `maxZoom` 合成瓦片可用性。示例中心使用 `https://3d.geo.admin.ch/ch.swisstopo.terrain.3d/v1/layer.json`（瑞士范围 `5.6°E–11.0°E / 45.5°N–48.2°N`）。
+- Babylon.js 官方案例使用 `babylonjs@5.42.2` + `babylonjs-loaders@5.42.2`；其 `babylon.module.d.ts` 全局声明 `Element.requestPointerLock(): void` 与 TS 5.7 DOM lib 冲突，编译期通过 `tsconfig.json` `paths` 指向轻量隔离声明 `src/types/vendor-babylon.d.ts`，运行期仍解析真实 npm 包。
+- Mapbox Draw 与 MapLibre 6 的 DOM 类名不同，必须通过 `constants.classes` 映射并传入兼容样式（官方案例兼容修复）；`@watergis/maplibre-gl-terradraw` 与 `@mapbox/mapbox-gl-draw` 的 CSS 由封装模块按需注入。
+- File System Access API 仅在 Chromium 系浏览器安全上下文可用；`showOpenFilePicker` 抛 `AbortError`（用户取消）时 `pickFile()` 返回 `null`，不视为错误。
+- 360° 全景图需为 equirectangular 等距柱状投影且允许 CORS；`maxPitch > 90` 与 `centerClampedToGround: false` 是相机进入全景的必要条件。
+- 滚动叙事在 `destroy()` 时解绑 scroll 监听；`goTo(id)` 对当前激活章节幂等，避免重复触发 `flyTo`。
+
+```ts
+// Quantized Mesh 地形
+await map.addQuantizedMeshTerrain({
+  layerJsonUrl: 'https://3d.geo.admin.ch/ch.swisstopo.terrain.3d/v1/layer.json',
+  boundsOverride: { west: 5.6, south: 45.5, east: 11.0, north: 48.2 },
+  maxZoom: 14, exaggeration: 1.2,
+});
+// Babylon.js glTF 模型
+await map.addBabylonModel({
+  lngLat: [148.9819, -35.39847],
+  modelUrl: 'https://maplibre.org/maplibre-gl-js/docs/assets/34M_17/34M_17.gltf',
+  cloneOffsets: [{ x: 25, z: 25 }],
+});
+// 第三方绘制 + 本地 GeoJSON + 360° 全景 + 滚动叙事
+const draw = await map.addMapboxDrawControl();
+map.map.on('draw.create', () => console.log(sphericalPolygonArea(draw.getAll().features)));
+const loader = map.addLocalGeoJsonFileLoader({ name: '本地 GeoJSON' });
+await loader.pickFile();
+await map.addPhotosphere({ lngLat: [2.286828, 48.856625], imageUrl: '...' });
+const story = map.createScrollStory({ chapters: [{ id: 'baker', center: [-0.1559, 51.5183], zoom: 15.5 }] });
 ```
 
 ### 5.3 图层管理与样式控制
@@ -827,13 +900,13 @@ map.clearEchartsLayers();
 
 ### 15.2 `MAPLIBRE_CAPABILITY_MATRIX`
 
-共 53 项，通过 `map.getCapabilities()` / `map.getCapabilityEntry(key)` 运行时查询。仅一项为引擎模型限制：
+共 67 项，通过 `map.getCapabilities()` / `map.getCapabilityEntry(key)` 运行时查询。仅一项为引擎模型限制：
 
 | 能力键 | 状态 | 说明 |
 |---|---|---|
 | `layer:i3s` | `false` | `addI3s()` 返回 `{ supported: false, requiredEngine: 'cesium' }` |
 
-MapLibre 原生亮点能力：`layer:mvt`、`layer:terrain`、`terrain:contours`、`terrain:multidirectional-hillshade`、`terrain:color-relief`、`terrain:elevated-symbols`、`layer:3d-extrusion`、`layer:3d-tiles`（maplibre-gl-three + Raycast；通用 `add3dTiles()` 服务契约仍返回不支持提示）、`layer:vector-tile-pick`、`style:expressions`、`layer:custom-webgl`（含贴地自定义层）、`layer:cog`（COG Range 栅格源）、`style:local-labels`（本机 CJK 字形）、`layer:mlt`、`protocol:attribute-transform`、`projection:non-mercator`、`view:globe-advanced`、`source:dynamic-canvas`、`style:labels-advanced`、`style:expressions-advanced`、`interaction:advanced`、`layer:indoor-3d`、`layer:html-clusters`、`view:globe`、`view:rotate`、`view:pitch`、`compare:swipe`（双实例真裁剪）、`export:image`（原生高 DPI）、`overlay:three-deck`、`overlay:echarts`。
+MapLibre 原生亮点能力：`layer:mvt`、`layer:terrain`、`terrain:contours`、`terrain:multidirectional-hillshade`、`terrain:color-relief`、`terrain:elevated-symbols`、`layer:3d-extrusion`、`layer:3d-tiles`（maplibre-gl-three + Raycast；通用 `add3dTiles()` 服务契约仍返回不支持提示）、`layer:vector-tile-pick`、`style:expressions`、`layer:custom-webgl`（含贴地自定义层）、`layer:cog`（COG Range 栅格源）、`style:local-labels`（本机 CJK 字形）、`layer:mlt`、`protocol:attribute-transform`、`projection:non-mercator`、`view:globe-advanced`、`source:dynamic-canvas`、`style:labels-advanced`、`style:expressions-advanced`、`interaction:advanced`、`layer:indoor-3d`、`layer:html-clusters`、`view:globe`、`view:rotate`、`view:pitch`、`compare:swipe`（双实例真裁剪）、`export:image`（原生高 DPI）、`overlay:three-deck`、`overlay:echarts`、`terrain:quantized-mesh`、`overlay:babylonjs`、`interaction:third-party-draw`、`data:local-geojson`、`overlay:photosphere`、`story:scroll`。
 
 ---
 
@@ -850,6 +923,9 @@ MapLibre 原生亮点能力：`layer:mvt`、`layer:terrain`、`terrain:contours`
 | COG 单波段样例 | `https://labs.geomatico.es/maplibre-cog-protocol/data/kriging.tif` | `addCog` 色带 |
 | COG DEM 样例 | `https://cdn.geomatico.es/pirineo_dem_cog_256.tif` | `addCog({ dem: true })` 高程 |
 | ArcGIS World Imagery | `https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer` | 3857 影像对齐校验 |
+| swisstopo quantized-mesh | `https://3d.geo.admin.ch/ch.swisstopo.terrain.3d/v1/layer.json` | `addQuantizedMeshTerrain` 地形瓦片 |
+| MapLibre glTF 样例 | `https://maplibre.org/maplibre-gl-js/docs/assets/34M_17/34M_17.gltf` | `addBabylonModel` 模型 |
+| MapLibre 360° 全景样例 | `https://maplibre.org/maplibre-gl-js/docs/assets/enter-a-360-photosphere-panorama.jpg` | `addPhotosphere` 全景图 |
 | 本地 mock OGC | `/mock-ogc/wmts`、`/mock-ogc/wfs`、`/mock-ogc/tiles/{z}/{x}/{y}.png`、`/mock-ogc/tiles.pmtiles` | 示例中心离线服务 |
 
 ---
@@ -868,5 +944,5 @@ MapLibre 原生亮点能力：`layer:mvt`、`layer:terrain`、`terrain:contours`
 
 ## 18. 示例入口与测试覆盖
 
-- 示例中心切换「MapLibre GPU」可浏览 10 个分类的 57 个独立示例；示例源码支持在线编辑重跑。
-- E2E 回归位于 `e2e/maplibre-engine.spec.ts`，覆盖页面壳、绘制保留、过滤/锁定/排序、卷帘与辅助视图、高 DPI PNG/PDF、时间轴逐帧、WMS/TMS/WMTS、COG、离线中文标注、原生 Custom Style Layer / 贴地自定义层、高级地形（等高线/多向阴影/色彩浮雕/悬浮标注）、3D Tiles + Three.js 射线拾取、MLT + addProtocol 属性变换、非墨卡托投影切换、球体与全球进阶、动态源与实时数据、标注与图标进阶、表达式与相机动效进阶、交互与导航进阶、室内 3D 与 HTML 聚类、ECharts、Three.js / deck.gl 跟随等能力。
+- 示例中心切换「MapLibre GPU」可浏览 10 个分类的 68 个独立示例；示例源码支持在线编辑重跑。
+- E2E 回归位于 `e2e/maplibre-engine.spec.ts`，覆盖页面壳、绘制保留、过滤/锁定/排序、卷帘与辅助视图、高 DPI PNG/PDF、时间轴逐帧、WMS/TMS/WMTS、COG、离线中文标注、原生 Custom Style Layer / 贴地自定义层、高级地形（等高线/多向阴影/色彩浮雕/悬浮标注）、3D Tiles + Three.js 射线拾取、MLT + addProtocol 属性变换、非墨卡托投影切换、球体与全球进阶、动态源与实时数据、标注与图标进阶、表达式与相机动效进阶、交互与导航进阶、室内 3D 与 HTML 聚类、地图级选项（抬高中心/协作手势/署名位置）、图标与字体进阶（远程 SVG/动画图标/图像序列/Web Font 与 font-faces）、Globe 自定义 WebGL 层与缩放换算、Worker 投影处理器与非墨卡托 GeoJSON、Nominatim 地理编码、ECharts、Three.js / deck.gl 跟随、Quantized Mesh 地形、Babylon.js glTF 模型、Terra Draw / Mapbox GL Draw 第三方绘制与面积、本地 GeoJSON 文件、360° 全景与滚动叙事等能力。

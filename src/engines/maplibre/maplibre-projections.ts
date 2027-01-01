@@ -9,7 +9,8 @@
 
 import * as maplibregl from 'maplibre-gl';
 import proj4 from 'proj4';
-import type { LayerDef } from '../../types';
+import proj4Umd from 'proj4/dist/proj4.js?raw';
+import type { GeoJsonFeatureCollection, LayerDef } from '../../types';
 import { offlineGridSpec } from './maplibre-services';
 import type { MapLibreLayerManager, MapLibreLayerRecord } from './maplibre-layers';
 import { whenStyleReady } from './maplibre-utils';
@@ -47,6 +48,41 @@ export const MAPLIBRE_CRS_PRESETS: Record<'EPSG:3413' | 'EPSG:25832', MapLibreCr
 
 /** 已由 SDK 注册的 CRS 名称，避免重复 addProjection 抛错 */
 const registeredCrs = new Set<string>();
+// blob URL 与创建它的 document 绑定，不能跨页面复用；按 window 作用域缓存同页并发调用
+let cachedPage: unknown = null;
+let projectionHandlerPromise: Promise<void> | null = null;
+
+/**
+ * 向 MapLibre Worker 注入 proj4 投影处理器，使 GeoJSON 源在自定义 CRS 下正确切片。
+ * 对齐官方案例 display-geojson-in-a-polar-stereographic-projection（importScriptInWorkers）。
+ * 默认内联本地 proj4 UMD 构建，零外部 CDN；如传入自定义脚本 URL 则按 MapLibre importScriptInWorkers 加载。
+ */
+export function importProjectionHandlerInWorkers(workerScriptUrl?: string): Promise<void> {
+  const page = typeof window !== 'undefined' ? window : globalThis;
+  if (cachedPage === page && projectionHandlerPromise) return projectionHandlerPromise;
+  cachedPage = page;
+  const importIntoWorkers = (url: string): Promise<void> =>
+    // 先确保全局 Worker 池已创建，避免广播时无 actor 导致 Promise 提前 resolve
+    maplibregl.getGlobalDispatcher().ensureWorkers().then(() => maplibregl.importScriptInWorkers(url));
+  const fail = (e: unknown): never => {
+    projectionHandlerPromise = null;
+    throw e;
+  };
+  if (workerScriptUrl) {
+    projectionHandlerPromise = importIntoWorkers(workerScriptUrl).catch(fail);
+    return projectionHandlerPromise;
+  }
+  const script = [
+    proj4Umd,
+    'const __wgsProjectionHandler = (definition) => self.proj4(definition);',
+    // MapLibre 6.23 Worker 通过 setProjectionHandler 函数设置模块级 handler，需调用而非仅赋值
+    'if (typeof self.setProjectionHandler === "function") { try { self.setProjectionHandler(__wgsProjectionHandler); } catch (e) {} }',
+    'self.setProjectionHandler = __wgsProjectionHandler;',
+  ].join('\n');
+  const blobUrl = URL.createObjectURL(new Blob([script], { type: 'text/javascript' }));
+  projectionHandlerPromise = importIntoWorkers(blobUrl).catch(fail);
+  return projectionHandlerPromise;
+}
 
 /** 通过 proj4 注册平面 CRS 到 MapLibre（幂等） */
 export function registerCrsProjection(def: MapLibreCrsDefinition): void {
@@ -54,6 +90,9 @@ export function registerCrsProjection(def: MapLibreCrsDefinition): void {
     throw new Error(`自定义 CRS 名称必须包含冒号，例如 EPSG:3413，收到：${def.name}`);
   }
   if (registeredCrs.has(def.name)) return;
+  // Worker 侧 GeoJSON 切片依赖 setProjectionHandler；失败不阻塞底图投影注册
+  void importProjectionHandlerInWorkers().catch(() => undefined);
+
   proj4.defs(def.name, def.proj4Def);
   const converter = proj4('EPSG:4326', def.name);
   maplibregl.addProjection({
@@ -63,7 +102,8 @@ export function registerCrsProjection(def: MapLibreCrsDefinition): void {
       inverse: (position: number[]) => converter.inverse(position) as number[] | null,
     },
     tileMatrixSet: { origin: def.origin, extentAtZoom0: def.extentAtZoom0 },
-    ...(def.definition ? { definition: def.definition } : {}),
+    // Worker 侧按 definition 构造 CRS 投影处理器；缺省时退回 proj4Def
+    definition: def.definition ?? def.proj4Def,
   });
   registeredCrs.add(def.name);
 }
@@ -75,27 +115,35 @@ export function unregisterCrsProjection(name: string): void {
   registeredCrs.delete(name);
 }
 
-/** 切换地图投影：内置 mercator / globe / identity 或已注册的 CRS 名称 */
-export function setMapProjection(map: MLMap, name: string, layers?: MapLibreLayerManager): void {
+/** 切换地图投影：内置 mercator / globe / identity 或已注册的 CRS 名称；返回投影应用完成的 Promise */
+export function setMapProjection(map: MLMap, name: string, layers?: MapLibreLayerManager): Promise<void> {
   if (name.includes(':') && !registeredCrs.has(name)) {
     const preset = MAPLIBRE_CRS_PRESETS[name as keyof typeof MAPLIBRE_CRS_PRESETS];
     if (preset) registerCrsProjection(preset);
     else throw new Error(`未注册的自定义投影：${name}，请先调用 registerCrsProjection`);
   }
-  whenStyleReady(map, () => {
-    // 内置离线经纬网瓦片只在墨卡托下有效，切到非墨卡托投影先移除，切回时恢复
-    const { def, spec } = offlineGridSpec();
-    if (name !== 'mercator' && name !== 'globe') {
-      layers?.remove(def.id);
-      for (const l of spec.layers) {
-        if (map.getLayer(String(l.id))) map.removeLayer(String(l.id));
+  const apply = (): Promise<void> => new Promise<void>((resolve) => {
+    whenStyleReady(map, () => {
+      // 内置离线经纬网瓦片只在墨卡托下有效，切到非墨卡托投影先移除，切回时恢复
+      const { def, spec } = offlineGridSpec();
+      if (name !== 'mercator' && name !== 'globe') {
+        layers?.remove(def.id);
+        for (const l of spec.layers) {
+          if (map.getLayer(String(l.id))) map.removeLayer(String(l.id));
+        }
+      } else if (layers && !layers.get(def.id)) {
+        layers.register(def, spec);
+        layers.setZIndex(def.id, -1000);
       }
-    } else if (layers && !layers.get(def.id)) {
-      layers.register(def, spec);
-      layers.setZIndex(def.id, -1000);
-    }
-    map.setProjection({ type: name } as never);
+      map.setProjection({ type: name } as never);
+      resolve();
+    });
   });
+  // Worker 必须先设置 setProjectionHandler，否则带 definition 的 CRS 只会按恒等投影切片
+  if (name.includes(':') && name !== 'identity') {
+    return importProjectionHandlerInWorkers().then(apply, apply);
+  }
+  return apply();
 }
 
 export interface MapLibrePolarOptions {
@@ -242,6 +290,72 @@ function createIdentityGridDataUrl(): string {
   ctx.textAlign = 'left';
   ctx.fillText('[-60, -30]', 12, 500);
   return canvas.toDataURL();
+}
+
+/** 极方位投影下叠加原生经纬度 GeoJSON（Worker 内 proj4 自动重投影切片） */
+export interface MapLibrePolarGeoJsonOptions {
+  id?: string;
+  name?: string;
+  features?: GeoJsonFeatureCollection;
+  /** 是否同时加载 NASA GIBS 极方位影像底图，默认 true */
+  basemap?: boolean;
+  center?: [number, number];
+  zoom?: number;
+}
+
+const POLAR_PLACES: GeoJsonFeatureCollection = {
+  type: 'FeatureCollection',
+  features: [
+    ['Longyearbyen', 15.63, 78.22], ['Nuuk', -51.72, 64.18], ['Resolute', -94.83, 74.7],
+    ['Alert', -62.35, 82.5], ['Murmansk', 33.08, 68.97], ['Reykjavik', -21.94, 64.15],
+    ['Kiruna', 20.23, 67.86],
+  ].map(([name, lng, lat]) => ({
+    type: 'Feature' as const,
+    properties: { name: String(name) },
+    geometry: { type: 'Point' as const, coordinates: [Number(lng), Number(lat)] as [number, number] },
+  })),
+};
+
+export function addPolarGeoJson(
+  deps: { map: MLMap; layers: MapLibreLayerManager },
+  opts: MapLibrePolarGeoJsonOptions = {},
+): { id: string; remove(): void } {
+  const id = opts.id ?? 'wgs-polar-geojson';
+  const sourceId = `wgs-s-${id}`;
+  const circleId = `wgs-l-${id}`;
+  registerCrsProjection(MAPLIBRE_CRS_PRESETS['EPSG:3413']);
+  const projectionReady = setMapProjection(deps.map, 'EPSG:3413', deps.layers);
+  deps.map.jumpTo({ center: (opts.center ?? [-40, 78]) as never, zoom: opts.zoom ?? 1.2 });
+  const sources: Array<[string, unknown]> = [[sourceId, { type: 'geojson', data: opts.features ?? POLAR_PLACES }]];
+  const layers: Array<Record<string, unknown>> = [{
+    id: circleId, type: 'circle', source: sourceId,
+    paint: {
+      'circle-radius': 7, 'circle-color': '#e8590c',
+      'circle-stroke-width': 2, 'circle-stroke-color': '#ffffff',
+    },
+  }];
+  if (opts.basemap !== false) {
+    const gibs = `${GIBS_WMS}?SERVICE=WMS&VERSION=1.1.1&REQUEST=GetMap&SRS=EPSG:3413&BBOX={bbox}` +
+      '&WIDTH=512&HEIGHT=512&FORMAT=image/png&TRANSPARENT=TRUE&LAYERS=BlueMarble_ShadedRelief_Bathymetry';
+    sources.push([`wgs-s-${id}-base`, { type: 'raster', tiles: [gibs], tileSize: 512, maxzoom: 6, attribution: 'Imagery: NASA GIBS' }]);
+    layers.unshift({ id: `wgs-l-${id}-base`, type: 'raster', source: `wgs-s-${id}-base` });
+  }
+  // Worker handler 与 setProjection 必须都就绪后再注册 GeoJSON 源，否则 createWorkerCRSHelper 会缓存空投影
+  let registered = false;
+  const register = (): void => {
+    if (registered) return;
+    registered = true;
+    void projectionReady.then(() => {
+      deps.layers.register({ id, name: opts.name ?? '极方位 GeoJSON 叠加', type: 'geojson' }, { sources, layers });
+      deps.map.on('click', circleId, (e) => {
+        const f = e.features?.[0];
+        if (f) new maplibregl.Popup().setLngLat(e.lngLat).setText(String(f.properties?.name ?? '')).addTo(deps.map);
+      });
+    });
+  };
+  deps.map.once('idle', register);
+  setTimeout(register, 8000);
+  return { id, remove: () => deps.layers.remove(id) };
 }
 
 /** 供 addLayer({ type: 'projection', ... }) 使用的图层描述辅助 */

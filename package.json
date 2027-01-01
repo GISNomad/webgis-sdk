@@ -89,10 +89,17 @@
     "@deck.gl/core": "^9.4.3",
     "@deck.gl/geo-layers": "^9.4.3",
     "@deck.gl/layers": "^9.4.3",
+    "@here/quantized-mesh-decoder": "^1.2.8",
+    "@mapbox/mapbox-gl-draw": "^1.5.0",
+    "@watergis/maplibre-gl-terradraw": "^1.0.1",
+    "babylonjs": "^5.42.2",
+    "babylonjs-loaders": "^5.42.2",
     "cesium": ">=1.120.0",
     "echarts": ">=5.4.0 <7",
     "leaflet": "^1.9.4",
     "maplibre-gl": "^6.20.0",
+    "maplibre-gl-3dtiles-terrain": "^0.1.0",
+    "maplibre-gl-photosphere": "^0.1.0",
     "three": "^0.188.0"
   },
   "peerDependenciesMeta": {
@@ -108,6 +115,21 @@
     "@deck.gl/layers": {
       "optional": true
     },
+    "@here/quantized-mesh-decoder": {
+      "optional": true
+    },
+    "@mapbox/mapbox-gl-draw": {
+      "optional": true
+    },
+    "@watergis/maplibre-gl-terradraw": {
+      "optional": true
+    },
+    "babylonjs": {
+      "optional": true
+    },
+    "babylonjs-loaders": {
+      "optional": true
+    },
     "cesium": {
       "optional": true
     },
@@ -118,6 +140,12 @@
       "optional": true
     },
     "maplibre-gl": {
+      "optional": true
+    },
+    "maplibre-gl-3dtiles-terrain": {
+      "optional": true
+    },
+    "maplibre-gl-photosphere": {
       "optional": true
     },
     "three": {
@@ -131,6 +159,8 @@
     "@deck.gl/geo-layers": "^9.4.3",
     "@deck.gl/layers": "^9.4.3",
     "@deck.gl/mesh-layers": "^9.4.3",
+    "@here/quantized-mesh-decoder": "^1.2.8",
+    "@mapbox/mapbox-gl-draw": "^1.5.0",
     "@playwright/test": "^1.66.1",
     "@types/geojson": "^7946.0.16",
     "@types/leaflet": "^1.9.23",
@@ -138,11 +168,16 @@
     "@types/shpjs": "^3.4.7",
     "@types/three": "^0.188.0",
     "@types/topojson-client": "^3.1.5",
+    "@watergis/maplibre-gl-terradraw": "^1.0.1",
+    "babylonjs": "^5.42.2",
+    "babylonjs-loaders": "^5.42.2",
     "cesium": "^1.148.1",
     "echarts": "^5.6.0",
     "happy-dom": "^15.11.7",
     "leaflet": "^1.9.4",
     "maplibre-gl": "^6.23.1",
+    "maplibre-gl-3dtiles-terrain": "^0.1.0",
+    "maplibre-gl-photosphere": "^0.1.0",
     "three": "^0.188.0",
     "typescript": "^5.7.3",
     "vite": "^6.1.0",

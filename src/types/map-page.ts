@@ -352,7 +352,7 @@ export interface LayerDef {
     | '3d-tiles' | 'i3s' | 'terrain'
     | 'geojson' | 'wkt' | 'wkb' | 'kml' | 'gpx' | 'csv' | 'coordlist' | 'topojson'
     | 'heatmap' | 'cluster' | 'choropleth' | 'gridstat' | 'hexbin' | 'isoline' | 'effect'
-    | 'custom';
+    | 'symbol' | 'raster' | 'custom';
   url?: string;
   params?: Record<string, unknown>;
   source?: unknown;

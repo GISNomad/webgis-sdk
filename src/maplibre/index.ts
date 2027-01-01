@@ -61,10 +61,12 @@ export type {
 } from '../engines/maplibre/maplibre-protocols';
 export {
   MAPLIBRE_CRS_PRESETS, registerCrsProjection, unregisterCrsProjection, setMapProjection,
-  addPolarStereographic, addUtmZone32N, addIdentityImage, projectionLayerDef,
+  addPolarStereographic, addPolarGeoJson, importProjectionHandlerInWorkers,
+  addUtmZone32N, addIdentityImage, projectionLayerDef,
 } from '../engines/maplibre/maplibre-projections';
 export type {
-  MapLibreCrsDefinition, MapLibrePolarOptions, MapLibreUtmOptions, MapLibreIdentityOptions,
+  MapLibreCrsDefinition, MapLibrePolarOptions, MapLibrePolarGeoJsonOptions,
+  MapLibreUtmOptions, MapLibreIdentityOptions,
 } from '../engines/maplibre/maplibre-projections';
 export {
   setGlobeAtmosphere, setSkyFog, setRenderWorldCopies, addCrossMeridianLine,
@@ -114,6 +116,55 @@ export type {
   MapLibreIndoorClusterDeps, MapLibreIndoorExtrusionOptions,
   MapLibreHtmlClustersOptions, MapLibreDensityOptions,
 } from '../engines/maplibre/maplibre-indoor-cluster';
+export {
+  buildMapLibreMapOptions, setCenterClampedToGround, getCenterElevation,
+  setCooperativeGestures, isCooperativeGesturesEnabled, setAttributionPosition,
+} from '../engines/maplibre/maplibre-map-options';
+export type { MapLibreMapOptionsExtras } from '../engines/maplibre/maplibre-map-options';
+export {
+  createRemoteSvgResolver, setMissingStyleImageResolver, addRemoteSvgSymbol,
+  addAnimatedIcon, addImageSeries, setFontFaces, useWebFont,
+} from '../engines/maplibre/maplibre-symbols-advanced';
+export type {
+  MapLibreSymbolDeps, MapLibreMissingImageResolver, MapLibreRemoteSvgOptions,
+  MapLibreAnimatedIconOptions, MapLibreImageSeriesOptions, MapLibreWebFontOptions,
+} from '../engines/maplibre/maplibre-symbols-advanced';
+export {
+  addGlobeSimpleCustomLayer, addGlobeTileMeshCustomLayer,
+  getGlobeZoomAdjustment, flyToGlobeWithConsistentSize,
+} from '../engines/maplibre/maplibre-globe-custom';
+export type {
+  MapLibreGlobeSimpleLayerOptions, MapLibreGlobeTileMeshOptions, MapLibreGlobeConsistentFlyOptions,
+} from '../engines/maplibre/maplibre-globe-custom';
+export { geocodeWithNominatim } from '../engines/maplibre/maplibre-geocoder';
+export type {
+  MapLibreNominatimOptions, MapLibreGeocodeResult, MapLibreGeocodeResponse,
+} from '../engines/maplibre/maplibre-geocoder';
+export { loadQuantizedMeshDataset, addQuantizedMeshTerrain } from '../engines/maplibre/maplibre-terrain-quantized';
+export type {
+  MapLibreQuantizedBounds, MapLibreQuantizedMeshOptions, MapLibreQuantizedMeshHandle,
+  MapLibreQuantizedDeps,
+} from '../engines/maplibre/maplibre-terrain-quantized';
+export { addBabylonModel } from '../engines/maplibre/maplibre-babylon';
+export type { MapLibreBabylonOptions, MapLibreBabylonHandle } from '../engines/maplibre/maplibre-babylon';
+export {
+  addTerraDrawControl, addMapboxDrawControl, sphericalPolygonArea, DEFAULT_TERRA_DRAW_MODES,
+} from '../engines/maplibre/maplibre-third-party-draw';
+export type {
+  MapLibreTerraDrawOptions, MapLibreTerraDrawHandle,
+  MapLibreMapboxDrawOptions, MapLibreMapboxDrawHandle,
+} from '../engines/maplibre/maplibre-third-party-draw';
+export { MAPBOX_DRAW_MAPLIBRE_STYLES } from '../engines/maplibre/maplibre-draw-styles';
+export { addLocalGeoJsonFileLoader, parseGeoJsonText, readFileAsText } from '../engines/maplibre/maplibre-local-files';
+export type {
+  MapLibreLocalGeoJsonOptions, MapLibreLocalGeoJsonHandle, MapLibreLocalFileDeps,
+} from '../engines/maplibre/maplibre-local-files';
+export { addPhotosphere } from '../engines/maplibre/maplibre-photosphere';
+export type { MapLibrePhotosphereOptions, MapLibrePhotosphereHandle } from '../engines/maplibre/maplibre-photosphere';
+export { createScrollStory, isChapterOnScreen } from '../engines/maplibre/maplibre-scroll-story';
+export type {
+  MapLibreScrollStoryChapter, MapLibreScrollStoryOptions, MapLibreScrollStoryHandle,
+} from '../engines/maplibre/maplibre-scroll-story';
 
 export const MAPLIBRE_ENGINE_ID = 'maplibre' as const;
 

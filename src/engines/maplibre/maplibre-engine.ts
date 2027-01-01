@@ -87,6 +87,46 @@ import {
 import type {
   MapLibreDensityOptions, MapLibreHtmlClustersOptions, MapLibreIndoorExtrusionOptions,
 } from './maplibre-indoor-cluster';
+import {
+  getCenterElevation, isCooperativeGesturesEnabled,
+  setAttributionPosition, setCenterClampedToGround, setCooperativeGestures,
+} from './maplibre-map-options';
+import {
+  addAnimatedIcon, addImageSeries, addRemoteSvgSymbol,
+  setFontFaces, setMissingStyleImageResolver, useWebFont,
+} from './maplibre-symbols-advanced';
+import type {
+  MapLibreAnimatedIconOptions, MapLibreImageSeriesOptions, MapLibreMissingImageResolver,
+  MapLibreRemoteSvgOptions, MapLibreWebFontOptions,
+} from './maplibre-symbols-advanced';
+import {
+  addGlobeSimpleCustomLayer, addGlobeTileMeshCustomLayer,
+  flyToGlobeWithConsistentSize, getGlobeZoomAdjustment,
+} from './maplibre-globe-custom';
+import type {
+  MapLibreGlobeConsistentFlyOptions, MapLibreGlobeSimpleLayerOptions, MapLibreGlobeTileMeshOptions,
+} from './maplibre-globe-custom';
+import {
+  addPolarGeoJson, importProjectionHandlerInWorkers,
+} from './maplibre-projections';
+import type { MapLibrePolarGeoJsonOptions } from './maplibre-projections';
+import { geocodeWithNominatim } from './maplibre-geocoder';
+import type { MapLibreNominatimOptions } from './maplibre-geocoder';
+import { addQuantizedMeshTerrain } from './maplibre-terrain-quantized';
+import type { MapLibreQuantizedMeshOptions, MapLibreQuantizedMeshHandle } from './maplibre-terrain-quantized';
+import { addBabylonModel } from './maplibre-babylon';
+import type { MapLibreBabylonOptions, MapLibreBabylonHandle } from './maplibre-babylon';
+import { addTerraDrawControl, addMapboxDrawControl } from './maplibre-third-party-draw';
+import type {
+  MapLibreTerraDrawOptions, MapLibreTerraDrawHandle,
+  MapLibreMapboxDrawOptions, MapLibreMapboxDrawHandle,
+} from './maplibre-third-party-draw';
+import { addLocalGeoJsonFileLoader } from './maplibre-local-files';
+import type { MapLibreLocalGeoJsonOptions, MapLibreLocalGeoJsonHandle } from './maplibre-local-files';
+import { addPhotosphere } from './maplibre-photosphere';
+import type { MapLibrePhotosphereOptions, MapLibrePhotosphereHandle } from './maplibre-photosphere';
+import { createScrollStory } from './maplibre-scroll-story';
+import type { MapLibreScrollStoryOptions, MapLibreScrollStoryHandle } from './maplibre-scroll-story';
 import { SdkError } from '../../types/common';
 import { OFFLINE_GRID_ID, resolveBasemapOptionKey } from '../../shared/basemap-presets';
 import { transformCoord } from '../../shared/coord-transform';
@@ -222,6 +262,20 @@ export const MAPLIBRE_CAPABILITY_MATRIX: MapLibreCapabilityMatrix = {
   'interaction:advanced': { supported: true, note: '交互 handler 开关、协同手势、区域约束、Shift 框选、性能监视、URL hash 路由与第一人称漫游' },
   'layer:indoor-3d': { supported: true, note: '室内楼层平面 3D 挤出（height / base_height / level 过滤）' },
   'layer:html-clusters': { supported: true, note: 'clusterProperties 分级统计 + HTML SVG 环形图聚类 Marker' },
+  'camera:above-ground': { supported: true, note: 'centerClampedToGround: false + elevation + maxPitch > 90，相机中心高于地面' },
+  'interaction:cooperative-gestures': { supported: true, note: 'cooperativeGestures 协作手势与 cooperativegestureprevented 提示' },
+  'ui:attribution-control': { supported: true, note: 'AttributionControl 自定义位置与开关' },
+  'style:image-symbols-advanced': { supported: true, note: 'setMissingStyleImageResolver 远程 SVG、StyleImageInterface 动画图标、image source 帧序列' },
+  'style:web-fonts': { supported: true, note: 'document.fonts.load Web Font 标注与 style font-faces 字体文件/unicode-range' },
+  'layer:globe-custom': { supported: true, note: 'Globe 自适应 projectTile 自定义 WebGL 层、createTileMesh 细分瓦片网格与高纬度缩放补偿' },
+  'projection:worker-geojson': { supported: true, note: 'importScriptInWorkers 注入 proj4 投影处理器，GeoJSON 在非墨卡托投影下正确切片' },
+  'service:geocoding': { supported: true, note: 'Nominatim 正向地理编码纯 fetch 封装，支持自定义 endpoint 与 fetchImpl' },
+  'terrain:quantized-mesh': { supported: true, note: 'quantized-mesh 3D Tiles 地形 as raster-dem，支持 setTerrain、hillshade 与贴地 draping' },
+  'overlay:babylonjs': { supported: true, note: 'Babylon.js Custom Style Layer 共享 GL 上下文渲染 glTF 模型，随相机同步' },
+  'interaction:third-party-draw': { supported: true, note: 'Terra Draw / Mapbox GL Draw 第三方绘制控件与 MapLibre 类名兼容及球面面积计算' },
+  'data:local-geojson': { supported: true, note: 'File System Access API 选本地 GeoJSON，回退 input[type=file]，按几何类型自动分层' },
+  'overlay:photosphere': { supported: true, note: '360° 全景球与实时底图混合、拖拽环视与平滑进出' },
+  'story:scroll': { supported: true, note: '滚动叙事：章节可见性检测驱动 flyTo 相机与章节高亮' },
   'layer:i3s': { supported: false, note: '引擎模型限制：I3S 为三维引擎专属能力' },
   'layer:blend-css': { supported: true, note: 'WebGL 画布 CSS mix-blend-mode 合成' },
   'data:reproject': { supported: true, note: 'crs / srsName 自动归算到 EPSG:4326' },
@@ -585,6 +639,49 @@ export class MapLibreEngineImpl implements MapLibreEngine {
   addIndoorExtrusion(opts: MapLibreIndoorExtrusionOptions) { return addIndoorExtrusion(this, opts); }
   addHtmlClusters(opts: MapLibreHtmlClustersOptions) { return addHtmlClusters(this, opts); }
   addPopulationDensity(opts: MapLibreDensityOptions) { return addPopulationDensity(this, opts); }
+
+  // ---------- 地图级选项、图标字体、Globe 自定义层与地理编码 ----------
+  setCenterClampedToGround(enabled: boolean, elevation?: number) { return setCenterClampedToGround(this.map, enabled, elevation); }
+  getCenterElevation(): number | undefined { return getCenterElevation(this.map); }
+  setCooperativeGestures(enabled: boolean) { return setCooperativeGestures(this.map, enabled); }
+  isCooperativeGesturesEnabled(): boolean { return isCooperativeGesturesEnabled(this.map); }
+  setAttributionPosition(position: maplibregl.ControlPosition) { return setAttributionPosition(this.map, position); }
+  setMissingStyleImageResolver(resolver?: MapLibreMissingImageResolver) { return setMissingStyleImageResolver(this.map, resolver); }
+  addRemoteSvgSymbol(opts: MapLibreRemoteSvgOptions) { return addRemoteSvgSymbol(this, opts); }
+  addAnimatedIcon(opts: MapLibreAnimatedIconOptions) { return addAnimatedIcon(this, opts); }
+  addImageSeries(opts: MapLibreImageSeriesOptions) { return addImageSeries(this, opts); }
+  setFontFaces(faces: Record<string, unknown> | null) { return setFontFaces(this.map, faces); }
+  useWebFont(opts: MapLibreWebFontOptions) { return useWebFont(this.map, opts); }
+  addGlobeSimpleCustomLayer(opts?: MapLibreGlobeSimpleLayerOptions) { return addGlobeSimpleCustomLayer(this.map, opts); }
+  addGlobeTileMeshCustomLayer(opts?: MapLibreGlobeTileMeshOptions) { return addGlobeTileMeshCustomLayer(this.map, opts); }
+  getGlobeZoomAdjustment(oldLat: number, newLat: number): number { return getGlobeZoomAdjustment(oldLat, newLat); }
+  flyToGlobeWithConsistentSize(opts: MapLibreGlobeConsistentFlyOptions) { return flyToGlobeWithConsistentSize(this.map, opts); }
+  importProjectionHandlerInWorkers(proj4Url?: string) { return importProjectionHandlerInWorkers(proj4Url); }
+  addPolarGeoJson(opts?: MapLibrePolarGeoJsonOptions) { return addPolarGeoJson(this, opts); }
+  geocodeWithNominatim(query: string, opts?: MapLibreNominatimOptions) { return geocodeWithNominatim(query, opts); }
+
+  // ---------- B/C 档：官方案例第三方集成与垂直场景 ----------
+  addQuantizedMeshTerrain(opts: MapLibreQuantizedMeshOptions): Promise<MapLibreQuantizedMeshHandle> {
+    return addQuantizedMeshTerrain(this, opts);
+  }
+  addBabylonModel(opts: MapLibreBabylonOptions): Promise<MapLibreBabylonHandle> {
+    return addBabylonModel(this.map, opts);
+  }
+  addTerraDrawControl(opts?: MapLibreTerraDrawOptions): Promise<MapLibreTerraDrawHandle> {
+    return addTerraDrawControl(this.map, opts);
+  }
+  addMapboxDrawControl(opts?: MapLibreMapboxDrawOptions): Promise<MapLibreMapboxDrawHandle> {
+    return addMapboxDrawControl(this.map, opts);
+  }
+  addLocalGeoJsonFileLoader(opts?: MapLibreLocalGeoJsonOptions): MapLibreLocalGeoJsonHandle {
+    return addLocalGeoJsonFileLoader(this, opts);
+  }
+  addPhotosphere(opts: MapLibrePhotosphereOptions): Promise<MapLibrePhotosphereHandle> {
+    return addPhotosphere(this.map, opts);
+  }
+  createScrollStory(opts: MapLibreScrollStoryOptions): MapLibreScrollStoryHandle {
+    return createScrollStory(this.map, opts);
+  }
 
   makeZoomInterpolate(stops: readonly [number, string][]): unknown[] { return makeZoomInterpolate(stops); }
   makeDataStep(field: string, stops: readonly [number, string][]): unknown[] { return makeDataStep(field, stops); }
